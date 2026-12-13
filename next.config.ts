@@ -59,6 +59,11 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "res.cloudinary.com",
+        // Our account only. Item validation is the real gate; this keeps the
+        // image optimizer from serving other accounts' images.
+        ...(process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME
+          ? { pathname: `/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME}/**` }
+          : {}),
       },
     ],
   },

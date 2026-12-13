@@ -13,6 +13,7 @@ process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
 process.env.APP_BASE_URL = "http://localhost:3000";
 process.env.CHAPA_SECRET_KEY = "CHASECK_TEST_test";
 process.env.NEXT_PUBLIC_APP_BASE_URL = "http://localhost:3000";
+process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = "demo";
 
 // Mock console.error/warn to keep test output clean
 vi.spyOn(console, "error").mockImplementation(() => {});

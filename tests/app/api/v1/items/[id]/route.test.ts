@@ -6,16 +6,18 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/auth-guard", () => ({
   requireAuth: vi.fn(),
+  getCurrentUser: vi.fn(),
 }));
 
 import prisma from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, getCurrentUser } from "@/lib/auth-guard";
 import { GET, PATCH, DELETE } from "@/app/api/v1/items/[id]/route";
 import { makeRequest, ctx } from "@/tests/test/helpers";
 
 const mockedFindUnique = vi.mocked(prisma.item.findUnique);
 const mockedUpdate = vi.mocked(prisma.item.update);
 const mockedRequireAuth = vi.mocked(requireAuth);
+const mockedGetCurrentUser = vi.mocked(getCurrentUser);
 
 describe("GET /api/items/[id]", () => {
   it("never asks the database for the owner's email (public route)", async () => {
@@ -23,6 +25,65 @@ describe("GET /api/items/[id]", () => {
     await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
     const call = mockedFindUnique.mock.calls[0][0] as any;
     expect(call.include.owner.select).not.toHaveProperty("email");
+  });
+
+  describe("REMOVED items", () => {
+    const removed = {
+      id: "item_1",
+      ownerId: "owner_1",
+      status: "REMOVED",
+      owner: {},
+      rentals: [],
+    };
+
+    it("returns 404 to an anonymous caller", async () => {
+      mockedFindUnique.mockResolvedValue(removed as any);
+      mockedGetCurrentUser.mockResolvedValue(null);
+      const res = await GET(
+        makeRequest("/api/items/item_1"),
+        ctx({ id: "item_1" }),
+      );
+      expect(res.status).toBe(404);
+    });
+
+    it("returns 404 to a logged-in user who is not the owner", async () => {
+      mockedFindUnique.mockResolvedValue(removed as any);
+      mockedGetCurrentUser.mockResolvedValue({
+        id: "someone_else",
+        role: "STUDENT",
+      } as any);
+      const res = await GET(
+        makeRequest("/api/items/item_1"),
+        ctx({ id: "item_1" }),
+      );
+      expect(res.status).toBe(404);
+    });
+
+    it("returns the item to its owner", async () => {
+      mockedFindUnique.mockResolvedValue(removed as any);
+      mockedGetCurrentUser.mockResolvedValue({
+        id: "owner_1",
+        role: "STUDENT",
+      } as any);
+      const res = await GET(
+        makeRequest("/api/items/item_1"),
+        ctx({ id: "item_1" }),
+      );
+      expect(res.status).toBe(200);
+    });
+
+    it("returns the item to an admin", async () => {
+      mockedFindUnique.mockResolvedValue(removed as any);
+      mockedGetCurrentUser.mockResolvedValue({
+        id: "admin_1",
+        role: "ADMIN",
+      } as any);
+      const res = await GET(
+        makeRequest("/api/items/item_1"),
+        ctx({ id: "item_1" }),
+      );
+      expect(res.status).toBe(200);
+    });
   });
 
   it("returns 404 when the item doesn't exist", async () => {

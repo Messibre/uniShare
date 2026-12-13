@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 
-import { requireAuth } from "@/lib/auth-guard";
+import { getCurrentUser, requireAuth } from "@/lib/auth-guard";
 import { updateItemSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
 
@@ -35,6 +35,15 @@ export async function GET(
 
     if (!item) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
+    }
+
+    if (item.status === "REMOVED") {
+      const viewer = await getCurrentUser(req);
+      const canSee =
+        viewer && (viewer.id === item.ownerId || viewer.role === "ADMIN");
+      if (!canSee) {
+        return NextResponse.json({ error: "Item not found" }, { status: 404 });
+      }
     }
 
     return NextResponse.json({ item }, { status: 200 });

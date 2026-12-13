@@ -52,6 +52,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // The request may be old. Dates stay reserved by rentals_no_overlap, but
+    // the owner may have withdrawn the item, or the start date may have passed.
+    if (rental.item.status === "REMOVED" || rental.item.status === "MAINTENANCE") {
+      return NextResponse.json(
+        { error: "This item is no longer available. Cancel this request and pick another item." },
+        { status: 409 },
+      );
+    }
+
+    if (rental.startDate < new Date()) {
+      return NextResponse.json(
+        { error: "The start date has passed. Cancel this request and book new dates." },
+        { status: 409 },
+      );
+    }
+
     const paid = await prisma.payment.findFirst({
       where: { rentalId: rental.id, status: "SUCCESS" },
     });

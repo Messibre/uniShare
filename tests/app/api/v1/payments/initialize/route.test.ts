@@ -49,7 +49,8 @@ const pendingRental = {
   renterId: "renter_1",
   status: "PENDING",
   totalPrice: 300,
-  item: { name: "Camera" },
+  startDate: new Date("2099-01-10T00:00:00.000Z"),
+  item: { name: "Camera", status: "AVAILABLE" },
 };
 
 describe("POST /api/payments/initialize", () => {
@@ -131,6 +132,45 @@ describe("POST /api/payments/initialize", () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toMatch(/already CONFIRMED/);
+  });
+
+  describe("rechecks the rental before taking money", () => {
+    it.each(["REMOVED", "MAINTENANCE"])(
+      "returns 409 and starts no checkout when the item is now %s",
+      async (status) => {
+        mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+        mockedRentalFindUnique.mockResolvedValue({
+          ...pendingRental,
+          item: { ...pendingRental.item, status },
+        } as any);
+        const res = await POST(
+          makeRequest("/api/payments/initialize", {
+            method: "POST",
+            body: { rentalId: "rental_1" },
+          }),
+        );
+        expect(res.status).toBe(409);
+        expect(mockedPaymentCreate).not.toHaveBeenCalled();
+        expect(mockedInitChapa).not.toHaveBeenCalled();
+      },
+    );
+
+    it("returns 409 and starts no checkout when the start date has passed", async () => {
+      mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+      mockedRentalFindUnique.mockResolvedValue({
+        ...pendingRental,
+        startDate: new Date(Date.now() - 60 * 60 * 1000),
+      } as any);
+      const res = await POST(
+        makeRequest("/api/payments/initialize", {
+          method: "POST",
+          body: { rentalId: "rental_1" },
+        }),
+      );
+      expect(res.status).toBe(409);
+      expect(mockedPaymentCreate).not.toHaveBeenCalled();
+      expect(mockedInitChapa).not.toHaveBeenCalled();
+    });
   });
 
   it("returns 409 when a SUCCESS payment already exists", async () => {

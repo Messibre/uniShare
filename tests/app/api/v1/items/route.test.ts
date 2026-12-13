@@ -18,6 +18,17 @@ const mockedCreate = vi.mocked(prisma.item.create);
 const mockedRequireAuth = vi.mocked(requireAuth);
 
 describe("GET /api/items", () => {
+  it("lists curated items first, then newest, with id as the tie-breaker", async () => {
+    mockedFindMany.mockResolvedValue([]);
+    await GET(makeRequest("/api/items"));
+    const call = mockedFindMany.mock.calls[0][0] as any;
+    expect(call.orderBy).toEqual([
+      { sortRank: "asc" },
+      { createdAt: "desc" },
+      { id: "desc" },
+    ]);
+  });
+
   it("never asks the database for owner emails (public route)", async () => {
     mockedFindMany.mockResolvedValue([]);
     await GET(makeRequest("/api/items"));

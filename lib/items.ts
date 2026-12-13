@@ -64,7 +64,11 @@ export async function getItems(filters: GetItemsFilters = {}) {
           },
         },
       },
-      orderBy: { createdAt: "desc" },
+      // Matches items_browse_idx: curated (lower sortRank) first, then newest.
+      // id breaks createdAt ties, which a bulk seed produces.
+      orderBy: ownerId
+        ? [{ createdAt: "desc" }, { id: "desc" }]
+        : [{ sortRank: "asc" }, { createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * limit,
       take: limit,
     }),

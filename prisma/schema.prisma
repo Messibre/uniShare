@@ -69,6 +69,8 @@ model EndUser {
   passwordHash         String
   role                 Role           @default(STUDENT)
   isIdVerified         Boolean        @default(false)
+  campusId             String?
+  campus               Campus?        @relation(fields: [campusId], references: [id])
   deletedAt            DateTime?  
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
@@ -83,6 +85,19 @@ model EndUser {
   @@map("EndUsers")
     @@schema("uniShare")
 
+}
+
+model Campus {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  shortName String?
+  city      String?
+  isActive  Boolean   @default(true)
+  users     EndUser[]
+  items     Item[]
+
+  @@map("campuses")
+  @@schema("uniShare")
 }
 
 model RefreshToken  {
@@ -108,6 +123,8 @@ model Item {
   ownerId     String?    // If ownerType = EndUser, this is the EndUserId; if PLATFORM, null
   owner       EndUser?      @relation(fields: [ownerId], references: [id])
   status      ItemStatus @default(AVAILABLE)
+  campusId    String?    // Pickup campus; null for generated items
+  campus      Campus?    @relation(fields: [campusId], references: [id])
   imageUrl    String?    // Simple URL field for now (stretch goal: file upload)
   pricePerDay Float      // Rental price in ETB per day
   deposit     Float?     // Refundable deposit amount (optional)

@@ -3,56 +3,43 @@ import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { logger } from "./logger";
 
-// ─── In‑memory store (for development / test only) ───
-class InMemoryStore {
-  private store: Map<string, { count: number; reset: number }> = new Map();
+type LimitResult = {
+  success: boolean;
+  limit: number;
+  remaining: number;
+  reset: number;
+};
 
-  async get(key: string): Promise<{ count: number; reset: number } | null> {
-    const entry = this.store.get(key);
-    if (!entry) return null;
-    if (Date.now() > entry.reset) {
-      this.store.delete(key);
-      return null;
-    }
-    return entry;
-  }
+interface Limiter {
+  limit(identifier: string): Promise<LimitResult>;
+}
 
-  async set(key: string, count: number, reset: number): Promise<void> {
-    this.store.set(key, { count, reset });
-    if (this.store.size > 1000) {
-      for (const [k, v] of this.store.entries()) {
-        if (Date.now() > v.reset) this.store.delete(k);
+// ─── In-memory fixed window (development / test only) ───
+// Counts per process, so it does not protect a multi-instance deployment.
+function createMemoryLimiter(tokens: number, windowMs: number): Limiter {
+  const windows = new Map<string, { count: number; reset: number }>();
+  return {
+    async limit(identifier) {
+      const now = Date.now();
+      let entry = windows.get(identifier);
+      if (!entry || now >= entry.reset) {
+        entry = { count: 0, reset: now + windowMs };
+        windows.set(identifier, entry);
       }
-    }
-  }
-
-  // Minimal evalsha stub (only for dev/test)
-  async evalsha(
-    script: string,
-    numKeys: number,
-    ...args: string[]
-  ): Promise<any> {
-    const key = args[0];
-    const windowMs = parseInt(args[1] || "60000");
-    const maxRequests = parseInt(args[2] || "100");
-
-    const now = Date.now();
-    const entry = await this.get(key);
-    let count = entry?.count || 0;
-
-    if (!entry || now > entry.reset) {
-      count = 1;
-    } else {
-      count += 1;
-    }
-
-    const reset = now + windowMs;
-    await this.set(key, count, reset);
-
-    const allowed = count <= maxRequests;
-    const remaining = Math.max(0, maxRequests - count);
-    return [allowed ? 1 : 0, remaining, Math.ceil(reset / 1000)];
-  }
+      entry.count += 1;
+      if (windows.size > 1000) {
+        for (const [key, value] of windows) {
+          if (now >= value.reset) windows.delete(key);
+        }
+      }
+      return {
+        success: entry.count <= tokens,
+        limit: tokens,
+        remaining: Math.max(0, tokens - entry.count),
+        reset: entry.reset,
+      };
+    },
+  };
 }
 
 function getIP(req: NextRequest): string {
@@ -65,9 +52,10 @@ function getIP(req: NextRequest): string {
 
 // ─── Rate limiter factory ───
 export function createRateLimiter(
-  limiter?: ConstructorParameters<typeof Ratelimit>[0]["limiter"],
+  tokens: number,
+  windowSeconds: number,
   prefix?: string,
-) {
+): Limiter {
   const isDev =
     process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
   const hasUpstash =
@@ -80,40 +68,12 @@ export function createRateLimiter(
     );
   }
 
-  if (isDev && !hasUpstash) {
+  if (!hasUpstash) {
     logger.warn(
       { prefix },
       "[DEV] Rate limiting using in-memory store. Not suitable for production.",
     );
-    const store = new InMemoryStore();
-    return new Ratelimit({
-      limiter: limiter ?? Ratelimit.slidingWindow(100, "60s"),
-      prefix,
-      redis: {
-        get: async (key: string) => store.get(key),
-        set: async (key: string, count: number, ttl: number) => {
-          const reset = Date.now() + ttl * 1000;
-          await store.set(key, count, reset);
-        },
-        evalsha: async (...args: any[]) =>
-          store.evalsha(args[0], args[1], ...args.slice(2)),
-        ping: async () => "PONG",
-        sadd: async () => 0,
-        srem: async () => 0,
-        smembers: async () => [],
-        getset: async () => null,
-        incr: async () => 0,
-        expire: async () => 0,
-        ttl: async () => -1,
-        del: async () => 0,
-        exists: async () => 0,
-        saddCount: async () => 0,
-        sremCount: async () => 0,
-        sismember: async () => false,
-        eval: async (script: string, keys: string[], args: string[]) =>
-          store.evalsha(script, keys.length, ...args),
-      } as any,
-    });
+    return createMemoryLimiter(tokens, windowSeconds * 1000);
   }
 
   const redis = new Redis({
@@ -122,14 +82,24 @@ export function createRateLimiter(
   });
   return new Ratelimit({
     redis,
-    limiter: limiter ?? Ratelimit.slidingWindow(100, "60s"),
+    limiter: Ratelimit.slidingWindow(tokens, `${windowSeconds}s`),
     prefix,
   });
 }
 
 // ─── Main rate limit function for middleware ───
+// One instance for the process. A new one per request would open a new
+// Upstash client each time, and in dev would reset the in-memory count, so
+// nothing was ever limited.
+let generalLimiter: Limiter | null = null;
+
+function getGeneralLimiter() {
+  generalLimiter ??= createRateLimiter(100, 60);
+  return generalLimiter;
+}
+
 export async function rateLimit(req: NextRequest) {
-  const limiter = createRateLimiter();
+  const limiter = getGeneralLimiter();
   const ip = getIP(req);
 
   const { success, limit, remaining, reset } = await limiter.limit(ip);
@@ -149,15 +119,10 @@ export async function rateLimit(req: NextRequest) {
 
 // ─── Stricter limiter for auth endpoints (brute-force protection) ───
 // Reuse a single instance so we don't recreate the Upstash client per request.
-let authLimiter: Ratelimit | null = null;
+let authLimiter: Limiter | null = null;
 
 function getAuthLimiter() {
-  if (!authLimiter) {
-    authLimiter = createRateLimiter(
-      Ratelimit.slidingWindow(10, "60s"),
-      "ratelimit:auth",
-    );
-  }
+  authLimiter ??= createRateLimiter(10, 60, "ratelimit:auth");
   return authLimiter;
 }
 

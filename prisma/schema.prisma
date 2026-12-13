@@ -1,6 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
-  output   = "../lib/generated/prisma"
+  provider        = "prisma-client-js"
+  output          = "../lib/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -82,6 +83,7 @@ model EndUser {
   identityVerification IdentityVerification?
   payments             Payment[]      // Payments made by this EndUser
 
+  @@index([campusId])
   @@map("EndUsers")
     @@schema("uniShare")
 
@@ -109,6 +111,7 @@ model RefreshToken  {
   revoked    Boolean  @default(false)
   createdAt  DateTime @default(now())
 
+  @@index([EndUserId, revoked], map: "refresh_tokens_user_idx")
   @@map("refresh_tokens")
     @@schema("uniShare")
 
@@ -139,6 +142,11 @@ model Item {
   // Relations
   rentals     Rental[]
 
+  // Browse: the column order must match the browse ORDER BY exactly.
+  @@index([sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_browse_idx", where: raw("status = 'AVAILABLE'"))
+  @@index([category, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_browse_cat_idx", where: raw("status = 'AVAILABLE'"))
+  @@index([campusId, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_browse_campus_idx", where: raw("status = 'AVAILABLE'"))
+  @@index([ownerId, createdAt(sort: Desc)], map: "items_owner_idx")
   @@map("items")
     @@schema("uniShare")
 
@@ -164,6 +172,9 @@ model Rental {
   statusLogs   RentalStatusLog[]
   payments     Payment[]
 
+  @@index([itemId, status], map: "rentals_item_status_idx")
+  @@index([renterId, createdAt(sort: Desc)], map: "rentals_renter_idx")
+  @@index([ownerId, createdAt(sort: Desc)], map: "rentals_owner_idx")
   @@map("rentals")
     @@schema("uniShare")
 
@@ -197,6 +208,7 @@ model Payment {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
+  @@index([rentalId, status], map: "payments_rental_status_idx")
   @@map("payments")
     @@schema("uniShare")
 

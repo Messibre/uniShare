@@ -146,3 +146,11 @@ export async function authRateLimit(req: NextRequest) {
     },
   };
 }
+
+// ─── Per-user upload limit ───
+let uploadLimiter: Limiter | null = null;
+
+export async function uploadRateLimit(userId: string) {
+  uploadLimiter ??= createRateLimiter(20, 60 * 60, "ratelimit:upload");
+  return uploadLimiter.limit(`upload:${userId}`);
+}

@@ -31,3 +31,14 @@ describe("authRateLimit()", () => {
     expect((await authRateLimit(fromIp(ip))).success).toBe(false);
   });
 });
+
+describe("uploadRateLimit()", () => {
+  it("refuses a user after 20 uploads in an hour, per user", async () => {
+    const { uploadRateLimit } = await import("@/lib/rate-limit");
+    for (let i = 0; i < 20; i++) {
+      expect((await uploadRateLimit("user_a")).success).toBe(true);
+    }
+    expect((await uploadRateLimit("user_a")).success).toBe(false);
+    expect((await uploadRateLimit("user_b")).success).toBe(true);
+  });
+});

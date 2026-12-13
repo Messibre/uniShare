@@ -3,6 +3,8 @@ import multer from "multer";
 import { v2 as cloudinary } from "cloudinary";
 import { verifyAccessToken } from "@/lib/auth";
 import { logger } from "@/lib/logger";
+import { uploadRateLimit } from "@/lib/rate-limit";
+import { detectImageType } from "@/lib/utils/image-type";
 
 // Multer needs the raw Node request stream, so Next's body parser is disabled.
 export const config = {
@@ -67,10 +69,18 @@ export default async function handler(
   if (!token) {
     return res.status(401).json({ error: "Unauthorized" });
   }
+  let userId: string;
   try {
-    verifyAccessToken(token);
+    userId = verifyAccessToken(token).userId;
   } catch {
     return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const { success } = await uploadRateLimit(userId);
+  if (!success) {
+    return res
+      .status(429)
+      .json({ error: "Too many uploads. Try again in an hour." });
   }
 
   try {
@@ -95,6 +105,13 @@ export default async function handler(
   const file = (req as MulterRequest).file;
   if (!file) {
     return res.status(400).json({ error: "No image file provided" });
+  }
+
+  // The MIME type above is the client's claim. Check what the bytes are.
+  if (!detectImageType(file.buffer)) {
+    return res
+      .status(400)
+      .json({ error: "Only JPG, PNG or WebP images are allowed" });
   }
 
   if (!process.env.CLOUDINARY_URL) {

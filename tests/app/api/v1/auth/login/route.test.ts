@@ -51,6 +51,24 @@ describe("POST /api/auth/login", () => {
     expect(body.error).toBe("Invalid email or password");
   });
 
+  it("returns 401 for a soft-deleted user even with the right password", async () => {
+    mockedFindUnique.mockResolvedValue({
+      ...dbUser,
+      deletedAt: new Date(),
+    } as any);
+    mockedCompare.mockResolvedValue(true);
+    const res = await POST(
+      makeRequest("/api/auth/login", {
+        method: "POST",
+        body: { email: dbUser.email, password: "right" },
+      }),
+    );
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Invalid email or password");
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
   it("returns 401 when the password does not match", async () => {
     mockedFindUnique.mockResolvedValue(dbUser as any);
     mockedCompare.mockResolvedValue(false);

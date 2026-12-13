@@ -62,6 +62,20 @@ describe("GET /api/auth/me", () => {
     expect(res.status).toBe(404);
   });
 
+  it("returns 404 and no profile when the user was soft-deleted", async () => {
+    mockedVerify.mockReturnValue({ userId: dbUser.id, role: dbUser.role });
+    mockedFindUnique.mockResolvedValue({
+      ...dbUser,
+      deletedAt: new Date(),
+    } as any);
+    const res = await GET(
+      makeRequest("/api/auth/me", { cookies: { accessToken: "good" } }),
+    );
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.user).toBeUndefined();
+  });
+
   it("returns the user profile on success", async () => {
     mockedVerify.mockReturnValue({ userId: dbUser.id, role: dbUser.role });
     mockedFindUnique.mockResolvedValue(dbUser as any);

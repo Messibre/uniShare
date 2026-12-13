@@ -62,6 +62,22 @@ describe("POST /api/auth/refresh", () => {
     expect(body.error).toBe("Refresh token revoked");
   });
 
+  it("returns 401 and issues no token when the user was soft-deleted", async () => {
+    mockedVerify.mockReturnValue({ userId: "user_1", role: "STUDENT" });
+    mockedFindUnique.mockResolvedValue({
+      ...storedToken,
+      EndUser: { ...storedToken.EndUser, deletedAt: new Date() },
+    } as any);
+    const res = await POST(
+      makeRequest("/api/auth/refresh", {
+        method: "POST",
+        cookies: { refreshToken: "rt_123" },
+      }),
+    );
+    expect(res.status).toBe(401);
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
   it("returns 401 when the stored token has been revoked", async () => {
     mockedVerify.mockReturnValue({ userId: "user_1", role: "STUDENT" });
     mockedFindUnique.mockResolvedValue({

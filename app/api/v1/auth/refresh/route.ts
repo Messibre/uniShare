@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
       include: { EndUser: true },
     });
 
-    if (!storedToken || storedToken.revoked) {
+    if (!storedToken || storedToken.revoked || storedToken.EndUser.deletedAt) {
       return NextResponse.json(
         { error: "Refresh token revoked" },
         { status: 401 },

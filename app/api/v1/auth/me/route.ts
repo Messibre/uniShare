@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
     }
     const id = payload.userId;
     const user = await prisma.endUser.findUnique({ where: { id } });
-    if (!user) {
+    if (!user || user.deletedAt) {
       return NextResponse.json({ error: "not found" }, { status: 404 });
     }
 

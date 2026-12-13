@@ -9,33 +9,37 @@ export type FinalizeResult = {
   rentalId?: string;
 };
 
-export async function confirmRentalAfterPayment(rentalId: string) {
-  return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    const current = await tx.rental.findUnique({ where: { id: rentalId } });
-    if (!current) return null;
-    if (current.status !== "PENDING") return current;
+async function confirmRental(tx: Prisma.TransactionClient, rentalId: string) {
+  const current = await tx.rental.findUnique({ where: { id: rentalId } });
+  if (!current) return null;
+  if (current.status !== "PENDING") return current;
 
-    const rental = await tx.rental.update({
-      where: { id: rentalId },
-      data: { status: "CONFIRMED" },
-    });
-
-    await tx.item.update({
-      where: { id: rental.itemId },
-      data: { status: "RENTED" },
-    });
-
-    await tx.rentalStatusLog.create({
-      data: {
-        rentalId: rental.id,
-        oldStatus: "PENDING",
-        newStatus: "CONFIRMED",
-        note: "Payment successful – rental confirmed",
-      },
-    });
-
-    return rental;
+  const rental = await tx.rental.update({
+    where: { id: rentalId },
+    data: { status: "CONFIRMED" },
   });
+
+  await tx.item.update({
+    where: { id: rental.itemId },
+    data: { status: "RENTED" },
+  });
+
+  await tx.rentalStatusLog.create({
+    data: {
+      rentalId: rental.id,
+      oldStatus: "PENDING",
+      newStatus: "CONFIRMED",
+      note: "Payment successful – rental confirmed",
+    },
+  });
+
+  return rental;
+}
+
+export async function confirmRentalAfterPayment(rentalId: string) {
+  return prisma.$transaction((tx: Prisma.TransactionClient) =>
+    confirmRental(tx, rentalId),
+  );
 }
 
 /**
@@ -50,24 +54,28 @@ export async function markPaymentSuccessful(
   const payment = await prisma.payment.findUnique({ where: { txRef } });
   if (!payment) return { payment: null, claimed: false };
 
-  const claimed = await prisma.payment.updateMany({
-    where: { id: payment.id, status: { not: "SUCCESS" } },
-    data: {
-      status: "SUCCESS",
-      metadata: {
-        ...((payment.metadata as Record<string, unknown> | null) ?? {}),
-        chapa_reference: chapaReference,
-        processed_at: new Date().toISOString(),
-      },
+  // Claim the payment and confirm the rental together, so a crash can never
+  // leave a paid payment behind a rental that is still PENDING.
+  const claimed = await prisma.$transaction(
+    async (tx: Prisma.TransactionClient) => {
+      const { count } = await tx.payment.updateMany({
+        where: { id: payment.id, status: { not: "SUCCESS" } },
+        data: {
+          status: "SUCCESS",
+          metadata: {
+            ...((payment.metadata as Record<string, unknown> | null) ?? {}),
+            chapa_reference: chapaReference,
+            processed_at: new Date().toISOString(),
+          },
+        },
+      });
+      if (count === 0) return false;
+      if (payment.rentalId) await confirmRental(tx, payment.rentalId);
+      return true;
     },
-  });
+  );
 
-  if (claimed.count === 0) return { payment, claimed: false };
-
-  if (payment.rentalId) {
-    await confirmRentalAfterPayment(payment.rentalId);
-  }
-  return { payment, claimed: true };
+  return { payment, claimed };
 }
 
 export async function handleSuccessfulPayment(
@@ -114,6 +122,9 @@ export async function finalizePayment(txRef: string): Promise<FinalizeResult> {
   if (!payment) return { state: "not_found" };
 
   if (payment.status === "SUCCESS") {
+    // Repairs rentals left PENDING by the older, non-atomic confirmation path.
+    // A no-op when the rental is already past PENDING.
+    await confirmRentalAfterPayment(payment.rentalId);
     return { state: "success", rentalId: payment.rentalId };
   }
 

@@ -23,6 +23,7 @@ const mockedTransaction = vi.mocked(prismaMock.$transaction);
 
 import {
   confirmRentalAfterPayment,
+  finalizePayment,
   handleSuccessfulPayment,
   markPaymentSuccessful,
 } from "@/lib/payment-utils";
@@ -123,7 +124,49 @@ describe("markPaymentSuccessful()", () => {
     const result = await markPaymentSuccessful("tx_1", "chapa_ref");
 
     expect(result).toEqual({ payment: existing, claimed: false });
-    expect(mockedTransaction).not.toHaveBeenCalled();
+    expect(mockedRentalUpdate).not.toHaveBeenCalled();
+  });
+
+  it("claims the payment and confirms the rental inside one transaction", async () => {
+    let inTransaction = false;
+    const writesOutside: string[] = [];
+    mockedTransaction.mockImplementation(async (fn: any) => {
+      inTransaction = true;
+      try {
+        return await fn(prismaMock);
+      } finally {
+        inTransaction = false;
+      }
+    });
+    const track = (name: string, value: unknown) => () => {
+      if (!inTransaction) writesOutside.push(name);
+      return Promise.resolve(value);
+    };
+    mockedPaymentFindUnique.mockResolvedValue({
+      id: "pay_1",
+      status: "PENDING",
+      rentalId: "rental_1",
+    } as any);
+    mockedPaymentUpdateMany.mockImplementation(
+      track("payment.updateMany", { count: 1 }) as any,
+    );
+    mockedRentalFindUnique.mockResolvedValue({
+      id: "rental_1",
+      itemId: "item_1",
+      status: "PENDING",
+    } as any);
+    mockedRentalUpdate.mockImplementation(
+      track("rental.update", { id: "rental_1", itemId: "item_1" }) as any,
+    );
+    mockedItemUpdate.mockImplementation(track("item.update", {}) as any);
+    mockedStatusLogCreate.mockImplementation(track("log.create", {}) as any);
+
+    const result = await markPaymentSuccessful("tx_1", "chapa_ref");
+
+    expect(result.claimed).toBe(true);
+    expect(mockedPaymentUpdateMany).toHaveBeenCalled();
+    expect(mockedRentalUpdate).toHaveBeenCalled();
+    expect(writesOutside).toEqual([]);
   });
 
   it("claims a PENDING payment, flips it to SUCCESS and confirms the rental", async () => {
@@ -229,5 +272,55 @@ describe("handleSuccessfulPayment()", () => {
     const result = await handleSuccessfulPayment("tx_1", "chapa_ref");
 
     expect(result).toEqual({ id: "pay_1", status: "SUCCESS" });
+  });
+});
+
+describe("finalizePayment()", () => {
+  it("confirms a rental left PENDING behind an already successful payment", async () => {
+    mockedPaymentFindUnique.mockResolvedValue({
+      id: "pay_1",
+      txRef: "tx_1",
+      status: "SUCCESS",
+      rentalId: "rental_1",
+    } as any);
+    mockedRentalFindUnique.mockResolvedValue({
+      id: "rental_1",
+      itemId: "item_1",
+      status: "PENDING",
+    } as any);
+    mockedRentalUpdate.mockResolvedValue({
+      id: "rental_1",
+      itemId: "item_1",
+      status: "CONFIRMED",
+    } as any);
+    mockedItemUpdate.mockResolvedValue({} as any);
+    mockedStatusLogCreate.mockResolvedValue({} as any);
+
+    const result = await finalizePayment("tx_1");
+
+    expect(result).toEqual({ state: "success", rentalId: "rental_1" });
+    expect(mockedRentalUpdate).toHaveBeenCalledWith({
+      where: { id: "rental_1" },
+      data: { status: "CONFIRMED" },
+    });
+  });
+
+  it("leaves an already confirmed rental alone", async () => {
+    mockedPaymentFindUnique.mockResolvedValue({
+      id: "pay_1",
+      txRef: "tx_1",
+      status: "SUCCESS",
+      rentalId: "rental_1",
+    } as any);
+    mockedRentalFindUnique.mockResolvedValue({
+      id: "rental_1",
+      itemId: "item_1",
+      status: "CONFIRMED",
+    } as any);
+
+    const result = await finalizePayment("tx_1");
+
+    expect(result).toEqual({ state: "success", rentalId: "rental_1" });
+    expect(mockedRentalUpdate).not.toHaveBeenCalled();
   });
 });

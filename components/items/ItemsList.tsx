@@ -53,6 +53,7 @@ export function ItemsList({ initialData }: ItemsListProps) {
 
   const items = data?.pages.flatMap((page) => page.items) ?? [];
   const total = data?.pages[0]?.total ?? 0;
+  const totalCapped = data?.pages[0]?.totalCapped ?? false;
   // Loading more keeps the current cards in place; only a filter change dims them.
   const isRefreshing = isFetching && !isFetchingNextPage;
 
@@ -209,8 +210,11 @@ export function ItemsList({ initialData }: ItemsListProps) {
             "Loading…"
           ) : (
             <>
-              <span className="font-medium text-on-surface">{total}</span>{" "}
-              {total === 1 ? "item" : "items"}
+              <span className="font-medium text-on-surface">
+                {total.toLocaleString("en-US")}
+                {totalCapped && "+"}
+              </span>{" "}
+              {total === 1 && !totalCapped ? "item" : "items"}
               {search && (
                 <>
                   {" "}

@@ -31,6 +31,8 @@ export interface ItemsPage {
   items: Item[];
   // Counted only for the first page; later pages return null.
   total: number | null;
+  // True when there are more than `total` matches (the count stops at 1,000).
+  totalCapped: boolean;
   nextCursor: string | null;
 }
 

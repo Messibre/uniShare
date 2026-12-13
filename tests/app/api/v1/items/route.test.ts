@@ -201,6 +201,25 @@ describe("GET /api/items", () => {
       expect(call.where.AND).toHaveLength(1);
     });
 
+    it("stops counting past 1,000 matches and says the total is capped", async () => {
+      mockedFindMany.mockResolvedValue([]);
+      vi.mocked(prisma.item.count).mockResolvedValue(1001);
+      const body = await (await GET(makeRequest("/api/items"))).json();
+      expect(vi.mocked(prisma.item.count).mock.calls[0][0]).toMatchObject({
+        take: 1001,
+      });
+      expect(body.total).toBe(1000);
+      expect(body.totalCapped).toBe(true);
+    });
+
+    it("reports an exact total below the cap", async () => {
+      mockedFindMany.mockResolvedValue([]);
+      vi.mocked(prisma.item.count).mockResolvedValue(42);
+      const body = await (await GET(makeRequest("/api/items"))).json();
+      expect(body.total).toBe(42);
+      expect(body.totalCapped).toBe(false);
+    });
+
     it("returns 400 for a cursor it did not issue", async () => {
       const res = await GET(
         makeRequest("/api/items", { searchParams: { cursor: "not-a-cursor" } }),

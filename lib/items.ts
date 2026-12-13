@@ -15,6 +15,9 @@ export type GetItemsFilters = {
 };
 
 const DEFAULT_LIMIT = 12;
+// Counting stops here. An exact count over a million rows costs a full scan
+// on every first page, and nobody needs more precision than "1,000+".
+const TOTAL_CAP = 1000;
 const MAX_LIMIT = 100;
 
 function toPositiveInt(value: unknown, fallback: number) {
@@ -106,7 +109,7 @@ export async function getItems(filters: GetItemsFilters = {}) {
   const listWhere = cursor ? { ...where, AND: [afterCursor(cursor)] } : where;
 
   // The total only feeds the "N items" summary, so it is counted once, with
-  // the first page, instead of on every page.
+  // the first page, and only up to TOTAL_CAP + 1 rows.
   const [rows, total] = await Promise.all([
     prisma.item.findMany({
       where: listWhere,
@@ -126,7 +129,7 @@ export async function getItems(filters: GetItemsFilters = {}) {
       // One extra row tells us whether another page exists.
       take: limit + 1,
     }),
-    cursor ? null : prisma.item.count({ where }),
+    cursor ? null : prisma.item.count({ where, take: TOTAL_CAP + 1 }),
   ]);
 
   const items = rows.slice(0, limit);
@@ -140,5 +143,10 @@ export async function getItems(filters: GetItemsFilters = {}) {
         })
       : null;
 
-  return { items, total: total ?? null, nextCursor };
+  return {
+    items,
+    total: total === null ? null : Math.min(total, TOTAL_CAP),
+    totalCapped: total !== null && total > TOTAL_CAP,
+    nextCursor,
+  };
 }

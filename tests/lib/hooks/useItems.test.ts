@@ -43,6 +43,7 @@ const mockItem = {
 const mockPaginated = {
   items: [mockItem],
   total: 1,
+  totalCapped: false,
   nextCursor: null,
 };
 
@@ -128,7 +129,7 @@ describe("useItems hooks", () => {
     const secondItem = { ...mockItem, id: "item-2" };
 
     it("shows the server-rendered first page without fetching", () => {
-      const firstPage = { items: [mockItem], total: 2, nextCursor: "cur-1" };
+      const firstPage = { items: [mockItem], total: 2, totalCapped: false, nextCursor: "cur-1" };
       const { result } = renderHookWithProviders(() =>
         useBrowseItems({ limit: 12 }, { initialPage: firstPage }),
       );
@@ -140,8 +141,8 @@ describe("useItems hooks", () => {
 
     it("loads the next page with the previous page's cursor", async () => {
       mockedApiClient
-        .mockResolvedValueOnce({ items: [mockItem], total: 2, nextCursor: "cur-1" })
-        .mockResolvedValueOnce({ items: [secondItem], total: null, nextCursor: null });
+        .mockResolvedValueOnce({ items: [mockItem], total: 2, totalCapped: false, nextCursor: "cur-1" })
+        .mockResolvedValueOnce({ items: [secondItem], total: null, totalCapped: false, nextCursor: null });
 
       const { result } = renderHookWithProviders(() =>
         useBrowseItems({ search: "camera", limit: 1 }),

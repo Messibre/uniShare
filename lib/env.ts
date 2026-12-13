@@ -40,11 +40,15 @@ const DEFAULTS: Partial<EnvConfig> = {
   EMAIL_FROM: "noreply@unishare.com",
 };
 
-function validateEnv(): EnvConfig {
+const MIN_SECRET_LENGTH = 32;
+
+type EnvSource = Record<string, string | undefined>;
+
+export function validateEnv(source: EnvSource = process.env): EnvConfig {
   const missing: string[] = [];
 
   for (const key of REQUIRED_ENV_VARS) {
-    if (!process.env[key]) {
+    if (!source[key]) {
       missing.push(key);
     }
   }
@@ -57,19 +61,34 @@ function validateEnv(): EnvConfig {
     );
   }
 
+  // A short or shared secret makes tokens guessable, or lets a refresh token
+  // pass as an access token.
+  for (const key of ["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET"] as const) {
+    if (source[key]!.length < MIN_SECRET_LENGTH) {
+      throw new Error(
+        `${key} must be at least ${MIN_SECRET_LENGTH} characters long.`,
+      );
+    }
+  }
+  if (source.JWT_ACCESS_SECRET === source.JWT_REFRESH_SECRET) {
+    throw new Error(
+      "JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different.",
+    );
+  }
+
   const config: EnvConfig = {
-    DATABASE_URL: process.env.DATABASE_URL!,
-    JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET!,
-    JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET!,
-    APP_BASE_URL: process.env.APP_BASE_URL!,
-    CHAPA_SECRET_KEY: process.env.CHAPA_SECRET_KEY!,
-    CHAPA_WEBHOOK_SECRET: process.env.CHAPA_WEBHOOK_SECRET,
-    NODE_ENV: (process.env.NODE_ENV as EnvConfig["NODE_ENV"]) || "development",
-    RESEND_API_KEY: process.env.RESEND_API_KEY,
-    EMAIL_FROM: process.env.EMAIL_FROM || DEFAULTS.EMAIL_FROM,
-    FAYDA_CLIENT_ID: process.env.FAYDA_CLIENT_ID,
-    FAYDA_CLIENT_SECRET: process.env.FAYDA_CLIENT_SECRET,
-    FAYDA_REDIRECT_URI: process.env.FAYDA_REDIRECT_URI,
+    DATABASE_URL: source.DATABASE_URL!,
+    JWT_ACCESS_SECRET: source.JWT_ACCESS_SECRET!,
+    JWT_REFRESH_SECRET: source.JWT_REFRESH_SECRET!,
+    APP_BASE_URL: source.APP_BASE_URL!,
+    CHAPA_SECRET_KEY: source.CHAPA_SECRET_KEY!,
+    CHAPA_WEBHOOK_SECRET: source.CHAPA_WEBHOOK_SECRET,
+    NODE_ENV: (source.NODE_ENV as EnvConfig["NODE_ENV"]) || "development",
+    RESEND_API_KEY: source.RESEND_API_KEY,
+    EMAIL_FROM: source.EMAIL_FROM || DEFAULTS.EMAIL_FROM,
+    FAYDA_CLIENT_ID: source.FAYDA_CLIENT_ID,
+    FAYDA_CLIENT_SECRET: source.FAYDA_CLIENT_SECRET,
+    FAYDA_REDIRECT_URI: source.FAYDA_REDIRECT_URI,
   };
 
   return config;

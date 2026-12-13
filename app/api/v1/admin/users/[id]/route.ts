@@ -21,11 +21,18 @@ export async function DELETE(
 
     const user = await prisma.endUser.findUnique({
       where: { id },
-      select: { id: true, deletedAt: true },
+      select: { id: true, role: true, deletedAt: true },
     });
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    if (user.role === "ADMIN") {
+      return NextResponse.json(
+        { error: "Admins cannot delete other admins" },
+        { status: 403 },
+      );
     }
 
     if (user.deletedAt !== null) {

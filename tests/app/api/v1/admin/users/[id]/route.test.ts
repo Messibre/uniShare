@@ -113,6 +113,25 @@ describe("DELETE /api/v1/admin/users/[id]", () => {
     expect(data.error).toBe("User already deleted");
   });
 
+  it("should return 403 and delete nothing when the target is another admin", async () => {
+    mockedRequireAdmin.mockResolvedValue(adminUser);
+    prismaMock.endUser.findUnique.mockResolvedValue({
+      id: "admin-2",
+      role: "ADMIN",
+      deletedAt: null,
+    });
+
+    const req = makeRequest("/api/v1/admin/users/admin-2", {
+      method: "DELETE",
+    });
+    const res = await DELETE(req, {
+      params: Promise.resolve({ id: "admin-2" }),
+    });
+
+    expect(res.status).toBe(403);
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
   it("should soft delete user and revoke refresh tokens", async () => {
     mockedRequireAdmin.mockResolvedValue(adminUser);
     prismaMock.endUser.findUnique.mockResolvedValue({

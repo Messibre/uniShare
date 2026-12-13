@@ -18,6 +18,13 @@ const mockedUpdate = vi.mocked(prisma.item.update);
 const mockedRequireAuth = vi.mocked(requireAuth);
 
 describe("GET /api/items/[id]", () => {
+  it("never asks the database for the owner's email (public route)", async () => {
+    mockedFindUnique.mockResolvedValue({ id: "item_1" } as any);
+    await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
+    const call = mockedFindUnique.mock.calls[0][0] as any;
+    expect(call.include.owner.select).not.toHaveProperty("email");
+  });
+
   it("returns 404 when the item doesn't exist", async () => {
     mockedFindUnique.mockResolvedValue(null);
     const res = await GET(

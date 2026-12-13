@@ -18,6 +18,13 @@ const mockedCreate = vi.mocked(prisma.item.create);
 const mockedRequireAuth = vi.mocked(requireAuth);
 
 describe("GET /api/items", () => {
+  it("never asks the database for owner emails (public route)", async () => {
+    mockedFindMany.mockResolvedValue([]);
+    await GET(makeRequest("/api/items"));
+    const call = mockedFindMany.mock.calls[0][0] as any;
+    expect(call.include.owner.select).not.toHaveProperty("email");
+  });
+
   it("filters to AVAILABLE items by default", async () => {
     mockedFindMany.mockResolvedValue([]);
     const req = makeRequest("/api/items");

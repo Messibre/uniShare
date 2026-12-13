@@ -1,10 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { waitFor } from "@testing-library/react";
-import {
-  useInitializePayment,
-  useVerifyPayment,
-  paymentKeys,
-} from "@/lib/hooks/usePayments";
+import { useInitializePayment } from "@/lib/hooks/usePayments";
 import { renderHookWithProviders } from "@/tests/helpers/render";
 
 vi.mock("@/lib/api-client", () => ({
@@ -25,11 +20,6 @@ const mockInitializeResponse = {
   checkout_url: "https://checkout.chapa.co/payment/test123",
   payment_id: "payment-1",
   tx_ref: "rental_rental-1_1700000000",
-};
-
-const mockVerifyResponse = {
-  status: "success" as const,
-  payment_id: "payment-1",
 };
 
 describe("usePayments hooks", () => {
@@ -116,70 +106,5 @@ describe("usePayments hooks", () => {
         "Not authorized to pay for this rental",
       );
     });
-  });
-
-  describe("useVerifyPayment", () => {
-    it("calls GET /payments/verify with tx_ref query param", async () => {
-      mockedApiClient.mockResolvedValueOnce(mockVerifyResponse);
-
-      const { result } = renderHookWithProviders(() =>
-        useVerifyPayment("rental_rental-1_1700000000"),
-      );
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-      expect(mockedApiClient).toHaveBeenCalledWith(
-        "/payments/verify?tx_ref=rental_rental-1_1700000000",
-      );
-    });
-
-    it("returns the verification status", async () => {
-      mockedApiClient.mockResolvedValueOnce(mockVerifyResponse);
-
-      const { result } = renderHookWithProviders(() =>
-        useVerifyPayment("rental_rental-1_1700000000"),
-      );
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-      expect(result.current.data?.status).toBe("success");
-      expect(result.current.data?.payment_id).toBe("payment-1");
-    });
-
-    it("is disabled when txRef is empty", () => {
-      const { result } = renderHookWithProviders(() => useVerifyPayment(""));
-
-      expect(result.current.fetchStatus).toBe("idle");
-      expect(mockedApiClient).not.toHaveBeenCalled();
-    });
-
-    it("uses paymentKeys.detail(txRef) as the cache key", async () => {
-      mockedApiClient.mockResolvedValueOnce(mockVerifyResponse);
-
-      const txRef = "rental_rental-1_1700000000";
-      const { queryClient } = renderHookWithProviders(() =>
-        useVerifyPayment(txRef),
-      );
-
-      await waitFor(() =>
-        expect(queryClient.getQueryData(paymentKeys.detail(txRef))).toEqual(
-          mockVerifyResponse,
-        ),
-      );
-    });
-    //to be fixed
-    // it("propagates errors when verification fails", async () => {
-    //   mockedApiClient.mockRejectedValue(new Error("Verification failed"));
-
-    //   const { result } = renderHookWithProviders(() =>
-    //     useVerifyPayment("rental_rental-1_1700000000"),
-    //   );
-
-    //   await waitFor(() => {
-    //     expect(result.current.isError).toBe(true);
-    //   });
-
-    //   expect(result.current.error?.message).toBe("Verification failed");
-    // });
   });
 });

@@ -14,12 +14,17 @@ vi.mock("@/lib/payment-utils", () => ({
 }));
 vi.mock("@/lib/email", () => ({
   sendPaymentConfirmationEmail: vi.fn(),
+  sendPaymentFailedEmail: vi.fn(),
 }));
 
 import prisma from "@/lib/prisma";
 import { verifyChapaPayment, isPaymentValid } from "@/lib/chapa";
 import { markPaymentSuccessful } from "@/lib/payment-utils";
-import { sendPaymentConfirmationEmail } from "@/lib/email";
+import {
+  sendPaymentConfirmationEmail,
+  sendPaymentFailedEmail,
+} from "@/lib/email";
+import { NextRequest } from "next/server";
 import { POST } from "@/app/api/v1/payments/webhook/route";
 import { makeRequest } from "@/tests/test/helpers";
 
@@ -91,7 +96,7 @@ describe("POST /api/payments/webhook", () => {
     expect(mockedVerify).not.toHaveBeenCalled();
   });
 
-  it("returns 400 when Chapa verification fails (returns null)", async () => {
+  it("returns 503 when Chapa cannot confirm the payment yet, so the webhook is retried", async () => {
     mockedPaymentFindUnique.mockResolvedValue(foundPayment as any);
     mockedVerify.mockResolvedValue(null);
     const res = await POST(
@@ -100,9 +105,8 @@ describe("POST /api/payments/webhook", () => {
         body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
       }),
     );
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Verification failed");
+    expect(res.status).toBe(503);
+    expect(mockedHandleSuccess).not.toHaveBeenCalled();
   });
 
   it("returns 400 when the verified amount/currency mismatches the stored payment", async () => {
@@ -213,7 +217,7 @@ describe("POST /api/payments/webhook", () => {
     expect(mockedSendEmail).not.toHaveBeenCalled();
   });
 
-  it("still returns 200 (not 500) when an unexpected error is thrown, to avoid webhook retries", async () => {
+  it("returns 500 on an unexpected error so Chapa retries the webhook", async () => {
     mockedPaymentFindUnique.mockRejectedValue(new Error("db exploded"));
     const res = await POST(
       makeRequest("/api/payments/webhook", {
@@ -221,14 +225,38 @@ describe("POST /api/payments/webhook", () => {
         body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
       }),
     );
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.status).toBe("error");
+    expect(res.status).toBe(500);
   });
 
-  it("returns 200 gracefully when the request body is not valid JSON", async () => {
-    const req = { json: () => Promise.reject(new Error("bad json")) } as any;
-    const res = await POST(req);
+  it("returns 400 when the body is not valid JSON, since a retry cannot fix it", async () => {
+    const res = await POST(
+      new NextRequest("http://localhost/api/payments/webhook", {
+        method: "POST",
+        body: "{not json",
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(mockedPaymentFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("marks the payment FAILED and returns 200 even when the failure email cannot be sent", async () => {
+    mockedPaymentFindUnique.mockResolvedValue({
+      ...foundPayment,
+      rental: { ...foundPayment.rental, renter: { email: "a@b.com", fullName: "A" } },
+    } as any);
+    vi.mocked(prisma.payment.update).mockResolvedValue({} as any);
+    vi.mocked(sendPaymentFailedEmail).mockRejectedValue(new Error("Resend down"));
+
+    const res = await POST(
+      makeRequest("/api/payments/webhook", {
+        method: "POST",
+        body: { event: "charge.failed", status: "failed", tx_ref: "tx_1" },
+      }),
+    );
+
     expect(res.status).toBe(200);
+    expect(prisma.payment.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: "FAILED" }) }),
+    );
   });
 });

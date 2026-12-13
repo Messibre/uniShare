@@ -13,19 +13,15 @@ const CHAPA_SECRET_KEY = env.CHAPA_SECRET_KEY;
  * `x-chapa-signature`) header. We recompute the HMAC over the raw body and
  * compare in constant time.
  *
- * Returns `true` when no secret is configured so local/test environments that
- * have not set `CHAPA_WEBHOOK_SECRET` continue to work; callers should warn in
- * production when the secret is unset.
+ * Fails closed: with no `CHAPA_WEBHOOK_SECRET` every webhook is rejected. The
+ * callback route still confirms payments, because it re-verifies with Chapa.
  */
 export function verifyWebhookSignature(
   rawBody: string,
   signatureHeader: string | null,
 ): boolean {
   const secret = env.CHAPA_WEBHOOK_SECRET;
-  if (!secret) {
-    return true;
-  }
-  if (!signatureHeader) {
+  if (!secret || !signatureHeader) {
     return false;
   }
 

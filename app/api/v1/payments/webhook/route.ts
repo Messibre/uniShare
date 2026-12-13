@@ -20,10 +20,10 @@ export async function POST(req: NextRequest) {
       req.headers.get("chapa-signature") ||
       req.headers.get("x-chapa-signature");
 
-    if (!env.CHAPA_WEBHOOK_SECRET && env.NODE_ENV === "production") {
+    if (!env.CHAPA_WEBHOOK_SECRET) {
       logger.warn(
         { type: "webhook_secret_missing" },
-        "CHAPA_WEBHOOK_SECRET is not set in production; webhook signatures are not being verified.",
+        "CHAPA_WEBHOOK_SECRET is not set; every Chapa webhook is rejected.",
       );
     }
 

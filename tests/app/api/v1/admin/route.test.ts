@@ -53,6 +53,34 @@ describe("GET /api/admin – Admin Dashboard Stats", () => {
     expect(prisma.item.count).toHaveBeenCalledTimes(2);
   });
 
+  it("counts items at most once a minute, the costly counts on a large table", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // Start well past any count cached by an earlier test.
+      vi.setSystemTime(new Date("2099-01-01T00:00:00Z"));
+      (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
+      (prisma.endUser.count as any).mockResolvedValue(1);
+      (prisma.rental.count as any).mockResolvedValue(1);
+      (prisma.item.count as any).mockResolvedValue(7);
+      const load = async () =>
+        (await GET(new NextRequest("http://localhost:3000/api/admin"))).json();
+
+      await load();
+      vi.setSystemTime(new Date("2099-01-01T00:00:59Z"));
+      const cached = await load();
+      expect(prisma.item.count).toHaveBeenCalledTimes(2);
+      expect(cached.stats.totalItems).toBe(7);
+      // Small tables stay exact on every load.
+      expect(prisma.endUser.count).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(new Date("2099-01-01T00:01:01Z"));
+      await load();
+      expect(prisma.item.count).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("should return 403 if user is not admin", async () => {
     (requireAdmin as any).mockRejectedValue(
       new Error("Forbidden – Admin access required"),

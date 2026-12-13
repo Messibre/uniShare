@@ -111,6 +111,11 @@ model Item {
   imageUrl    String?    // Simple URL field for now (stretch goal: file upload)
   pricePerDay Float      // Rental price in ETB per day
   deposit     Float?     // Refundable deposit amount (optional)
+  // Browse order: 0 = featured demo, 1 = other curated, 2 = generated load-test data
+  sortRank    Int        @default(1) @db.SmallInt
+  isSynthetic Boolean    @default(false)
+  isDemo      Boolean    @default(false)
+  isFeatured  Boolean    @default(false)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 

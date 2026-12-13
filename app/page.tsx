@@ -9,7 +9,7 @@ import { logger } from "@/lib/logger";
 export const metadata: Metadata = {
   title: "Rent campus gear",
   description:
-    "Borrow cameras, calculators, furniture, and event kit from students on your campus. Browse without an account.",
+    "Borrow cameras, calculators, furniture, and event kit from students in Addis Ababa. Browse without an account.",
 };
 
 export default async function RootPage() {

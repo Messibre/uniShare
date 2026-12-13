@@ -22,7 +22,7 @@ const VALUES = [
   {
     icon: ShieldCheck,
     title: "Trust & safety",
-    desc: "Ethiopian ID verification and secure payments through Chapa keep every exchange protected.",
+    desc: "An admin verifies every account before it can rent or list, and payments go through Chapa.",
   },
 ];
 

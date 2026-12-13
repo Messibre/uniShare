@@ -9,7 +9,6 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  Star,
 } from "lucide-react";
 import { ROUTES, type ItemCategory } from "@/lib/utils/constants";
 
@@ -26,18 +25,13 @@ const FEATURED_CATEGORIES = [
 const TRUST = [
   {
     icon: ShieldCheck,
-    title: "ID checked",
-    detail: "Ethiopian ID verification before a rental starts.",
+    title: "Verified accounts",
+    detail: "An admin verifies each student before they can rent or list.",
   },
   {
     icon: BadgeDollarSign,
     title: "Pay on UniShare",
-    detail: "Protected payments, not a transfer in a side chat.",
-  },
-  {
-    icon: Star,
-    title: "Review the return",
-    detail: "Both students can leave a review after hand-back.",
+    detail: "Pay through Chapa, not a transfer in a side chat.",
   },
 ];
 
@@ -55,12 +49,12 @@ const JOURNEY = [
   {
     icon: MapPin,
     title: "Meet on campus",
-    detail: "Hand the item over with a student whose ID is checked.",
+    detail: "Hand the item over to a student with a verified account.",
   },
   {
     icon: Repeat,
-    title: "Return and review",
-    detail: "Bring it back, leave a review, and the listing opens again.",
+    title: "Return it",
+    detail: "Bring it back and the listing opens again.",
   },
 ];
 
@@ -140,8 +134,8 @@ export function HeroPage() {
                 <span className="text-primary">Skip the purchase.</span>
               </h1>
               <p className="mt-5 max-w-xl text-pretty text-body-lg leading-relaxed text-on-surface-variant">
-                Cameras, calculators, furniture, and event kit from students on
-                your campus. Look around without an account. Create one when
+                Cameras, calculators, furniture, and event kit from students in
+                Addis Ababa. Look around without an account. Create one when
                 you reserve or list.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">

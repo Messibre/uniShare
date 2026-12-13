@@ -115,37 +115,57 @@ export async function PATCH(
       );
     }
 
-    const updatedRental = await prisma.rental.update({
-      where: { id },
-      data: {
-        status: newStatus,
-        // If returning, set endDate to now (if not already set)
-        ...(newStatus === "RETURNED" ? { endDate: new Date() } : {}),
-      },
+    // Only CONFIRMED/ACTIVE/OVERDUE rentals hold the item as RENTED, so only
+    // they release it. Cancelling a PENDING request must not free an item that
+    // another confirmed rental holds.
+    const releasesItem =
+      (newStatus === "CANCELLED" && rental.status === "CONFIRMED") ||
+      newStatus === "RETURNED";
+
+    const updatedRental = await prisma.$transaction(async (tx) => {
+      // Compare-and-set: apply only if no other request changed the status
+      // since it was read above.
+      const { count } = await tx.rental.updateMany({
+        where: { id, status: rental.status },
+        data: {
+          status: newStatus,
+          ...(newStatus === "RETURNED" ? { endDate: new Date() } : {}),
+        },
+      });
+      if (count === 0) return null;
+
+      if (newStatus === "CONFIRMED") {
+        await tx.item.update({
+          where: { id: rental.itemId },
+          data: { status: "RENTED" },
+        });
+      }
+
+      if (releasesItem) {
+        await tx.item.update({
+          where: { id: rental.itemId },
+          data: { status: "AVAILABLE" },
+        });
+      }
+
+      await tx.rentalStatusLog.create({
+        data: {
+          rentalId: rental.id,
+          oldStatus: rental.status,
+          newStatus,
+          note: note || `Status changed from ${rental.status} to ${newStatus}`,
+        },
+      });
+
+      return tx.rental.findUnique({ where: { id } });
     });
 
-    if (newStatus === "CONFIRMED") {
-      await prisma.item.update({
-        where: { id: rental.itemId },
-        data: { status: "RENTED" },
-      });
+    if (!updatedRental) {
+      return NextResponse.json(
+        { error: "This rental was changed by someone else. Reload and try again." },
+        { status: 409 },
+      );
     }
-
-    if (newStatus === "RETURNED" || newStatus === "CANCELLED") {
-      await prisma.item.update({
-        where: { id: rental.itemId },
-        data: { status: "AVAILABLE" },
-      });
-    }
-
-    await prisma.rentalStatusLog.create({
-      data: {
-        rentalId: rental.id,
-        oldStatus: rental.status,
-        newStatus,
-        note: note || `Status changed from ${rental.status} to ${newStatus}`,
-      },
-    });
 
     return NextResponse.json(
       {

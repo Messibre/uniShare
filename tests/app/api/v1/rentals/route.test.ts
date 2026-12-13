@@ -165,7 +165,7 @@ describe("POST /api/rentals", () => {
     expect(body.error).toMatch(/cannot rent your own item/i);
   });
 
-  it("returns 400 when the dates overlap an existing rental", async () => {
+  it("returns 409 when the dates overlap an existing rental", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "u1",
       isIdVerified: true,
@@ -175,7 +175,44 @@ describe("POST /api/rentals", () => {
     const res = await POST(
       makeRequest("/api/rentals", { method: "POST", body: validBody }),
     );
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toMatch(/already booked/i);
+    expect(mockedRentalCreate).not.toHaveBeenCalled();
+  });
+
+  it("treats ranges as half-open, so a booking may start when another ends", async () => {
+    mockedRequireAuth.mockResolvedValue({
+      id: "u1",
+      isIdVerified: true,
+    } as any);
+    mockedItemFindUnique.mockResolvedValue(availableItem as any);
+    mockedRentalFindFirst.mockResolvedValue(null);
+    mockedRentalCreate.mockResolvedValue({ id: "rental_new" } as any);
+    await POST(
+      makeRequest("/api/rentals", { method: "POST", body: validBody }),
+    );
+    const where = (mockedRentalFindFirst.mock.calls[0][0] as any).where;
+    expect(where.startDate).toEqual({ lt: new Date(futureEnd) });
+    expect(where.endDate).toEqual({ gt: new Date(futureStart) });
+  });
+
+  it("returns 409 when the database rejects a concurrent overlapping booking", async () => {
+    mockedRequireAuth.mockResolvedValue({
+      id: "u1",
+      isIdVerified: true,
+    } as any);
+    mockedItemFindUnique.mockResolvedValue(availableItem as any);
+    mockedRentalFindFirst.mockResolvedValue(null);
+    mockedRentalCreate.mockRejectedValue(
+      new Error(
+        'conflicting key value violates exclusion constraint "rentals_no_overlap"',
+      ),
+    );
+    const res = await POST(
+      makeRequest("/api/rentals", { method: "POST", body: validBody }),
+    );
+    expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.error).toMatch(/already booked/i);
   });

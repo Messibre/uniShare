@@ -102,7 +102,7 @@ describe("POST /api/auth/login", () => {
     expect(a.error).toBe(b.error);
   });
 
-  it("logs in successfully, revokes old tokens, and sets auth cookies", async () => {
+  it("logs in, starts a new session without signing out other devices, and sets cookies", async () => {
     mockedFindUnique.mockResolvedValue(dbUser as any);
     mockedCompare.mockResolvedValue(true);
     mockedUpdateMany.mockResolvedValue({ count: 1 } as any);
@@ -126,9 +126,13 @@ describe("POST /api/auth/login", () => {
     });
     expect(body.user.passwordHash).toBeUndefined();
 
-    expect(mockedUpdateMany).toHaveBeenCalledWith({
-      where: { EndUserId: dbUser.id, revoked: false },
-      data: { revoked: true },
+    expect(mockedUpdateMany).not.toHaveBeenCalled();
+    expect(mockedCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        EndUserId: dbUser.id,
+        sessionId: expect.any(String),
+        tokenHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      }),
     });
 
     const setCookie = String(

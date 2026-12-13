@@ -104,14 +104,20 @@ model Campus {
 
 model RefreshToken  {
   id         String   @id @default(cuid())
-  token      String   @unique
+  // SHA-256 of the refresh JWT. The token itself is never stored.
+  tokenHash  String   @unique
+  // Shared by every rotation of one login, so a session is revoked as a whole.
+  sessionId  String
   EndUserId     String
   EndUser       EndUser     @relation(fields: [EndUserId], references: [id], onDelete: Cascade)
   expiresAt  DateTime
   revoked    Boolean  @default(false)
+  // Set only when a newer token replaced this one (not on logout).
+  rotatedAt  DateTime?
   createdAt  DateTime @default(now())
 
   @@index([EndUserId, revoked], map: "refresh_tokens_user_idx")
+  @@index([sessionId])
   @@map("refresh_tokens")
     @@schema("uniShare")
 

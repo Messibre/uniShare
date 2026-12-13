@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { env } from "./env";
 
@@ -21,7 +22,11 @@ export function signAccessToken(userId: string, role: string): string {
 
 export function signRefreshToken(userId: string, role: string): string {
   const payload: TokenPayload = { userId, role };
-  return jwt.sign(payload, REFRESH_SECRET, { expiresIn: REFRESH_EXPIRY });
+  // jwtid makes every refresh token unique, even two signed in the same second.
+  return jwt.sign(payload, REFRESH_SECRET, {
+    expiresIn: REFRESH_EXPIRY,
+    jwtid: randomUUID(),
+  });
 }
 
 export function verifyAccessToken(token: string): TokenPayload {

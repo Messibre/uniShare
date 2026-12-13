@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  verifyRefreshToken,
-  signAccessToken,
-  setAuthCookies,
-  signRefreshToken,
-} from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { setAuthCookies } from "@/lib/auth";
+import { rotateSession } from "@/lib/refresh-tokens";
 import { logger } from "@/lib/logger";
+
+const REFRESH_ERRORS = {
+  invalid: "Invalid or expired refresh token",
+  revoked: "Refresh token revoked",
+  expired: "Refresh token expired",
+} as const;
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,61 +20,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let payload;
-    try {
-      payload = verifyRefreshToken(refreshToken);
-    } catch (error) {
+    const result = await rotateSession(refreshToken);
+    if (!result.ok) {
       return NextResponse.json(
-        { error: "Invalid or expired refresh token" },
+        { error: REFRESH_ERRORS[result.reason] },
         { status: 401 },
       );
     }
-
-    const storedToken = await prisma.refreshToken.findUnique({
-      where: { token: refreshToken },
-      include: { EndUser: true },
-    });
-
-    if (!storedToken || storedToken.revoked || storedToken.EndUser.deletedAt) {
-      return NextResponse.json(
-        { error: "Refresh token revoked" },
-        { status: 401 },
-      );
-    }
-
-    if (new Date() > storedToken.expiresAt) {
-      return NextResponse.json(
-        { error: "Refresh token expired" },
-        { status: 401 },
-      );
-    }
-
-    const newAccessToken = signAccessToken(
-      storedToken.EndUser.id,
-      storedToken.EndUser.role,
-    );
-
-    const newRefreshToken = signRefreshToken(
-      storedToken.EndUser.id,
-      storedToken.EndUser.role,
-    );
-
-    await prisma.refreshToken.updateMany({
-      where: {
-        EndUserId: storedToken.EndUser.id,
-        revoked: false,
-      },
-      data: { revoked: true },
-    });
-
-    await prisma.refreshToken.create({
-      data: {
-        token: newRefreshToken,
-        EndUserId: storedToken.EndUser.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        revoked: false,
-      },
-    });
 
     const response = NextResponse.json(
       {
@@ -82,7 +35,7 @@ export async function POST(req: NextRequest) {
       },
       { status: 200 },
     );
-    return setAuthCookies(response, newAccessToken, newRefreshToken);
+    return setAuthCookies(response, result.accessToken, result.refreshToken);
   } catch (error) {
     logger.error({ err: error }, "Refresh error");
     return NextResponse.json(

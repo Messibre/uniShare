@@ -15,7 +15,7 @@ async function getInitialItems() {
   // prerender /items and Prisma's internal `new Date()` breaks the build.
   await connection();
 
-  return getItems({ page: 1, limit: PAGE_LIMIT });
+  return getItems({ limit: PAGE_LIMIT });
 }
 
 export default async function ItemsPage() {

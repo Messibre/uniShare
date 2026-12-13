@@ -105,6 +105,110 @@ describe("GET /api/items", () => {
     const res = await GET(makeRequest("/api/items"));
     expect(res.status).toBe(500);
   });
+
+  describe("keyset pagination", () => {
+    const row = (id: string, sortRank: number, createdAt: string) => ({
+      id,
+      sortRank,
+      createdAt: new Date(createdAt),
+    });
+
+    it("asks for one extra row and returns a cursor when more items exist", async () => {
+      mockedFindMany.mockResolvedValue([
+        row("c", 0, "2026-03-03T00:00:00.000Z"),
+        row("b", 1, "2026-03-02T00:00:00.000Z"),
+        row("a", 1, "2026-03-01T00:00:00.000Z"),
+      ] as any);
+      const res = await GET(
+        makeRequest("/api/items", { searchParams: { limit: "2" } }),
+      );
+      const body = await res.json();
+
+      const call = mockedFindMany.mock.calls[0][0] as any;
+      expect(call.take).toBe(3);
+      expect(call.skip).toBeUndefined();
+      expect(body.items.map((i: any) => i.id)).toEqual(["c", "b"]);
+      expect(typeof body.nextCursor).toBe("string");
+      expect(body).not.toHaveProperty("pagination");
+    });
+
+    it("returns a null cursor on the last page", async () => {
+      mockedFindMany.mockResolvedValue([
+        row("a", 1, "2026-03-01T00:00:00.000Z"),
+      ] as any);
+      const res = await GET(
+        makeRequest("/api/items", { searchParams: { limit: "2" } }),
+      );
+      const body = await res.json();
+      expect(body.nextCursor).toBeNull();
+    });
+
+    it("continues strictly after the last item of the previous page", async () => {
+      mockedFindMany.mockResolvedValue([
+        row("c", 0, "2026-03-03T00:00:00.000Z"),
+        row("b", 1, "2026-03-02T00:00:00.000Z"),
+        row("a", 1, "2026-03-01T00:00:00.000Z"),
+      ] as any);
+      const first = await (
+        await GET(makeRequest("/api/items", { searchParams: { limit: "2" } }))
+      ).json();
+
+      mockedFindMany.mockClear();
+      mockedFindMany.mockResolvedValue([]);
+      await GET(
+        makeRequest("/api/items", {
+          searchParams: { limit: "2", cursor: first.nextCursor },
+        }),
+      );
+
+      const call = mockedFindMany.mock.calls[0][0] as any;
+      const at = new Date("2026-03-02T00:00:00.000Z");
+      expect(call.where.AND).toEqual([
+        {
+          OR: [
+            { sortRank: { gt: 1 } },
+            { sortRank: 1, createdAt: { lt: at } },
+            { sortRank: 1, createdAt: at, id: { lt: "b" } },
+          ],
+        },
+      ]);
+      expect(call.where.status).toBe("AVAILABLE");
+    });
+
+    it("keeps the search filter alongside the cursor", async () => {
+      mockedFindMany.mockResolvedValue([
+        row("b", 1, "2026-03-02T00:00:00.000Z"),
+        row("a", 1, "2026-03-01T00:00:00.000Z"),
+      ] as any);
+      const first = await (
+        await GET(
+          makeRequest("/api/items", {
+            searchParams: { limit: "1", search: "bike" },
+          }),
+        )
+      ).json();
+
+      mockedFindMany.mockClear();
+      mockedFindMany.mockResolvedValue([]);
+      await GET(
+        makeRequest("/api/items", {
+          searchParams: { limit: "1", search: "bike", cursor: first.nextCursor },
+        }),
+      );
+
+      const call = mockedFindMany.mock.calls[0][0] as any;
+      expect(call.where.OR).toHaveLength(2);
+      expect(call.where.AND).toHaveLength(1);
+    });
+
+    it("returns 400 for a cursor it did not issue", async () => {
+      const res = await GET(
+        makeRequest("/api/items", { searchParams: { cursor: "not-a-cursor" } }),
+      );
+      expect(res.status).toBe(400);
+      expect(mockedFindMany).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("POST /api/items", () => {

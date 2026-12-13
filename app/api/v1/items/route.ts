@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { createItemSchema } from "@/lib/validations";
 import { OwnerType, ItemStatus } from "@/lib/generated/prisma";
-import { getItems } from "@/lib/items";
+import { getItems, InvalidCursorError } from "@/lib/items";
 import { logger } from "@/lib/logger";
 
 export async function GET(req: NextRequest) {
@@ -24,13 +24,16 @@ export async function GET(req: NextRequest) {
       category: url.searchParams.get("category"),
       minPrice: url.searchParams.get("minPrice"),
       maxPrice: url.searchParams.get("maxPrice"),
-      page: url.searchParams.get("page"),
+      cursor: url.searchParams.get("cursor"),
       limit: url.searchParams.get("limit"),
       ownerId,
     });
 
     return NextResponse.json(result, { status: 200 });
   } catch (error: any) {
+    if (error instanceof InvalidCursorError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     if (error?.message === "Unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

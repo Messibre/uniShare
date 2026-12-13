@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import {
+  useBrowseItems,
   useItems,
   useItem,
   useCreateItem,
@@ -41,7 +42,8 @@ const mockItem = {
 
 const mockPaginated = {
   items: [mockItem],
-  pagination: { page: 1, limit: 12, total: 1, totalPages: 1 },
+  total: 1,
+  nextCursor: null,
 };
 
 describe("useItems hooks", () => {
@@ -75,7 +77,6 @@ describe("useItems hooks", () => {
         minPrice: 100,
         maxPrice: 500,
         available: true,
-        page: 2,
         limit: 12,
       };
 
@@ -88,7 +89,7 @@ describe("useItems hooks", () => {
       });
     });
 
-    it("returns items and pagination", async () => {
+    it("returns items and the total", async () => {
       mockedApiClient.mockResolvedValueOnce(mockPaginated);
 
       const { result } = renderHookWithProviders(() => useItems());
@@ -96,30 +97,19 @@ describe("useItems hooks", () => {
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
       expect(result.current.data?.items).toHaveLength(1);
-      expect(result.current.data?.pagination.total).toBe(1);
+      expect(result.current.data?.total).toBe(1);
     });
 
     it("uses itemKeys.list(filters) as the cache key", async () => {
       mockedApiClient.mockResolvedValueOnce(mockPaginated);
 
-      const filters = { search: "camera", page: 1 };
+      const filters = { search: "camera" };
       const { queryClient } = renderHookWithProviders(() => useItems(filters));
 
       await waitFor(() =>
         expect(queryClient.getQueryData(itemKeys.list(filters))).toEqual(
           mockPaginated,
         ),
-      );
-    });
-
-    it("uses initialData to seed the cache immediately", async () => {
-      const { result, queryClient } = renderHookWithProviders(() =>
-        useItems({ page: 1 }, { initialData: mockPaginated }),
-      );
-
-      expect(result.current.data).toEqual(mockPaginated);
-      expect(queryClient.getQueryData(itemKeys.list({ page: 1 }))).toEqual(
-        mockPaginated,
       );
     });
 
@@ -131,6 +121,47 @@ describe("useItems hooks", () => {
       await waitFor(() => expect(result.current.isError).toBe(true));
 
       expect(result.current.error?.message).toBe("Internal server error");
+    });
+  });
+
+  describe("useBrowseItems", () => {
+    const secondItem = { ...mockItem, id: "item-2" };
+
+    it("shows the server-rendered first page without fetching", () => {
+      const firstPage = { items: [mockItem], total: 2, nextCursor: "cur-1" };
+      const { result } = renderHookWithProviders(() =>
+        useBrowseItems({ limit: 12 }, { initialPage: firstPage }),
+      );
+
+      expect(result.current.data?.pages[0]).toEqual(firstPage);
+      expect(result.current.hasNextPage).toBe(true);
+      expect(mockedApiClient).not.toHaveBeenCalled();
+    });
+
+    it("loads the next page with the previous page's cursor", async () => {
+      mockedApiClient
+        .mockResolvedValueOnce({ items: [mockItem], total: 2, nextCursor: "cur-1" })
+        .mockResolvedValueOnce({ items: [secondItem], total: null, nextCursor: null });
+
+      const { result } = renderHookWithProviders(() =>
+        useBrowseItems({ search: "camera", limit: 1 }),
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(result.current.data?.pages).toHaveLength(1);
+      expect(result.current.hasNextPage).toBe(true);
+
+      await act(() => result.current.fetchNextPage());
+
+      expect(mockedApiClient).toHaveBeenLastCalledWith("/items", {
+        params: { search: "camera", limit: 1, cursor: "cur-1" },
+      });
+      await waitFor(() =>
+        expect(result.current.data?.pages.flatMap((p) => p.items)).toEqual([
+          mockItem,
+          secondItem,
+        ]),
+      );
+      expect(result.current.hasNextPage).toBe(false);
     });
   });
 

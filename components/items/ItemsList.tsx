@@ -3,30 +3,22 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Search, X, ChevronLeft, ChevronRight } from "lucide-react";
-import { useItems } from "@/lib/hooks/useItems";
+import { Search, X } from "lucide-react";
+import { useBrowseItems, type ItemsPage } from "@/lib/hooks/useItems";
 import { ITEM_CATEGORIES } from "@/lib/utils/constants";
 import { formatCurrency } from "@/lib/utils/format";
 import { Badge } from "@/components/ui/badge";
 import { SafeImage } from "@/components/shared/SafeImage";
 
 interface ItemsListProps {
-  initialData: {
-    items: any[];
-    pagination: {
-      page: number;
-      limit: number;
-      total: number;
-      totalPages: number;
-    };
-  };
+  // Prisma rows from the server render, not yet in the API's JSON shape.
+  initialData: Omit<ItemsPage, "items"> & { items: any[] };
 }
 
 export function ItemsList({ initialData }: ItemsListProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const page = parseInt(searchParams?.get("page") || "1");
   const search = searchParams?.get("search") || "";
   const category = searchParams?.get("category") || "";
 
@@ -49,24 +41,24 @@ export function ItemsList({ initialData }: ItemsListProps) {
   // The server-rendered payload only describes the unfiltered first page.
   // Seeding it into every query key would mark filtered results as fresh and
   // skip the network fetch, so search/category changes would never update.
-  const isDefaultQuery = !hasFilters && page === 1;
+  const { data, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage } =
+    useBrowseItems(
+      {
+        search: search || undefined,
+        category: category || undefined,
+        limit: 12,
+      },
+      { initialPage: hasFilters ? undefined : initialData },
+    );
 
-  const { data, isFetching } = useItems(
-    {
-      search: search || undefined,
-      category: category || undefined,
-      page,
-      limit: 12,
-    },
-    { initialData: isDefaultQuery ? initialData : undefined },
-  );
-
-  const items = data?.items || [];
-  const pagination = data?.pagination;
+  const items = data?.pages.flatMap((page) => page.items) ?? [];
+  const total = data?.pages[0]?.total ?? 0;
+  // Loading more keeps the current cards in place; only a filter change dims them.
+  const isRefreshing = isFetching && !isFetchingNextPage;
 
   const updateFilters = (
-    updates: Record<string, string | number | undefined>,
-    options: { replace?: boolean; scrollTop?: boolean } = {},
+    updates: Record<string, string | undefined>,
+    options: { replace?: boolean } = {},
   ) => {
     const params = new URLSearchParams(searchParams?.toString() ?? "");
     Object.entries(updates).forEach(([key, value]) => {
@@ -82,7 +74,6 @@ export function ItemsList({ initialData }: ItemsListProps) {
     } else {
       router.push(href);
     }
-    if (options.scrollTop) window.scrollTo({ top: 0 });
   };
 
   const updateFiltersRef = useRef(updateFilters);
@@ -98,7 +89,7 @@ export function ItemsList({ initialData }: ItemsListProps) {
     const timeout = setTimeout(() => {
       lastPushed.current = trimmed;
       updateFiltersRef.current(
-        { search: trimmed || undefined, page: 1 },
+        { search: trimmed || undefined },
         { replace: true },
       );
     }, 400);
@@ -121,13 +112,13 @@ export function ItemsList({ initialData }: ItemsListProps) {
   const submitSearch = () => {
     const trimmed = searchInput.trim();
     lastPushed.current = trimmed;
-    updateFilters({ search: trimmed || undefined, page: 1 });
+    updateFilters({ search: trimmed || undefined });
   };
 
   const clearSearch = () => {
     setSearchInput("");
     lastPushed.current = "";
-    if (search) updateFilters({ search: undefined, page: 1 });
+    if (search) updateFilters({ search: undefined });
     inputRef.current?.focus();
   };
 
@@ -184,7 +175,7 @@ export function ItemsList({ initialData }: ItemsListProps) {
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         <button
           type="button"
-          onClick={() => updateFilters({ category: undefined, page: 1 })}
+          onClick={() => updateFilters({ category: undefined })}
           aria-pressed={!category}
           className={`shrink-0 rounded-full border px-4 py-1.5 text-label-md font-medium transition-colors ${
             !category
@@ -198,7 +189,7 @@ export function ItemsList({ initialData }: ItemsListProps) {
           <button
             key={cat}
             type="button"
-            onClick={() => updateFilters({ category: cat, page: 1 })}
+            onClick={() => updateFilters({ category: cat })}
             aria-pressed={category === cat}
             className={`shrink-0 rounded-full border px-4 py-1.5 text-label-md font-medium transition-colors ${
               category === cat
@@ -214,14 +205,12 @@ export function ItemsList({ initialData }: ItemsListProps) {
       {/* Result summary + active filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-body-sm text-on-surface-variant" aria-live="polite">
-          {isFetching ? (
+          {isRefreshing ? (
             "Loading…"
           ) : (
             <>
-              <span className="font-medium text-on-surface">
-                {pagination?.total || 0}
-              </span>{" "}
-              {pagination?.total === 1 ? "item" : "items"}
+              <span className="font-medium text-on-surface">{total}</span>{" "}
+              {total === 1 ? "item" : "items"}
               {search && (
                 <>
                   {" "}
@@ -273,9 +262,9 @@ export function ItemsList({ initialData }: ItemsListProps) {
         </div>
       ) : (
         <div
-          aria-busy={isFetching}
+          aria-busy={isRefreshing}
           className={`grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${
-            isFetching ? "opacity-60" : ""
+            isRefreshing ? "opacity-60" : ""
           }`}
         >
           {items.map((item) => (
@@ -337,38 +326,17 @@ export function ItemsList({ initialData }: ItemsListProps) {
         </div>
       )}
 
-      {/* Pagination */}
-      {pagination && pagination.totalPages > 1 && (
-        <nav
-          className="flex items-center justify-center gap-2 pt-4"
-          aria-label="Pagination"
-        >
+      {hasNextPage && (
+        <div className="flex justify-center pt-4">
           <button
-            className="inline-flex items-center gap-1 rounded-full border border-outline px-4 py-2 text-label-md text-on-surface-variant transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Previous page"
-            disabled={pagination.page <= 1}
-            onClick={() =>
-              updateFilters({ page: pagination.page - 1 }, { scrollTop: true })
-            }
+            type="button"
+            className="rounded-full border border-outline px-6 py-2 text-label-md text-on-surface-variant transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isFetchingNextPage}
+            onClick={() => fetchNextPage()}
           >
-            <ChevronLeft className="h-4 w-4" />
-            Previous
+            {isFetchingNextPage ? "Loading…" : "Load more"}
           </button>
-          <span className="px-2 text-body-sm text-on-surface-variant">
-            Page {pagination.page} of {pagination.totalPages}
-          </span>
-          <button
-            className="inline-flex items-center gap-1 rounded-full border border-outline px-4 py-2 text-label-md text-on-surface-variant transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Next page"
-            disabled={pagination.page >= pagination.totalPages}
-            onClick={() =>
-              updateFilters({ page: pagination.page + 1 }, { scrollTop: true })
-            }
-          >
-            Next
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </nav>
+        </div>
       )}
     </div>
   );

@@ -270,6 +270,25 @@ describe("POST /api/payments/initialize", () => {
     expect((await res.json()).payment_id).toBe("pay_new");
   });
 
+  it("uses an unguessable random tx_ref, not the rental id and time", async () => {
+    mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+    mockedRentalFindUnique.mockResolvedValue(pendingRental as any);
+    mockedPaymentFindFirst.mockResolvedValue(null);
+    mockedPaymentCreate.mockResolvedValue({ id: "pay_1" } as any);
+    mockedInitChapa.mockResolvedValue({ checkout_url: "url", tx_ref: "tx" });
+    mockedPaymentUpdate.mockResolvedValue({} as any);
+
+    await POST(
+      makeRequest("/api/payments/initialize", {
+        method: "POST",
+        body: { rentalId: "rental_1" },
+      }),
+    );
+    const txRef = (mockedPaymentCreate.mock.calls[0][0] as any).data.txRef;
+    expect(txRef).toMatch(/^ush_[0-9a-f]{32}$/);
+    expect(txRef).not.toContain("rental_1");
+  });
+
   it("creates a PENDING payment and initializes Chapa on success", async () => {
     mockedRequireAuth.mockResolvedValue(verifiedUser as any);
     mockedRentalFindUnique.mockResolvedValue(pendingRental as any);

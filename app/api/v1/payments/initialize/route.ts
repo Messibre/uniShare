@@ -5,6 +5,7 @@ import { initializePaymentSchema } from "@/lib/validations";
 import { initializeChapaPayment } from "@/lib/chapa";
 import { finalizePayment } from "@/lib/payment-utils";
 import { logger } from "@/lib/logger";
+import { newTxRef } from "@/lib/payment-ref";
 
 export async function POST(req: NextRequest) {
   try {
@@ -115,7 +116,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const txRef = `rental_${rental.id}_${Date.now()}`;
+    const txRef = newTxRef();
 
     const payment = await prisma.payment.create({
       data: {

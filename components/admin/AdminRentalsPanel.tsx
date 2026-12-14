@@ -23,35 +23,68 @@ import {
 import { formatDate, formatCurrency } from "@/lib/utils/format";
 import { getRentalStatusColor } from "@/lib/utils/status";
 import { RENTAL_STATUSES } from "@/lib/utils/constants";
+import {
+  LoadMore,
+  SearchBox,
+  SortSelect,
+  useDebouncedSearch,
+} from "@/components/admin/AdminListControls";
+
+const STATUS_OPTIONS = [
+  { value: "all", label: "All statuses" },
+  ...Object.values(RENTAL_STATUSES).map((s) => ({
+    value: s,
+    label: s.charAt(0) + s.slice(1).toLowerCase(),
+  })),
+];
+
+const SORTS = [
+  { value: "createdAt:desc", label: "Newest first" },
+  { value: "createdAt:asc", label: "Oldest first" },
+  { value: "startDate:desc", label: "Latest start" },
+  { value: "totalPrice:desc", label: "Highest total" },
+];
 
 export function AdminRentalsPanel() {
   const [status, setStatus] = useState<string>("all");
-  const { data, isLoading } = useAdminRentals({
+  const { input, setInput, search } = useDebouncedSearch();
+  const [sort, setSort] = useState(SORTS[0].value);
+  const query = useAdminRentals({
     status: status === "all" ? undefined : status,
-    limit: 20,
+    search,
+    sort,
   });
-
-  const rentals = data?.rentals ?? [];
+  const { isLoading } = query;
+  const rentals = query.data ?? [];
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-label-sm text-on-surface-variant">
-          Showing the most recent rentals
-        </p>
-        <Select value={status} onValueChange={(value) => setStatus(value ?? "all")}>
-          <SelectTrigger className="w-40" aria-label="Filter by status">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            {Object.values(RENTAL_STATUSES).map((s) => (
-              <SelectItem key={s} value={s}>
-                {s.charAt(0) + s.slice(1).toLowerCase()}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <SearchBox
+          value={input}
+          onChange={setInput}
+          label="Search rentals"
+          placeholder="Search by item, renter or owner"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <Select
+            items={STATUS_OPTIONS}
+            value={status}
+            onValueChange={(value) => setStatus(value ?? "all")}
+          >
+            <SelectTrigger className="w-40" aria-label="Filter by status">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              {STATUS_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <SortSelect value={sort} onChange={setSort} options={SORTS} />
+        </div>
       </div>
 
       {isLoading ? (
@@ -62,7 +95,7 @@ export function AdminRentalsPanel() {
             <Receipt className="h-6 w-6" aria-hidden="true" />
           </span>
           <p className="text-body-md text-on-surface-variant">
-            No rentals match this status.
+            No rentals match your filters.
           </p>
         </div>
       ) : (
@@ -110,6 +143,12 @@ export function AdminRentalsPanel() {
           </Table>
         </div>
       )}
+
+      <LoadMore
+        hasNextPage={query.hasNextPage}
+        isFetchingNextPage={query.isFetchingNextPage}
+        fetchNextPage={query.fetchNextPage}
+      />
     </div>
   );
 }

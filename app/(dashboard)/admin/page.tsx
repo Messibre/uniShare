@@ -9,6 +9,7 @@ import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
 import { AdminRentalsPanel } from "@/components/admin/AdminRentalsPanel";
 import { PlatformItemForm } from "@/components/admin/PlatformItemForm";
 import { AdminAuditPanel } from "@/components/admin/AdminAuditPanel";
+import { AdminPlatformItemsPanel } from "@/components/admin/AdminPlatformItemsPanel";
 
 export default function AdminPage() {
   const { user } = useAuthStore();
@@ -82,7 +83,8 @@ export default function AdminPage() {
           <AdminRentalsPanel />
         </TabsContent>
 
-        <TabsContent value="platform" className="mt-6">
+        <TabsContent value="platform" className="mt-6 space-y-8">
+          <AdminPlatformItemsPanel />
           <PlatformItemForm readOnly={readOnly} />
         </TabsContent>
 

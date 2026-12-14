@@ -50,7 +50,7 @@ describe("GET /api/admin/users – List Users", () => {
     vi.clearAllMocks();
   });
 
-  it("should return paginated users with default pagination", async () => {
+  it("should return the first page of users, newest first", async () => {
     (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
     (mockedFindMany as any).mockResolvedValue(mockUsers);
     (mockedCount as any).mockResolvedValue(2);
@@ -65,18 +65,12 @@ describe("GET /api/admin/users – List Users", () => {
     expect(response.status).toBe(200);
     expect(data.users).toHaveLength(2);
     expect(data.users[0].fullName).toBe("Alice Student");
-    expect(data.pagination).toEqual({
-      page: 1,
-      limit: 20,
-      total: 2,
-      totalPages: 1,
-    });
+    expect(data.nextCursor).toBeNull();
 
     expect(mockedFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        skip: 0,
-        take: 20,
-        orderBy: { createdAt: "desc" },
+        take: 21,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       }),
     );
   });
@@ -158,30 +152,9 @@ describe("GET /api/admin/users – List Users", () => {
     );
   });
 
-  it("should use custom page and limit", async () => {
+  it("should cap the page size at 50", async () => {
     (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
     (mockedFindMany as any).mockResolvedValue([]);
-    (mockedCount as any).mockResolvedValue(0);
-
-    const req = new NextRequest(
-      "http://localhost:3000/api/admin/users?page=3&limit=5",
-      { method: "GET" },
-    );
-
-    await GET(req);
-
-    expect(mockedFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        skip: 10, // (3-1) * 5
-        take: 5,
-      }),
-    );
-  });
-
-  it("should cap limit at 100", async () => {
-    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
-    (mockedFindMany as any).mockResolvedValue([]);
-    (mockedCount as any).mockResolvedValue(0);
 
     const req = new NextRequest(
       "http://localhost:3000/api/admin/users?limit=999",
@@ -191,9 +164,7 @@ describe("GET /api/admin/users – List Users", () => {
     await GET(req);
 
     expect(mockedFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        take: 100, // capped
-      }),
+      expect.objectContaining({ take: 51 }),
     );
   });
 

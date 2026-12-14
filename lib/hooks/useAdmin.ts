@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 
 export interface AdminUser {
@@ -11,16 +16,26 @@ export interface AdminUser {
   _count?: { items: number; rentalsAsRenter: number };
 }
 
-interface Rental {
+export interface AdminRental {
   id: string;
   status: string;
   totalPrice: number;
   startDate: string;
   endDate: string;
-  item: { id: string; name: string; owner: { id: string; fullName: string } };
+  item: { id: string; name: string };
   renter: { id: string; fullName: string; email: string };
   owner: { id: string; fullName: string; email: string };
-  payments: any[];
+}
+
+export interface AdminPlatformItem {
+  id: string;
+  name: string;
+  category: string;
+  pricePerDay: number;
+  deposit: number | null;
+  status: string;
+  isSynthetic: boolean;
+  createdAt: string;
 }
 
 interface AdminStats {
@@ -36,24 +51,30 @@ interface AdminStats {
   readOnly?: boolean;
 }
 
-interface PaginatedUsersResponse {
-  users: AdminUser[];
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-  };
-}
+// Sort is "field:asc" or "field:desc"; the server ignores fields it does not offer.
+type ListFilters = { search?: string; sort?: string; limit?: number };
 
-interface PaginatedRentalsResponse {
-  rentals: Rental[];
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-  };
+/**
+ * One server-paged admin list. Each page asks for the rows after the last
+ * row it has (nextCursor); rows are flattened in page order.
+ */
+function useAdminList<Row, Key extends string>(
+  queryKey: readonly unknown[],
+  path: string,
+  rowsKey: Key,
+  filters: Record<string, string | number | boolean | undefined>,
+) {
+  return useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam }) =>
+      apiClient<Record<Key, Row[]> & { nextCursor: string | null }>(path, {
+        params: pageParam ? { ...filters, cursor: pageParam } : filters,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    select: (data) => data.pages.flatMap((page) => page[rowsKey]),
+    staleTime: 60 * 1000,
+  });
 }
 
 export interface AdminAuditEntry {
@@ -76,6 +97,8 @@ export const adminKeys = {
   rentals: () => [...adminKeys.all, "rentals"] as const,
   rentalsList: (filters?: Record<string, any>) =>
     [...adminKeys.rentals(), filters] as const,
+  platformItems: (filters?: Record<string, any>) =>
+    [...adminKeys.all, "platformItems", filters] as const,
   audit: () => [...adminKeys.all, "audit"] as const,
 };
 
@@ -114,26 +137,18 @@ export function useAdminReadOnly() {
   return data ?? false;
 }
 
-export function useAdminUsers(filters?: {
-  search?: string;
-  isVerified?: boolean;
-  role?: "STUDENT" | "ADMIN";
-  page?: number;
-  limit?: number;
-}) {
-  return useQuery({
-    queryKey: adminKeys.usersList(filters || {}),
-    queryFn: async () => {
-      const normalizedFilters = filters ?? {};
-
-      const response = await apiClient<PaginatedUsersResponse>("/admin/users", {
-        params: normalizedFilters,
-      });
-
-      return response;
-    },
-    staleTime: 60 * 1000,
-  });
+export function useAdminUsers(
+  filters: ListFilters & {
+    isVerified?: boolean;
+    role?: "STUDENT" | "ADMIN";
+  } = {},
+) {
+  return useAdminList<AdminUser, "users">(
+    adminKeys.usersList(filters),
+    "/admin/users",
+    "users",
+    filters,
+  );
 }
 
 export function useVerifyUser() {
@@ -166,28 +181,24 @@ export function useVerifyUser() {
   });
 }
 
-export function useAdminRentals(filters?: {
-  status?: string;
-  userId?: string;
-  page?: number;
-  limit?: number;
-}) {
-  return useQuery({
-    queryKey: adminKeys.rentalsList(filters || {}),
-    queryFn: async () => {
-      const normalizedFilters = filters ?? {};
+export function useAdminRentals(
+  filters: ListFilters & { status?: string; userId?: string } = {},
+) {
+  return useAdminList<AdminRental, "rentals">(
+    adminKeys.rentalsList(filters),
+    "/admin/rentals",
+    "rentals",
+    filters,
+  );
+}
 
-      const response = await apiClient<PaginatedRentalsResponse>(
-        "/admin/rentals",
-        {
-          params: normalizedFilters,
-        },
-      );
-
-      return response;
-    },
-    staleTime: 60 * 1000,
-  });
+export function useAdminPlatformItems(filters: ListFilters = {}) {
+  return useAdminList<AdminPlatformItem, "items">(
+    adminKeys.platformItems(filters),
+    "/admin/items",
+    "items",
+    filters,
+  );
 }
 
 export function useCreatePlatformItem() {
@@ -214,6 +225,9 @@ export function useCreatePlatformItem() {
       queryClient.invalidateQueries({ queryKey: adminKeys.audit() });
       // Invalidate the regular items list so the new platform item appears
       queryClient.invalidateQueries({ queryKey: ["items", "list"] });
+      queryClient.invalidateQueries({
+        queryKey: [...adminKeys.all, "platformItems"],
+      });
     },
   });
 }
@@ -242,6 +256,9 @@ export function useAdminDeleteItem() {
       queryClient.invalidateQueries({ queryKey: adminKeys.audit() });
       // Invalidate both admin items and public items
       queryClient.invalidateQueries({ queryKey: ["items", "list"] });
+      queryClient.invalidateQueries({
+        queryKey: [...adminKeys.all, "platformItems"],
+      });
     },
   });
 }

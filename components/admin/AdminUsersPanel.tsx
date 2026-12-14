@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Search, ShieldCheck, ShieldOff, Trash2, Users } from "lucide-react";
+import { useState } from "react";
+import { ShieldCheck, ShieldOff, Trash2, Users } from "lucide-react";
 import {
   useAdminUsers,
   useVerifyUser,
   useAdminDeleteUser,
   type AdminUser,
 } from "@/lib/hooks/useAdmin";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,6 +31,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils/format";
+import {
+  LoadMore,
+  SearchBox,
+  SortSelect,
+  useDebouncedSearch,
+} from "@/components/admin/AdminListControls";
 
 type VerifiedFilter = "all" | "verified" | "pending";
 
@@ -39,6 +44,13 @@ const FILTERS: { value: VerifiedFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "verified", label: "Verified" },
   { value: "pending", label: "Pending" },
+];
+
+const SORTS = [
+  { value: "createdAt:desc", label: "Newest first" },
+  { value: "createdAt:asc", label: "Oldest first" },
+  { value: "fullName:asc", label: "Name A–Z" },
+  { value: "fullName:desc", label: "Name Z–A" },
 ];
 
 type PendingAction = { kind: "verify" | "delete"; user: AdminUser };
@@ -78,20 +90,16 @@ export function AdminUsersPanel({
 }: {
   readOnly?: boolean;
 }) {
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const { input, setInput, search } = useDebouncedSearch();
   const [filter, setFilter] = useState<VerifiedFilter>("all");
+  const [sort, setSort] = useState(SORTS[0].value);
 
-  // Debounce the search so we don't refetch on every keystroke.
-  useEffect(() => {
-    const id = setTimeout(() => setSearch(searchInput.trim()), 300);
-    return () => clearTimeout(id);
-  }, [searchInput]);
-
-  const { data, isLoading } = useAdminUsers({
-    search: search || undefined,
+  const query = useAdminUsers({
+    search,
+    sort,
     isVerified: filter === "all" ? undefined : filter === "verified",
   });
+  const { isLoading } = query;
   const verifyUser = useVerifyUser();
   const deleteUser = useAdminDeleteUser();
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -123,44 +131,40 @@ export function AdminUsersPanel({
     }
   };
 
-  const users = data?.users ?? [];
+  const users = query.data ?? [];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-sm">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant"
-            aria-hidden="true"
-          />
-          <Input
-            placeholder="Search by name or email"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="pl-9"
-            aria-label="Search users"
-          />
-        </div>
-        <div
-          className="inline-flex rounded-full border border-outline-variant bg-surface-container-low p-1"
-          role="group"
-          aria-label="Filter by verification status"
-        >
-          {FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setFilter(f.value)}
-              aria-pressed={filter === f.value}
-              className={`rounded-full px-3 py-1 text-label-sm font-medium transition-colors ${
-                filter === f.value
-                  ? "bg-primary-container text-on-primary-container"
-                  : "text-on-surface-variant hover:text-on-surface"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <SearchBox
+          value={input}
+          onChange={setInput}
+          label="Search users"
+          placeholder="Search by name or email"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            className="inline-flex rounded-full border border-outline-variant bg-surface-container-low p-1"
+            role="group"
+            aria-label="Filter by verification status"
+          >
+            {FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                onClick={() => setFilter(f.value)}
+                aria-pressed={filter === f.value}
+                className={`rounded-full px-3 py-1 text-label-sm font-medium transition-colors ${
+                  filter === f.value
+                    ? "bg-primary-container text-on-primary-container"
+                    : "text-on-surface-variant hover:text-on-surface"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <SortSelect value={sort} onChange={setSort} options={SORTS} />
         </div>
       </div>
 
@@ -273,6 +277,12 @@ export function AdminUsersPanel({
           </Table>
         </div>
       )}
+
+      <LoadMore
+        hasNextPage={query.hasNextPage}
+        isFetchingNextPage={query.isFetchingNextPage}
+        fetchNextPage={query.fetchNextPage}
+      />
 
       <AlertDialog
         open={pending !== null}

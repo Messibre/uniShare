@@ -1,71 +1,54 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@/lib/generated/prisma";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { logger } from "@/lib/logger";
+import { pageQuery, parseListParams, toPage } from "@/lib/admin-pagination";
+
+const SORT_FIELDS = ["createdAt", "fullName", "email"] as const;
 
 export async function GET(req: NextRequest) {
   try {
     await requireAdmin(req);
 
     const url = new URL(req.url);
-    const search = url.searchParams.get("search");
+    const params = parseListParams(url, SORT_FIELDS, "createdAt");
     const isVerified = url.searchParams.get("isVerified");
     const role = url.searchParams.get("role");
-    const page = Math.max(1, parseInt(url.searchParams.get("page") || "1"));
-    const limit = Math.min(
-      100,
-      parseInt(url.searchParams.get("limit") || "20"),
-    );
-    const skip = (page - 1) * limit;
 
-    const where: any = {};
-    if (search) {
+    const where: Prisma.EndUserWhereInput = {};
+    if (params.search) {
       where.OR = [
-        { fullName: { contains: search, mode: "insensitive" } },
-        { email: { contains: search, mode: "insensitive" } },
+        { fullName: { contains: params.search, mode: "insensitive" } },
+        { email: { contains: params.search, mode: "insensitive" } },
       ];
     }
     if (isVerified === "true") where.isIdVerified = true;
     if (isVerified === "false") where.isIdVerified = false;
-    if (role) where.role = role as any;
+    if (role === "STUDENT" || role === "ADMIN") where.role = role;
 
-    const [users, total] = await Promise.all([
-      prisma.endUser.findMany({
-        where,
-        select: {
-          id: true,
-          fullName: true,
-          email: true,
-          role: true,
-          isIdVerified: true,
-          createdAt: true,
-          _count: {
-            select: {
-              items: true,
-              rentalsAsRenter: true,
-            },
+    const rows = await prisma.endUser.findMany({
+      where,
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        isIdVerified: true,
+        createdAt: true,
+        _count: {
+          select: {
+            items: true,
+            rentalsAsRenter: true,
           },
         },
-        orderBy: { createdAt: "desc" },
-        skip,
-        take: limit,
-      }),
-      prisma.endUser.count({ where }),
-    ]);
-
-    return NextResponse.json(
-      {
-        users,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit),
-        },
       },
-      { status: 200 },
-    );
-  } catch (error: any) {
+      ...pageQuery(params),
+    });
+    const { page: users, nextCursor } = toPage(rows, params.limit);
+
+    return NextResponse.json({ users, nextCursor }, { status: 200 });
+  } catch (error) {
     const denied = guardErrorResponse(error);
     if (denied) return denied;
     logger.error({ err: error }, "GET /api/admin/users error");

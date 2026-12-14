@@ -4,6 +4,50 @@ import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { createItemSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
 import { recordAdminChange } from "@/lib/admin-audit";
+import { pageQuery, parseListParams, toPage } from "@/lib/admin-pagination";
+
+// Platform items are 500k rows. Only createdAt is offered as a sort: with
+// ownerId IS NULL it walks items_owner_idx, so every page is an index seek.
+const SORT_FIELDS = ["createdAt"] as const;
+
+export async function GET(req: NextRequest) {
+  try {
+    await requireAdmin(req);
+
+    const params = parseListParams(new URL(req.url), SORT_FIELDS, "createdAt");
+    const rows = await prisma.item.findMany({
+      where: {
+        ownerType: "PLATFORM",
+        ownerId: null,
+        ...(params.search && {
+          name: { contains: params.search, mode: "insensitive" as const },
+        }),
+      },
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        pricePerDay: true,
+        deposit: true,
+        status: true,
+        isSynthetic: true,
+        createdAt: true,
+      },
+      ...pageQuery(params),
+    });
+    const { page: items, nextCursor } = toPage(rows, params.limit);
+
+    return NextResponse.json({ items, nextCursor }, { status: 200 });
+  } catch (error) {
+    const denied = guardErrorResponse(error);
+    if (denied) return denied;
+    logger.error({ err: error }, "GET /api/admin/items error");
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {

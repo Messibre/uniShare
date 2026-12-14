@@ -189,6 +189,8 @@ model Rental {
   @@index([itemId, status], map: "rentals_item_status_idx")
   @@index([renterId, createdAt(sort: Desc)], map: "rentals_renter_idx")
   @@index([ownerId, createdAt(sort: Desc)], map: "rentals_owner_idx")
+  // Admin rentals list: newest first, id breaks ties (ADM-08).
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "rentals_created_idx")
   @@map("rentals")
     @@schema("uniShare")
 

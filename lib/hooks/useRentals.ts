@@ -111,7 +111,7 @@ export function useRentals(filters?: {
 
 export function useRental(
   id: string,
-  options?: { refetchInterval?: number | false },
+  options?: { refetchInterval?: (rental: Rental | undefined) => number | false },
 ) {
   return useQuery({
     queryKey: rentalKeys.detail(id),
@@ -121,7 +121,9 @@ export function useRental(
     },
     enabled: !!id,
     staleTime: 30 * 1000,
-    refetchInterval: options?.refetchInterval,
+    refetchInterval: options?.refetchInterval
+      ? (query) => options.refetchInterval!(query.state.data)
+      : undefined,
   });
 }
 

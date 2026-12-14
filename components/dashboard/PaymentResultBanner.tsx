@@ -88,14 +88,14 @@ function ConfirmingPayment({ rentalId }: { rentalId: string }) {
     return () => clearTimeout(timer);
   }, []);
 
-  const [settled, setSettled] = useState(false);
+  // Polling stops once the latest data shows the rental left PENDING.
   const { data: rental } = useRental(rentalId, {
-    refetchInterval: settled || timedOut ? false : POLL_INTERVAL_MS,
+    refetchInterval: (data) =>
+      timedOut || (data !== undefined && data.status !== "PENDING")
+        ? false
+        : POLL_INTERVAL_MS,
   });
   const isSettled = rental !== undefined && rental.status !== "PENDING";
-  useEffect(() => {
-    if (isSettled) setSettled(true);
-  }, [isSettled]);
 
   if (isSettled && rental.status !== "CANCELLED") return <Banner {...OUTCOMES.success} />;
   if (timedOut || isSettled) return <Banner {...STILL_CHECKING} />;

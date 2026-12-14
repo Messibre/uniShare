@@ -32,6 +32,14 @@ describe("PaymentResultBanner", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/payment received/i);
   });
 
+  it("moves focus to the result so keyboard and screen reader users land on it", () => {
+    search = "payment=failed";
+    render(<PaymentResultBanner />);
+    const banner = screen.getByRole("status");
+    expect(banner).toHaveFocus();
+    expect(banner).toHaveAttribute("aria-live", "polite");
+  });
+
   it("announces a failed payment and says it can be retried", () => {
     search = "payment=failed";
     render(<PaymentResultBanner />);
@@ -66,12 +74,15 @@ describe("PaymentResultBanner", () => {
       renderWithProviders(<PaymentResultBanner />);
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(screen.getByRole("status")).toHaveTextContent(/confirming your payment/i);
+      expect(screen.getByRole("status")).toHaveFocus();
       expect(mockedApiClient).toHaveBeenCalledWith("/rentals/r1");
 
       status = "CONFIRMED"; // the webhook confirms the rental
       // A little past the poll: React Query delivers results on setTimeout(0).
       await act(() => vi.advanceTimersByTimeAsync(3100));
       expect(screen.getByRole("status")).toHaveTextContent(/payment received/i);
+      // Same live region, so the change is announced and focus stays put.
+      expect(screen.getByRole("status")).toHaveFocus();
     });
 
     it("stops after a minute and says an email will follow", async () => {

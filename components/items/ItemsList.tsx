@@ -9,6 +9,7 @@ import { ITEM_CATEGORIES } from "@/lib/utils/constants";
 import { formatCurrency } from "@/lib/utils/format";
 import { Badge } from "@/components/ui/badge";
 import { SafeImage } from "@/components/shared/SafeImage";
+import { ItemProvenanceTag, itemImageUrl } from "@/components/items/ItemProvenance";
 
 interface ItemsListProps {
   // Prisma rows from the server render, not yet in the API's JSON shape.
@@ -278,9 +279,9 @@ export function ItemsList({ initialData }: ItemsListProps) {
               className="group overflow-hidden rounded-xl border border-outline-variant bg-surface transition-shadow duration-200 hover:shadow-[var(--shadow-level-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             >
               <div className="relative h-48 bg-surface-container-high">
-                {item.imageUrl ? (
+                {itemImageUrl(item) ? (
                   <SafeImage
-                    src={item.imageUrl}
+                    src={itemImageUrl(item)!}
                     alt={item.name}
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
@@ -289,6 +290,9 @@ export function ItemsList({ initialData }: ItemsListProps) {
                     <span className="text-body-sm">No image</span>
                   </div>
                 )}
+                <div className="absolute left-2 top-2">
+                  <ItemProvenanceTag item={item} />
+                </div>
                 <div className="absolute right-2 top-2">
                   <Badge
                     className={`${

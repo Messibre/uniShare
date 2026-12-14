@@ -15,6 +15,8 @@ interface Item {
   pricePerDay: number;
   deposit?: number;
   imageUrl?: string;
+  isSynthetic?: boolean;
+  isDemo?: boolean;
   status: "AVAILABLE" | "RENTED" | "MAINTENANCE" | "REMOVED";
   ownerType: "PLATFORM" | "EndUser";
   ownerId: string | null;

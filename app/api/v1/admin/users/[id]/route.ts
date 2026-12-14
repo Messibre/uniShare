@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-guard";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { deleteAccount } from "@/lib/account-deletion";
 
 export async function DELETE(
   req: NextRequest,
@@ -42,16 +43,7 @@ export async function DELETE(
       );
     }
 
-    await prisma.$transaction([
-      prisma.endUser.update({
-        where: { id },
-        data: { deletedAt: new Date() },
-      }),
-      prisma.refreshToken.updateMany({
-        where: { EndUserId: id, revoked: false },
-        data: { revoked: true },
-      }),
-    ]);
+    await deleteAccount(id);
 
     return NextResponse.json(
       { message: "User deleted successfully" },

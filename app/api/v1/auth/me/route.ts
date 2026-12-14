@@ -11,6 +11,7 @@ import {
 import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { logger } from "@/lib/logger";
+import { deleteAccount } from "@/lib/account-deletion";
 
 export async function GET(req: NextRequest) {
   try {
@@ -121,16 +122,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const user = await requireAuth(req);
 
-    // Soft delete: set deletedAt
-    await prisma.endUser.update({
-      where: { id: user.id },
-      data: { deletedAt: new Date() },
-    });
-
-    await prisma.refreshToken.updateMany({
-      where: { EndUserId: user.id, revoked: false },
-      data: { revoked: true },
-    });
+    await deleteAccount(user.id);
 
     const response = NextResponse.json(
       { message: "Account deleted successfully" },

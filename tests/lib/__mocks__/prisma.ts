@@ -43,6 +43,9 @@ export const prismaMock = {
     update: vi.fn(),
     updateMany: vi.fn(),
   },
+  identityVerification: {
+    deleteMany: vi.fn(),
+  },
   passwordResetToken: {
     deleteMany: vi.fn(),
     findUnique: vi.fn(),

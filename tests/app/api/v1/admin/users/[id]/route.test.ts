@@ -23,6 +23,10 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/auth-guard", () => ({
   requireAdmin: vi.fn(),
 }));
+vi.mock("@/lib/account-deletion", () => ({
+  deleteAccount: vi.fn().mockResolvedValue(true),
+}));
+import { deleteAccount } from "@/lib/account-deletion";
 
 import { DELETE } from "@/app/api/v1/admin/users/[id]/route";
 import { makeRequest } from "@/tests/helpers";
@@ -129,7 +133,7 @@ describe("DELETE /api/v1/admin/users/[id]", () => {
     });
 
     expect(res.status).toBe(403);
-    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    expect(deleteAccount).not.toHaveBeenCalled();
   });
 
   it("should soft delete user and revoke refresh tokens", async () => {
@@ -138,8 +142,6 @@ describe("DELETE /api/v1/admin/users/[id]", () => {
       id: "user-123",
       deletedAt: null,
     });
-    prismaMock.$transaction.mockResolvedValue([{}, {}]);
-
     const req = makeRequest("/api/v1/admin/users/user-123", {
       method: "DELETE",
     });
@@ -150,6 +152,6 @@ describe("DELETE /api/v1/admin/users/[id]", () => {
 
     expect(res.status).toBe(200);
     expect(data.message).toBe("User deleted successfully");
-    expect(prismaMock.$transaction).toHaveBeenCalled();
+    expect(deleteAccount).toHaveBeenCalledWith("user-123");
   });
 });

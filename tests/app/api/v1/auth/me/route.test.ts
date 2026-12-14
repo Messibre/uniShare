@@ -14,6 +14,10 @@ vi.mock("@/lib/auth", async () => {
   return { ...actual, verifyAccessToken: vi.fn() };
 });
 
+vi.mock("@/lib/account-deletion", () => ({
+  deleteAccount: vi.fn().mockResolvedValue(true),
+}));
+import { deleteAccount } from "@/lib/account-deletion";
 import prisma from "@/lib/prisma";
 import { verifyAccessToken } from "@/lib/auth";
 import { requireAuth } from "@/lib/auth-guard";
@@ -189,14 +193,7 @@ describe("DELETE /api/auth/me", () => {
     const data = await res.json();
     expect(data.message).toContain("deleted");
 
-    expect(prismaMock.endUser.update).toHaveBeenCalledWith({
-      where: { id: "u1" },
-      data: { deletedAt: expect.any(Date) },
-    });
-    expect(prismaMock.refreshToken.updateMany).toHaveBeenCalledWith({
-      where: { EndUserId: "u1", revoked: false },
-      data: { revoked: true },
-    });
+    expect(deleteAccount).toHaveBeenCalledWith("u1");
   });
 
   it("returns 401 if not authenticated", async () => {

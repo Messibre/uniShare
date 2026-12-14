@@ -38,7 +38,9 @@ export function assertSafeToRun(nodeEnv: string | undefined, args: string[]) {
 }
 
 export function cloudNameFrom(cloudinaryUrl: string | undefined) {
-  const cloudName = cloudinaryUrl?.match(/^cloudinary:\/\/[^@]+@([^/?#]+)$/)?.[1];
+  // Cloud names are letters, digits, "-" and "_". Anything else (an "=" from
+  // a fused env line, say) would be baked into every image URL.
+  const cloudName = cloudinaryUrl?.match(/^cloudinary:\/\/[^@]+@([A-Za-z0-9_-]+)$/)?.[1];
   if (!cloudName) {
     throw new Error("CLOUDINARY_URL must look like cloudinary://key:secret@cloud_name");
   }

@@ -37,6 +37,12 @@ describe("cloudNameFrom()", () => {
     expect(() => cloudNameFrom(undefined)).toThrow(/CLOUDINARY_URL/);
     expect(() => cloudNameFrom("https://example.com")).toThrow(/CLOUDINARY_URL/);
   });
+
+  it("refuses a cloud name fused with the next env line", () => {
+    expect(() => cloudNameFrom("cloudinary://key:secret@mycloudDATABASE_SSL=true")).toThrow(
+      /CLOUDINARY_URL/,
+    );
+  });
 });
 
 describe("toItemRecord()", () => {

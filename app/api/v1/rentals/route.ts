@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth-guard";
 import { createRentalSchema } from "@/lib/validations";
 import { RentalStatus } from "@/lib/generated/prisma";
 import { logger } from "@/lib/logger";
+import { expireUnpaidRentals } from "@/lib/rental-expiry";
 
 const ALREADY_BOOKED = "Item is already booked for these dates";
 
@@ -78,6 +79,10 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
+
+    // Unpaid requests past their deadline must not block these dates. The
+    // daily cron sweeps the rest; this keeps booking correct between runs.
+    await expireUnpaidRentals({ itemId: item.id });
 
     const overlappingRental = await prisma.rental.findFirst({
       where: {

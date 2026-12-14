@@ -8,10 +8,14 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/auth-guard", () => ({
   requireAuth: vi.fn(),
 }));
+vi.mock("@/lib/rental-expiry", () => ({
+  expireUnpaidRentals: vi.fn().mockResolvedValue(0),
+}));
 
 import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { GET, POST } from "@/app/api/v1/rentals/route";
+import { expireUnpaidRentals } from "@/lib/rental-expiry";
 import { makeRequest } from "@/tests/test/helpers";
 
 const mockedRequireAuth = vi.mocked(requireAuth);
@@ -35,6 +39,27 @@ const availableItem = {
 };
 
 describe("POST /api/rentals", () => {
+  it("expires the item's unpaid requests before checking the dates", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "renter_1", isIdVerified: true } as any);
+    mockedItemFindUnique.mockResolvedValue(availableItem as any);
+    mockedRentalFindFirst.mockResolvedValue(null);
+    mockedRentalCreate.mockResolvedValue({ id: "rental_new" } as any);
+    mockedStatusLogCreate.mockResolvedValue({} as any);
+
+    await POST(
+      makeRequest("/api/rentals", {
+        method: "POST",
+        body: { itemId: "item_1", startDate: futureStart, endDate: futureEnd },
+      }),
+    );
+
+    const expiry = vi.mocked(expireUnpaidRentals);
+    expect(expiry).toHaveBeenCalledWith({ itemId: "item_1" });
+    expect(expiry.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedRentalFindFirst.mock.invocationCallOrder[0],
+    );
+  });
+
   const validBody = {
     itemId: "item_1",
     startDate: futureStart,

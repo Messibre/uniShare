@@ -20,6 +20,8 @@ const PUBLIC_ROUTES_REGEX = [
   "/api/v1/auth/(.*)",
   "/api/v1/payments/webhook",
   "/api/v1/payments/callback",
+  // Checks CRON_SECRET itself.
+  "/api/v1/cron/(.*)",
   "/api/payments/webhook",
   "/api/health",
 ];

@@ -47,13 +47,13 @@ const rental = {
   ],
 };
 
-function signIn(id: string) {
+function signIn(id: string, role: "STUDENT" | "ADMIN" = "STUDENT") {
   useAuthStore.setState({
     user: {
       id,
       fullName: "Someone",
       email: "s@aau.edu.et",
-      role: "STUDENT",
+      role,
       isIdVerified: true,
     },
     isAuthenticated: true,
@@ -80,5 +80,27 @@ describe("rental page payment panel", () => {
     renderWithProviders(<RentalDetailPage />);
     expect(await screen.findByText(/payment failed/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /try again|pay/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("rental page status actions", () => {
+  const confirmed = { ...rental, status: "CONFIRMED", payments: [] };
+
+  beforeEach(() => {
+    mockedApiClient.mockReset();
+    mockedApiClient.mockResolvedValue({ rental: confirmed });
+  });
+
+  it("shows the renter only what a renter may do", async () => {
+    signIn("renter_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByRole("button", { name: /^cancel$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /activate/i })).not.toBeInTheDocument();
+  });
+
+  it("shows an admin the owner's actions too", async () => {
+    signIn("admin_1", "ADMIN");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByRole("button", { name: /activate/i })).toBeInTheDocument();
   });
 });

@@ -133,11 +133,12 @@ export default function RentalDetailPage() {
 
   const isOwner = user?.id === rental.ownerId;
   const isRenter = user?.id === rental.renterId;
+  const isAdmin = user?.role === "ADMIN";
 
   const actions = STATUS_ACTIONS[rental.status] || [];
   const availableActions = actions.filter(
     (action) =>
-      action.allowed.includes("admin") ||
+      (action.allowed.includes("admin") && isAdmin) ||
       (action.allowed.includes("owner") && isOwner) ||
       (action.allowed.includes("renter") && isRenter),
   );

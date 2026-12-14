@@ -36,6 +36,7 @@ export const prismaMock = {
     create: vi.fn(),
   },
   payment: {
+    count: vi.fn(),
     findUnique: vi.fn(),
     findFirst: vi.fn(),
     findMany: vi.fn(),

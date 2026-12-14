@@ -88,9 +88,25 @@ export interface AdminAuditEntry {
   admin: { fullName: string; email: string };
 }
 
+export interface AdminAttention {
+  pendingRentals: number;
+  unverifiedUsers: number;
+  needsRefund: number;
+  refunds: {
+    id: string;
+    txRef: string;
+    amount: number;
+    createdAt: string;
+    EndUser: { fullName: string; email: string };
+  }[];
+  failedPayments24h: number;
+}
+
 export const adminKeys = {
   all: ["admin"] as const,
   stats: () => [...adminKeys.all, "stats"] as const,
+  // Under stats, so every change that refreshes the stats refreshes it too.
+  attention: () => [...adminKeys.stats(), "attention"] as const,
   users: () => [...adminKeys.all, "users"] as const,
   usersList: (filters?: Record<string, any>) =>
     [...adminKeys.users(), filters] as const,
@@ -101,6 +117,19 @@ export const adminKeys = {
     [...adminKeys.all, "platformItems", filters] as const,
   audit: () => [...adminKeys.all, "audit"] as const,
 };
+
+export function useAdminAttention() {
+  return useQuery({
+    queryKey: adminKeys.attention(),
+    queryFn: async () => {
+      const response = await apiClient<{ attention: AdminAttention }>(
+        "/admin/attention",
+      );
+      return response.attention;
+    },
+    staleTime: 60 * 1000,
+  });
+}
 
 export function useAdminAudit() {
   return useQuery({

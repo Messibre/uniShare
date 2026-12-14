@@ -45,8 +45,12 @@ const SORTS = [
   { value: "totalPrice:desc", label: "Highest total" },
 ];
 
-export function AdminRentalsPanel() {
-  const [status, setStatus] = useState<string>("all");
+export function AdminRentalsPanel({
+  initialStatus = "all",
+}: {
+  initialStatus?: string;
+}) {
+  const [status, setStatus] = useState<string>(initialStatus);
   const { input, setInput, search } = useDebouncedSearch();
   const [sort, setSort] = useState(SORTS[0].value);
   const query = useAdminRentals({

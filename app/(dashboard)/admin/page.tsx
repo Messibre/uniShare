@@ -1,11 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import { Eye, ShieldAlert } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useAdminReadOnly, useAdminStats } from "@/lib/hooks/useAdmin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminStatsGrid } from "@/components/admin/AdminStatsGrid";
-import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
+import {
+  AdminUsersPanel,
+  type VerifiedFilter,
+} from "@/components/admin/AdminUsersPanel";
+import { AdminAttentionQueue } from "@/components/admin/AdminAttentionQueue";
 import { AdminRentalsPanel } from "@/components/admin/AdminRentalsPanel";
 import { PlatformItemForm } from "@/components/admin/PlatformItemForm";
 import { AdminAuditPanel } from "@/components/admin/AdminAuditPanel";
@@ -15,6 +20,12 @@ export default function AdminPage() {
   const { user } = useAuthStore();
   const { data: stats, isLoading: statsLoading } = useAdminStats();
   const readOnly = useAdminReadOnly();
+  // Which tab is open, and the filter a shortcut (queue, stat card) opened it
+  // with. `opened` remounts the panel so a shortcut applies even when its tab
+  // is already open.
+  const [view, setView] = useState({ tab: "users", filter: "", opened: 0 });
+  const open = (tab: string, filter = "") =>
+    setView((v) => ({ tab, filter, opened: v.opened + 1 }));
 
   if (user?.role !== "ADMIN") {
     return (
@@ -65,9 +76,15 @@ export default function AdminPage() {
         </div>
       )}
 
+      <AdminAttentionQueue onOpen={open} />
+
       <AdminStatsGrid stats={stats} isLoading={statsLoading} />
 
-      <Tabs defaultValue="users" className="flex w-full flex-col">
+      <Tabs
+        value={view.tab}
+        onValueChange={(tab) => setView((v) => ({ ...v, tab, filter: "" }))}
+        className="flex w-full flex-col"
+      >
         <TabsList className="bg-surface-container-low">
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="rentals">Rentals</TabsTrigger>
@@ -76,11 +93,18 @@ export default function AdminPage() {
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
-          <AdminUsersPanel readOnly={readOnly} />
+          <AdminUsersPanel
+            key={view.opened}
+            readOnly={readOnly}
+            initialFilter={(view.filter || "all") as VerifiedFilter}
+          />
         </TabsContent>
 
         <TabsContent value="rentals" className="mt-6">
-          <AdminRentalsPanel />
+          <AdminRentalsPanel
+            key={view.opened}
+            initialStatus={view.filter || "all"}
+          />
         </TabsContent>
 
         <TabsContent value="platform" className="mt-6 space-y-8">

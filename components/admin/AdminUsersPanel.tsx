@@ -38,7 +38,7 @@ import {
   useDebouncedSearch,
 } from "@/components/admin/AdminListControls";
 
-type VerifiedFilter = "all" | "verified" | "pending";
+export type VerifiedFilter = "all" | "verified" | "pending";
 
 const FILTERS: { value: VerifiedFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -87,11 +87,13 @@ function confirmCopy({ kind, user }: PendingAction) {
 
 export function AdminUsersPanel({
   readOnly = false,
+  initialFilter = "all",
 }: {
   readOnly?: boolean;
+  initialFilter?: VerifiedFilter;
 }) {
   const { input, setInput, search } = useDebouncedSearch();
-  const [filter, setFilter] = useState<VerifiedFilter>("all");
+  const [filter, setFilter] = useState<VerifiedFilter>(initialFilter);
   const [sort, setSort] = useState(SORTS[0].value);
 
   const query = useAdminUsers({

@@ -78,7 +78,7 @@ export default function AdminPage() {
 
       <AdminAttentionQueue onOpen={open} />
 
-      <AdminStatsGrid stats={stats} isLoading={statsLoading} />
+      <AdminStatsGrid stats={stats} isLoading={statsLoading} onOpen={open} />
 
       <Tabs
         value={view.tab}

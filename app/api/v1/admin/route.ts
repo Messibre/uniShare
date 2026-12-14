@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     const admin = await requireAdmin(req);
 
     const [totalUsers, totalRentals, pendingRentals, items] = await Promise.all([
-      prisma.endUser.count(),
+      prisma.endUser.count({ where: { deletedAt: null } }),
       prisma.rental.count(),
       prisma.rental.count({ where: { status: "PENDING" } }),
       getItemCounts(),

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Search,
   User,
@@ -39,15 +39,13 @@ import { getInitials } from "@/lib/utils/format";
 
 export function Navbar() {
   const pathname = usePathname() ?? "";
-  const router = useRouter();
   const { user, isAuthenticated } = useAuthStore();
   const { mutate: logout } = useLogout();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const handleLogout = () => {
-    logout();
-    router.push(ROUTES.LOGIN);
-  };
+  // useLogout leaves the page once the server has cleared the cookies.
+  // Navigating here as well would abort that request.
+  const handleLogout = () => logout();
 
   const navLinks = [
     { href: ROUTES.ITEMS, label: "Browse", icon: Home, public: true },

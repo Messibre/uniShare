@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import prismaMock from "@/tests/lib/__mocks__/prisma";
 
 vi.mock("@/lib/prisma", () => ({
@@ -7,10 +7,14 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/bcrypt", () => ({
   comparePassword: vi.fn(),
 }));
+vi.mock("@/lib/rate-limit", () => ({
+  loginEmailRateLimit: vi.fn(),
+}));
 
 import prisma from "@/lib/prisma";
 import { comparePassword } from "@/lib/bcrypt";
 import { POST } from "@/app/api/v1/auth/login/route";
+import { loginEmailRateLimit } from "@/lib/rate-limit";
 import { makeRequest } from "@/tests/test/helpers";
 
 const mockedFindUnique = vi.mocked(prisma.endUser.findUnique);
@@ -27,7 +31,42 @@ const dbUser = {
   passwordHash: "hashed",
 };
 
+const mockedEmailLimit = vi.mocked(loginEmailRateLimit);
+
 describe("POST /api/auth/login", () => {
+  beforeEach(() => {
+    mockedEmailLimit.mockResolvedValue({ success: true, limit: 10, remaining: 9, reset: 0 });
+  });
+
+  it("returns 429 after too many attempts on one account, without checking the password", async () => {
+    mockedEmailLimit.mockResolvedValue({ success: false, limit: 10, remaining: 0, reset: 0 });
+    const res = await POST(
+      makeRequest("/api/auth/login", {
+        method: "POST",
+        body: { email: "Test@Example.com", password: "guess" },
+      }),
+    );
+    expect(res.status).toBe(429);
+    expect(mockedEmailLimit).toHaveBeenCalledWith("test@example.com");
+    expect(mockedCompare).not.toHaveBeenCalled();
+    expect(mockedFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("still runs a password check for an unknown email, so timing does not reveal it", async () => {
+    mockedFindUnique.mockResolvedValue(null);
+    mockedCompare.mockResolvedValue(false);
+    await POST(
+      makeRequest("/api/auth/login", {
+        method: "POST",
+        body: { email: "nobody@example.com", password: "whatever" },
+      }),
+    );
+    expect(mockedCompare).toHaveBeenCalledWith(
+      "whatever",
+      expect.stringMatching(/^\$2[aby]\$10\$/),
+    );
+  });
+
   it("returns 400 on a malformed body (validation failure)", async () => {
     const req = makeRequest("/api/auth/login", {
       method: "POST",
@@ -49,6 +88,24 @@ describe("POST /api/auth/login", () => {
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.error).toBe("Invalid email or password");
+  });
+
+  it("returns 401 for a soft-deleted user even with the right password", async () => {
+    mockedFindUnique.mockResolvedValue({
+      ...dbUser,
+      deletedAt: new Date(),
+    } as any);
+    mockedCompare.mockResolvedValue(true);
+    const res = await POST(
+      makeRequest("/api/auth/login", {
+        method: "POST",
+        body: { email: dbUser.email, password: "right" },
+      }),
+    );
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Invalid email or password");
+    expect(mockedCreate).not.toHaveBeenCalled();
   });
 
   it("returns 401 when the password does not match", async () => {
@@ -84,7 +141,7 @@ describe("POST /api/auth/login", () => {
     expect(a.error).toBe(b.error);
   });
 
-  it("logs in successfully, revokes old tokens, and sets auth cookies", async () => {
+  it("logs in, starts a new session without signing out other devices, and sets cookies", async () => {
     mockedFindUnique.mockResolvedValue(dbUser as any);
     mockedCompare.mockResolvedValue(true);
     mockedUpdateMany.mockResolvedValue({ count: 1 } as any);
@@ -108,9 +165,13 @@ describe("POST /api/auth/login", () => {
     });
     expect(body.user.passwordHash).toBeUndefined();
 
-    expect(mockedUpdateMany).toHaveBeenCalledWith({
-      where: { EndUserId: dbUser.id, revoked: false },
-      data: { revoked: true },
+    expect(mockedUpdateMany).not.toHaveBeenCalled();
+    expect(mockedCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        EndUserId: dbUser.id,
+        sessionId: expect.any(String),
+        tokenHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      }),
     });
 
     const setCookie = String(

@@ -1,0 +1,41 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+
+vi.mock("@/lib/rental-expiry", () => ({
+  expireUnpaidRentals: vi.fn().mockResolvedValue(3),
+}));
+
+import { expireUnpaidRentals } from "@/lib/rental-expiry";
+import { GET } from "@/app/api/v1/cron/expire-rentals/route";
+import { makeRequest } from "@/tests/test/helpers";
+
+const call = (authorization?: string) =>
+  GET(
+    makeRequest("/api/v1/cron/expire-rentals", {
+      headers: authorization ? { authorization } : {},
+    }),
+  );
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("GET /api/v1/cron/expire-rentals", () => {
+  it("expires unpaid rentals when called with the cron secret", async () => {
+    vi.stubEnv("CRON_SECRET", "s".repeat(32));
+    const res = await call(`Bearer ${"s".repeat(32)}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ expired: 3 });
+  });
+
+  it("refuses a wrong or missing secret", async () => {
+    vi.stubEnv("CRON_SECRET", "s".repeat(32));
+    expect((await call("Bearer wrong")).status).toBe(401);
+    expect((await call()).status).toBe(401);
+    expect(expireUnpaidRentals).not.toHaveBeenCalled();
+  });
+
+  it("refuses everyone when CRON_SECRET is not set", async () => {
+    vi.stubEnv("CRON_SECRET", "");
+    expect((await call("Bearer ")).status).toBe(401);
+    expect((await call("Bearer undefined")).status).toBe(401);
+    expect(expireUnpaidRentals).not.toHaveBeenCalled();
+  });
+});

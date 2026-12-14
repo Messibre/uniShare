@@ -23,6 +23,11 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { SafeImage } from "@/components/shared/SafeImage";
+import {
+  GeneratedItemNotice,
+  ItemProvenanceTag,
+  itemImageUrl,
+} from "@/components/items/ItemProvenance";
 
 export default function ItemDetailPage() {
   const id = useParams<{ id: string }>()?.id ?? "";
@@ -176,9 +181,9 @@ export default function ItemDetailPage() {
     <div className="grid grid-cols-1 gap-6 lg:h-[calc(100dvh-15rem)] lg:min-h-[28rem] lg:grid-cols-2">
       {/* Image: fills the available height instead of dictating it */}
       <div className="relative h-64 overflow-hidden rounded-xl border border-outline bg-surface-container-high sm:h-80 lg:h-full">
-        {item.imageUrl ? (
+        {itemImageUrl(item) ? (
           <SafeImage
-            src={item.imageUrl}
+            src={itemImageUrl(item)!}
             alt={item.name}
             className="h-full w-full object-cover"
           />
@@ -187,6 +192,9 @@ export default function ItemDetailPage() {
             <span className="text-body-lg">No image available</span>
           </div>
         )}
+        <div className="absolute left-3 top-3">
+          <ItemProvenanceTag item={item} />
+        </div>
         <div className="absolute right-3 top-3">
           <Badge
             className={`${
@@ -235,6 +243,8 @@ export default function ItemDetailPage() {
             {item.category}
           </Badge>
         </div>
+
+        <GeneratedItemNotice item={item} />
 
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">

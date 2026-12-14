@@ -5,7 +5,8 @@ export type GetItemsFilters = {
   category?: string | null;
   minPrice?: string | number | null;
   maxPrice?: string | number | null;
-  page?: string | number | null;
+  // Opaque token from a previous response's nextCursor.
+  cursor?: string | null;
   limit?: string | number | null;
   // When set, scope results to a single owner and return items of every
   // status (a user's own listings include RENTED/MAINTENANCE, not just
@@ -14,6 +15,9 @@ export type GetItemsFilters = {
 };
 
 const DEFAULT_LIMIT = 12;
+// Counting stops here. An exact count over a million rows costs a full scan
+// on every first page, and nobody needs more precision than "1,000+".
+const TOTAL_CAP = 1000;
 const MAX_LIMIT = 100;
 
 function toPositiveInt(value: unknown, fallback: number) {
@@ -21,15 +25,61 @@ function toPositiveInt(value: unknown, fallback: number) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+export class InvalidCursorError extends Error {
+  constructor() {
+    super("Invalid cursor");
+  }
+}
+
+// The sort key of the last item on a page. `r` (sortRank) is only part of the
+// public browse order; an owner's listing sorts by createdAt and id alone.
+type Cursor = { r?: number; c: string; i: string };
+
+function encodeCursor(cursor: Cursor) {
+  return Buffer.from(JSON.stringify(cursor)).toString("base64url");
+}
+
+function decodeCursor(token: string, withRank: boolean): Cursor {
+  let cursor: Cursor;
+  try {
+    cursor = JSON.parse(Buffer.from(token, "base64url").toString("utf8"));
+  } catch {
+    throw new InvalidCursorError();
+  }
+  const valid =
+    typeof cursor?.i === "string" &&
+    typeof cursor.c === "string" &&
+    !Number.isNaN(Date.parse(cursor.c)) &&
+    (withRank ? Number.isInteger(cursor.r) : cursor.r === undefined);
+  if (!valid) throw new InvalidCursorError();
+  return cursor;
+}
+
+// Rows strictly after the cursor in the listing's order. Each branch matches a
+// prefix of the index, so Postgres seeks instead of scanning skipped rows.
+function afterCursor({ r, c, i }: Cursor) {
+  const createdAt = new Date(c);
+  const tail = [
+    { createdAt: { lt: createdAt } },
+    { createdAt, id: { lt: i } },
+  ];
+  if (r === undefined) return { OR: tail };
+  return {
+    OR: [
+      { sortRank: { gt: r } },
+      ...tail.map((condition) => ({ sortRank: r, ...condition })),
+    ],
+  };
+}
+
 // Shared data-layer query used by both the /items server component and the
 // /api/v1/items route, so the page renders directly from the database instead
 // of doing a fragile server-to-server self-fetch to its own API. Returns a
-// consistent { items, pagination } shape so search/filter/pagination behave
+// consistent { items, total, nextCursor } shape so search/filter/paging behave
 // the same whether rendered on the server or refetched on the client.
 export async function getItems(filters: GetItemsFilters = {}) {
   const { search, category, minPrice, maxPrice, ownerId } = filters;
 
-  const page = toPositiveInt(filters.page, 1);
   const limit = Math.min(toPositiveInt(filters.limit, DEFAULT_LIMIT), MAX_LIMIT);
 
   const where: any = ownerId
@@ -53,32 +103,54 @@ export async function getItems(filters: GetItemsFilters = {}) {
     if (maxPrice) where.pricePerDay.lte = parseFloat(String(maxPrice));
   }
 
-  const [items, total] = await Promise.all([
+  const cursor = filters.cursor
+    ? decodeCursor(filters.cursor, !ownerId)
+    : null;
+  const listWhere = cursor ? { ...where, AND: [afterCursor(cursor)] } : where;
+
+  // The total only feeds the "N items" summary, so it is counted once, with
+  // the first page, and only up to TOTAL_CAP + 1 rows.
+  // Curated items are few and sit in items_curated_idx, so their count
+  // stays cheap and exact.
+  const [rows, total, curated] = await Promise.all([
     prisma.item.findMany({
-      where,
+      where: listWhere,
       include: {
         owner: {
           select: {
             id: true,
             fullName: true,
-            email: true,
           },
         },
       },
-      orderBy: { createdAt: "desc" },
-      skip: (page - 1) * limit,
-      take: limit,
+      // Matches items_browse_idx: curated (lower sortRank) first, then newest.
+      // id breaks createdAt ties, which a bulk seed produces.
+      orderBy: ownerId
+        ? [{ createdAt: "desc" }, { id: "desc" }]
+        : [{ sortRank: "asc" }, { createdAt: "desc" }, { id: "desc" }],
+      // One extra row tells us whether another page exists.
+      take: limit + 1,
     }),
-    prisma.item.count({ where }),
+    cursor ? null : prisma.item.count({ where, take: TOTAL_CAP + 1 }),
+    cursor ? null : prisma.item.count({ where: { ...where, isSynthetic: false } }),
   ]);
+
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  const nextCursor =
+    rows.length > limit && last
+      ? encodeCursor({
+          ...(ownerId ? {} : { r: last.sortRank }),
+          c: last.createdAt.toISOString(),
+          i: last.id,
+        })
+      : null;
 
   return {
     items,
-    pagination: {
-      page,
-      limit,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
-    },
+    total: total === null ? null : Math.min(total, TOTAL_CAP),
+    totalCapped: total !== null && total > TOTAL_CAP,
+    curated,
+    nextCursor,
   };
 }

@@ -4,6 +4,18 @@ import { requireAuth } from "@/lib/auth-guard";
 import { createRentalSchema } from "@/lib/validations";
 import { RentalStatus } from "@/lib/generated/prisma";
 import { logger } from "@/lib/logger";
+import { expireUnpaidRentals } from "@/lib/rental-expiry";
+
+const ALREADY_BOOKED = "Item is already booked for these dates";
+
+// rentals_no_overlap (migration 20261213123000) rejects a booking that races
+// past the overlap pre-check. Prisma surfaces the Postgres message, which names
+// the constraint.
+function isOverlapViolation(error: unknown) {
+  const err = error as { message?: unknown; meta?: unknown } | null;
+  const text = `${String(err?.message ?? "")} ${JSON.stringify(err?.meta ?? {})}`;
+  return text.includes("rentals_no_overlap");
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -68,30 +80,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Unpaid requests past their deadline must not block these dates. The
+    // daily cron sweeps the rest; this keeps booking correct between runs.
+    await expireUnpaidRentals({ itemId: item.id });
+
     const overlappingRental = await prisma.rental.findFirst({
       where: {
         itemId: item.id,
         status: { in: ["PENDING", "CONFIRMED", "ACTIVE"] },
         deletedAt: null,
-        OR: [
-          {
-            AND: [{ startDate: { lte: start } }, { endDate: { gte: start } }],
-          },
-          {
-            AND: [{ startDate: { lte: end } }, { endDate: { gte: end } }],
-          },
-          {
-            AND: [{ startDate: { gte: start } }, { endDate: { lte: end } }],
-          },
-        ],
+        // Half-open [start, end): a booking may start the moment another ends.
+        startDate: { lt: end },
+        endDate: { gt: start },
       },
     });
 
     if (overlappingRental) {
-      return NextResponse.json(
-        { error: "Item is already booked for these dates" },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: ALREADY_BOOKED }, { status: 409 });
     }
 
     const days = Math.ceil(
@@ -145,6 +150,9 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     if (error.message === "Unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (isOverlapViolation(error)) {
+      return NextResponse.json({ error: ALREADY_BOOKED }, { status: 409 });
     }
     logger.error({ err: error }, "POST /api/rentals error");
     return NextResponse.json(

@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -14,6 +15,8 @@ interface Item {
   pricePerDay: number;
   deposit?: number;
   imageUrl?: string;
+  isSynthetic?: boolean;
+  isDemo?: boolean;
   status: "AVAILABLE" | "RENTED" | "MAINTENANCE" | "REMOVED";
   ownerType: "PLATFORM" | "EndUser";
   ownerId: string | null;
@@ -26,18 +29,25 @@ interface Item {
   updatedAt: string;
 }
 
-interface ItemsResponse {
+export interface ItemsPage {
   items: Item[];
+  // Counted only for the first page; later pages return null.
+  total: number | null;
+  // True when there are more than `total` matches (the count stops at 1,000).
+  totalCapped: boolean;
+  curated?: number | null;
+  nextCursor: string | null;
 }
 
-interface PaginatedItemsResponse extends ItemsResponse {
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-  };
-}
+type ItemFilters = {
+  search?: string;
+  category?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  available?: boolean;
+  mine?: boolean;
+  limit?: number;
+};
 
 interface CreateItemData {
   name: string;
@@ -61,30 +71,41 @@ export const itemKeys = {
   detail: (id: string) => [...itemKeys.details(), id] as const,
 };
 
-export function useItems(
-  filters?: {
-    search?: string;
-    category?: string;
-    minPrice?: number;
-    maxPrice?: number;
-    available?: boolean;
-    mine?: boolean;
-    page?: number;
-    limit?: number;
-  },
-  options?: { initialData?: PaginatedItemsResponse },
-) {
+export function useItems(filters?: ItemFilters) {
   return useQuery({
     queryKey: itemKeys.list(filters || {}),
     queryFn: async () => {
-      const normalizedFilters = filters ?? {};
-
-      const response = await apiClient<PaginatedItemsResponse>("/items", {
-        params: normalizedFilters,
+      const response = await apiClient<ItemsPage>("/items", {
+        params: filters ?? {},
       });
       return response;
     },
-    initialData: options?.initialData,
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
+  });
+}
+
+/**
+ * The public catalog, one cursor page at a time. `initialPage` is the
+ * server-rendered first page for the same filters.
+ */
+export function useBrowseItems(
+  filters: ItemFilters,
+  options?: { initialPage?: ItemsPage },
+) {
+  return useInfiniteQuery({
+    queryKey: [...itemKeys.lists(), "browse", filters],
+    queryFn: async ({ pageParam }) => {
+      const response = await apiClient<ItemsPage>("/items", {
+        params: pageParam ? { ...filters, cursor: pageParam } : filters,
+      });
+      return response;
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    initialData: options?.initialPage
+      ? { pages: [options.initialPage], pageParams: [null] }
+      : undefined,
     placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
   });

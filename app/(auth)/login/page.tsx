@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { GuestRoute } from "@/components/auth/GuestRoute";
+import { safeRedirectPath } from "@/lib/utils/redirect";
 
 const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -27,7 +28,10 @@ type LoginFormData = z.infer<typeof loginSchema>;
 export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirect = searchParams?.get("redirect") || ROUTES.DASHBOARD;
+  const redirect = safeRedirectPath(
+    searchParams?.get("redirect"),
+    ROUTES.DASHBOARD,
+  );
   const { isAuthenticated } = useAuthStore();
   const [showPassword, setShowPassword] = useState(false);
 

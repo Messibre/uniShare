@@ -1,22 +1,28 @@
 import { z } from "zod";
 
-// Only allow image URLs from trusted hosts (matches next.config image allowlist)
-const ALLOWED_IMAGE_HOSTS = ["res.cloudinary.com"];
+// Only images uploaded to our own Cloudinary account are accepted. The host
+// alone is not enough: anyone can serve images from their own account on
+// res.cloudinary.com. Matches the next.config.ts image allowlist.
+const CLOUDINARY_HOST = "res.cloudinary.com";
 
 const imageUrlSchema = z
   .string()
   .url("Invalid image URL")
   .refine((value) => {
+    const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+    if (!cloudName) return false;
     try {
+      // URL normalizes "..", so a path cannot climb out of our account.
       const url = new URL(value);
       return (
         url.protocol === "https:" &&
-        ALLOWED_IMAGE_HOSTS.includes(url.hostname)
+        url.hostname === CLOUDINARY_HOST &&
+        url.pathname.startsWith(`/${cloudName}/`)
       );
     } catch {
       return false;
     }
-  }, "Image URL must be an https URL from an allowed host");
+  }, "Image URL must be an image uploaded to UniShare");
 
 // Forms submit "" when no photo was chosen; treat that as "no image"
 const optionalImageUrlSchema = z
@@ -49,7 +55,7 @@ export const createItemSchema = z.object({
   description: z.string().max(2000).optional(),
   category: z.string().min(1, "Category is required"),
   pricePerDay: z.number().positive("Price must be greater than 0"),
-  deposit: z.number().optional(),
+  deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
   ownerType: z.enum(["PLATFORM", "USER"]).default("USER"),
 });
@@ -59,7 +65,7 @@ export const updateItemSchema = z.object({
   description: z.string().max(2000).optional(),
   category: z.string().optional(),
   pricePerDay: z.number().positive().optional(),
-  deposit: z.number().optional(),
+  deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
   status: z.enum(["AVAILABLE", "MAINTENANCE", "REMOVED"]).optional(),
 });

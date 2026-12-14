@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { createHash } from "node:crypto";
 import prismaMock from "@/tests/lib/__mocks__/prisma";
 
 vi.mock("@/lib/prisma", () => ({
@@ -9,9 +10,11 @@ import { POST } from "@/app/api/v1/auth/logout/route";
 import { makeRequest } from "@/tests/test/helpers";
 
 const mockedUpdateMany = vi.mocked(prisma.refreshToken.updateMany);
+const mockedFindUnique = vi.mocked(prisma.refreshToken.findUnique);
 
 describe("POST /api/auth/logout", () => {
-  it("revokes the refresh token when a refreshToken cookie is present", async () => {
+  it("revokes this device's session, not the user's other sessions", async () => {
+    mockedFindUnique.mockResolvedValue({ sessionId: "session_1" } as any);
     mockedUpdateMany.mockResolvedValue({ count: 1 } as any);
     const req = makeRequest("/api/auth/logout", {
       method: "POST",
@@ -20,8 +23,12 @@ describe("POST /api/auth/logout", () => {
     const res = await POST(req);
 
     expect(res.status).toBe(200);
+    expect(mockedFindUnique).toHaveBeenCalledWith({
+      where: { tokenHash: createHash("sha256").update("rt_123").digest("hex") },
+      select: { sessionId: true },
+    });
     expect(mockedUpdateMany).toHaveBeenCalledWith({
-      where: { token: "rt_123", revoked: false },
+      where: { sessionId: "session_1", revoked: false },
       data: { revoked: true },
     });
   });
@@ -48,6 +55,7 @@ describe("POST /api/auth/logout", () => {
   });
 
   it("returns 500 when revocation throws unexpectedly", async () => {
+    mockedFindUnique.mockResolvedValue({ sessionId: "session_1" } as any);
     mockedUpdateMany.mockRejectedValue(new Error("db down"));
     const req = makeRequest("/api/auth/logout", {
       method: "POST",

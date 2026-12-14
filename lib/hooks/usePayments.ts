@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
 
@@ -8,32 +8,6 @@ interface InitializePaymentResponse {
   tx_ref: string;
 }
 
-interface VerifyPaymentResponse {
-  status: "success" | "failed" | "pending";
-  payment_id: string;
-  tx_ref: string;
-}
-
-export const paymentKeys = {
-  all: ["payments"] as const,
-  details: () => [...paymentKeys.all, "detail"] as const,
-  detail: (txRef: string) => [...paymentKeys.details(), txRef] as const,
-};
-
-export function useVerifyPayment(txRef: string) {
-  return useQuery({
-    queryKey: paymentKeys.detail(txRef),
-    queryFn: async () => {
-      const response = await apiClient<VerifyPaymentResponse>(
-        `/payments/verify?tx_ref=${txRef}`,
-      );
-      return response;
-    },
-    enabled: !!txRef,
-    retry: 3,
-    staleTime: 30 * 1000,
-  });
-}
 /**
  * Starts a Chapa checkout for a rental and sends the browser to the hosted
  * payment page. Chapa redirects back through /api/v1/payments/callback.

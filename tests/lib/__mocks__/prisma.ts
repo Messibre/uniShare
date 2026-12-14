@@ -14,6 +14,7 @@ export const prismaMock = {
     create: vi.fn(),
     update: vi.fn(),
     updateMany: vi.fn(),
+    count: vi.fn(),
   },
   item: {
     findUnique: vi.fn(),
@@ -28,6 +29,7 @@ export const prismaMock = {
     findMany: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
     count: vi.fn(),
   },
   rentalStatusLog: {
@@ -40,6 +42,9 @@ export const prismaMock = {
     create: vi.fn(),
     update: vi.fn(),
     updateMany: vi.fn(),
+  },
+  identityVerification: {
+    deleteMany: vi.fn(),
   },
   passwordResetToken: {
     deleteMany: vi.fn(),

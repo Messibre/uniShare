@@ -109,7 +109,10 @@ export function useRentals(filters?: {
   });
 }
 
-export function useRental(id: string) {
+export function useRental(
+  id: string,
+  options?: { refetchInterval?: (rental: Rental | undefined) => number | false },
+) {
   return useQuery({
     queryKey: rentalKeys.detail(id),
     queryFn: async () => {
@@ -118,6 +121,9 @@ export function useRental(id: string) {
     },
     enabled: !!id,
     staleTime: 30 * 1000,
+    refetchInterval: options?.refetchInterval
+      ? (query) => options.refetchInterval!(query.state.data)
+      : undefined,
   });
 }
 

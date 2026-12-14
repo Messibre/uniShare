@@ -6,6 +6,7 @@ interface AdminStats {
   totalUsers: number;
   totalRentals: number;
   totalItems: number;
+  curatedItems: number;
   pendingRentals: number;
   platformItems: number;
 }
@@ -35,7 +36,8 @@ export function AdminStatsGrid({ stats, isLoading }: AdminStatsGridProps) {
       />
       <StatCard
         label="Total items"
-        value={String(stats?.totalItems ?? 0)}
+        value={(stats?.totalItems ?? 0).toLocaleString("en-US")}
+        hint={`${(stats?.curatedItems ?? 0).toLocaleString("en-US")} curated`}
         icon={Boxes}
       />
       <StatCard

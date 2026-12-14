@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { verifyAccessTokenEdge } from "@/lib/auth-edge";
 import { rateLimit, authRateLimit } from "@/lib/rate-limit";
 import { createRequestLogger } from "@/lib/logger";
+import { isCrossSiteMutation } from "@/lib/origin-check";
 
 const PUBLIC_ROUTES_EXACT = [
   "/",
@@ -20,6 +21,8 @@ const PUBLIC_ROUTES_REGEX = [
   "/api/v1/auth/(.*)",
   "/api/v1/payments/webhook",
   "/api/v1/payments/callback",
+  // Checks CRON_SECRET itself.
+  "/api/v1/cron/(.*)",
   "/api/payments/webhook",
   "/api/health",
 ];
@@ -70,6 +73,11 @@ export async function proxy(request: NextRequest) {
   logger.info({ type: "request_start" }, `Incoming ${method} ${path}`);
 
   if (path.startsWith("/api/")) {
+    if (isCrossSiteMutation(request)) {
+      logger.warn({ type: "cross_site_blocked" }, `Cross-site ${method} ${path}`);
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { success, headers } = await rateLimit(request);
     if (!success) {
       logger.warn(

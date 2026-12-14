@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, vi, it, expect } from "vitest";
 import {
   registerSchema,
   loginSchema,
@@ -124,6 +124,12 @@ describe("createItemSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("rejects a negative deposit, which the database also forbids", () => {
+    expect(createItemSchema.safeParse({ ...valid, deposit: -1 }).success).toBe(false);
+    expect(updateItemSchema.safeParse({ deposit: -1 }).success).toBe(false);
+    expect(createItemSchema.safeParse({ ...valid, deposit: 0 }).success).toBe(true);
+  });
+
   it("rejects a non-numeric pricePerDay", () => {
     const result = createItemSchema.safeParse({ ...valid, pricePerDay: "50" });
     expect(result.success).toBe(false);
@@ -149,6 +155,28 @@ describe("createItemSchema", () => {
       imageUrl: "https://res.cloudinary.com/demo/image/upload/bike.jpg",
     });
     expect(result.success).toBe(true);
+  });
+
+  it.each([
+    ["another Cloudinary account", "https://res.cloudinary.com/someone-else/image/upload/bike.jpg"],
+    ["an account whose name starts with ours", "https://res.cloudinary.com/demo-evil/image/upload/bike.jpg"],
+    ["a path that climbs out of our account", "https://res.cloudinary.com/demo/../evil/image/upload/bike.jpg"],
+    ["plain http", "http://res.cloudinary.com/demo/image/upload/bike.jpg"],
+  ])("rejects an image from %s", (_label, imageUrl) => {
+    expect(createItemSchema.safeParse({ ...valid, imageUrl }).success).toBe(false);
+  });
+
+  it("rejects every image when the cloud name is not configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME", "");
+    try {
+      const result = createItemSchema.safeParse({
+        ...valid,
+        imageUrl: "https://res.cloudinary.com/demo/image/upload/bike.jpg",
+      });
+      expect(result.success).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

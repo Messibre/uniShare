@@ -14,6 +14,10 @@ vi.mock("@/lib/auth", async () => {
   return { ...actual, verifyAccessToken: vi.fn() };
 });
 
+vi.mock("@/lib/account-deletion", () => ({
+  deleteAccount: vi.fn().mockResolvedValue(true),
+}));
+import { deleteAccount } from "@/lib/account-deletion";
 import prisma from "@/lib/prisma";
 import { verifyAccessToken } from "@/lib/auth";
 import { requireAuth } from "@/lib/auth-guard";
@@ -60,6 +64,20 @@ describe("GET /api/auth/me", () => {
     });
     const res = await GET(req);
     expect(res.status).toBe(404);
+  });
+
+  it("returns 404 and no profile when the user was soft-deleted", async () => {
+    mockedVerify.mockReturnValue({ userId: dbUser.id, role: dbUser.role });
+    mockedFindUnique.mockResolvedValue({
+      ...dbUser,
+      deletedAt: new Date(),
+    } as any);
+    const res = await GET(
+      makeRequest("/api/auth/me", { cookies: { accessToken: "good" } }),
+    );
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.user).toBeUndefined();
   });
 
   it("returns the user profile on success", async () => {
@@ -175,14 +193,7 @@ describe("DELETE /api/auth/me", () => {
     const data = await res.json();
     expect(data.message).toContain("deleted");
 
-    expect(prismaMock.endUser.update).toHaveBeenCalledWith({
-      where: { id: "u1" },
-      data: { deletedAt: expect.any(Date) },
-    });
-    expect(prismaMock.refreshToken.updateMany).toHaveBeenCalledWith({
-      where: { EndUserId: "u1", revoked: false },
-      data: { revoked: true },
-    });
+    expect(deleteAccount).toHaveBeenCalledWith("u1");
   });
 
   it("returns 401 if not authenticated", async () => {

@@ -3,8 +3,11 @@ import {
   initializeChapaPayment,
   verifyChapaPayment,
   isPaymentValid,
+  verifyWebhookSignature,
   type VerifyPaymentResponse,
 } from "@/lib/chapa";
+import { env } from "@/lib/env";
+import { createHmac } from "node:crypto";
 
 function mockFetchOnce(body: unknown, ok = true) {
   const fetchMock = vi.fn().mockResolvedValue({
@@ -196,5 +199,33 @@ describe("isPaymentValid()", () => {
     expect(
       isPaymentValid({ ...successVerification, amount: "not-a-number" }, 100),
     ).toBe(false);
+  });
+});
+
+describe("verifyWebhookSignature()", () => {
+  const body = JSON.stringify({ tx_ref: "tx_1", status: "success" });
+  const sign = (secret: string) =>
+    createHmac("sha256", secret).update(body).digest("hex");
+
+  beforeEach(() => {
+    env.CHAPA_WEBHOOK_SECRET = "whsec_test";
+  });
+
+  it("accepts a signature made with the configured secret", () => {
+    expect(verifyWebhookSignature(body, sign("whsec_test"))).toBe(true);
+  });
+
+  it("rejects a signature made with another secret", () => {
+    expect(verifyWebhookSignature(body, sign("other"))).toBe(false);
+  });
+
+  it("rejects a request with no signature header", () => {
+    expect(verifyWebhookSignature(body, null)).toBe(false);
+  });
+
+  it("rejects every request when no secret is configured", () => {
+    env.CHAPA_WEBHOOK_SECRET = undefined;
+    expect(verifyWebhookSignature(body, sign("anything"))).toBe(false);
+    expect(verifyWebhookSignature(body, null)).toBe(false);
   });
 });

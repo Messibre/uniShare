@@ -16,7 +16,7 @@ import { makeRequest, ctx } from "@/tests/test/helpers";
 
 const mockedRequireAuth = vi.mocked(requireAuth);
 const mockedFindUnique = vi.mocked(prisma.rental.findUnique);
-const mockedRentalUpdate = vi.mocked(prisma.rental.update);
+const mockedRentalUpdateMany = vi.mocked(prisma.rental.updateMany);
 const mockedItemUpdate = vi.mocked(prisma.item.update);
 const mockedStatusLogCreate = vi.mocked(prisma.rentalStatusLog.create);
 
@@ -35,10 +35,9 @@ function rental(overrides: Partial<Record<string, any>> = {}) {
 
 function setUp(rentalRecord: any) {
   mockedFindUnique.mockResolvedValue(rentalRecord);
-  mockedRentalUpdate.mockResolvedValue({
-    ...rentalRecord,
-    status: rentalRecord.status,
-  } as any);
+  vi.mocked(prisma.$transaction).mockImplementation(((fn: any) =>
+    fn(prisma)) as any);
+  mockedRentalUpdateMany.mockResolvedValue({ count: 1 } as any);
   mockedItemUpdate.mockResolvedValue({} as any);
   mockedStatusLogCreate.mockResolvedValue({} as any);
   vi.mocked(prisma.payment.findFirst).mockResolvedValue({
@@ -259,7 +258,7 @@ describe("PATCH /api/rentals/[id]/status", () => {
       ctx({ id: "rental_1" }),
     );
 
-    const call = mockedRentalUpdate.mock.calls[0][0] as any;
+    const call = mockedRentalUpdateMany.mock.calls[0][0] as any;
     expect(call.data.status).toBe("RETURNED");
     expect(call.data.endDate).toBeInstanceOf(Date);
   });
@@ -302,12 +301,12 @@ describe("PATCH /api/rentals/[id]/status", () => {
     });
   });
 
-  it("frees the item back to AVAILABLE on CANCELLED", async () => {
+  it("frees the item back to AVAILABLE when a CONFIRMED rental is cancelled", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "renter_1",
       role: "STUDENT",
     } as any);
-    setUp(rental({ status: "PENDING" }));
+    setUp(rental({ status: "CONFIRMED" }));
 
     await PATCH(
       makeRequest("/api/rentals/rental_1/status", {
@@ -321,6 +320,65 @@ describe("PATCH /api/rentals/[id]/status", () => {
       where: { id: "item_1" },
       data: { status: "AVAILABLE" },
     });
+  });
+
+  it("leaves the item alone when a PENDING rental is cancelled", async () => {
+    mockedRequireAuth.mockResolvedValue({
+      id: "renter_1",
+      role: "STUDENT",
+    } as any);
+    setUp(rental({ status: "PENDING" }));
+
+    const res = await PATCH(
+      makeRequest("/api/rentals/rental_1/status", {
+        method: "PATCH",
+        body: { status: "CANCELLED" },
+      }),
+      ctx({ id: "rental_1" }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockedItemUpdate).not.toHaveBeenCalled();
+  });
+
+  it("only applies the change if the status is still the one it read", async () => {
+    mockedRequireAuth.mockResolvedValue({
+      id: "owner_1",
+      role: "STUDENT",
+    } as any);
+    setUp(rental({ status: "PENDING" }));
+
+    await PATCH(
+      makeRequest("/api/rentals/rental_1/status", {
+        method: "PATCH",
+        body: { status: "CONFIRMED" },
+      }),
+      ctx({ id: "rental_1" }),
+    );
+
+    const call = mockedRentalUpdateMany.mock.calls[0][0] as any;
+    expect(call.where).toEqual({ id: "rental_1", status: "PENDING" });
+  });
+
+  it("returns 409 and writes nothing else when another request changed the status first", async () => {
+    mockedRequireAuth.mockResolvedValue({
+      id: "owner_1",
+      role: "STUDENT",
+    } as any);
+    setUp(rental({ status: "PENDING" }));
+    mockedRentalUpdateMany.mockResolvedValue({ count: 0 } as any);
+
+    const res = await PATCH(
+      makeRequest("/api/rentals/rental_1/status", {
+        method: "PATCH",
+        body: { status: "CONFIRMED" },
+      }),
+      ctx({ id: "rental_1" }),
+    );
+
+    expect(res.status).toBe(409);
+    expect(mockedItemUpdate).not.toHaveBeenCalled();
+    expect(mockedStatusLogCreate).not.toHaveBeenCalled();
   });
 
   it("writes a status log with the provided note", async () => {

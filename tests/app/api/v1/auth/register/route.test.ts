@@ -105,6 +105,13 @@ describe("POST /api/auth/register", () => {
         : res.headers.get("set-cookie"),
     );
     expect(setCookie).toContain("accessToken=");
+    expect(mockedTokenCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        EndUserId: "new_user_1",
+        sessionId: expect.any(String),
+        tokenHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      }),
+    });
   });
 
   it("returns 500 when user creation throws unexpectedly", async () => {

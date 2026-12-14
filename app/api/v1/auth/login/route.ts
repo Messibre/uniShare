@@ -2,8 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { loginSchema } from "@/lib/validations";
 import { comparePassword } from "@/lib/bcrypt";
 import prisma from "@/lib/prisma";
-import { signAccessToken, signRefreshToken, setAuthCookies } from "@/lib/auth";
+import { setAuthCookies } from "@/lib/auth";
+import { startSession } from "@/lib/refresh-tokens";
 import { logger } from "@/lib/logger";
+import { loginEmailRateLimit } from "@/lib/rate-limit";
+
+// A real bcrypt hash (cost 10, random password nobody knows). Comparing
+// against it for unknown emails makes a miss take as long as a wrong password.
+const TIMING_DUMMY_HASH =
+  "$2b$10$ifpeTRLtVm/xLfLhHewJmewkN3n.jgqPoOizooJm4J5eVKvOkGINi";
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,11 +26,20 @@ export async function POST(req: NextRequest) {
 
     const { email, password } = parsed.data;
 
+    const { success } = await loginEmailRateLimit(email.toLowerCase());
+    if (!success) {
+      return NextResponse.json(
+        { error: "Too many login attempts. Please try again in 15 minutes." },
+        { status: 429 },
+      );
+    }
+
     const user = await prisma.endUser.findUnique({
       where: { email },
     });
 
-    if (!user) {
+    if (!user || user.deletedAt) {
+      await comparePassword(password, TIMING_DUMMY_HASH);
       return NextResponse.json(
         { error: "Invalid email or password" },
         { status: 401 },
@@ -38,25 +54,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const accessToken = signAccessToken(user.id, user.role);
-    const refreshToken = signRefreshToken(user.id, user.role);
-
-    await prisma.refreshToken.updateMany({
-      where: {
-        EndUserId: user.id,
-        revoked: false,
-      },
-      data: { revoked: true },
-    });
-
-    await prisma.refreshToken.create({
-      data: {
-        token: refreshToken,
-        EndUserId: user.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        revoked: false,
-      },
-    });
+    const { accessToken, refreshToken } = await startSession(user);
 
     const response = NextResponse.json(
       {

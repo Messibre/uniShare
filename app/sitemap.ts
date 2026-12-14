@@ -31,9 +31,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  // Dynamic routes: all available items
+  // Curated items only: generated test items must not reach search engines.
   const items = await prisma.item.findMany({
-    where: { status: "AVAILABLE" },
+    where: { status: "AVAILABLE", isSynthetic: false },
     select: { id: true, updatedAt: true },
     take: 10000, // Safety limit
   });

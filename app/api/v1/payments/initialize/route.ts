@@ -5,6 +5,7 @@ import { initializePaymentSchema } from "@/lib/validations";
 import { initializeChapaPayment } from "@/lib/chapa";
 import { finalizePayment } from "@/lib/payment-utils";
 import { logger } from "@/lib/logger";
+import { newTxRef } from "@/lib/payment-ref";
 
 export async function POST(req: NextRequest) {
   try {
@@ -49,6 +50,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: `Rental is already ${rental.status}` },
         { status: 400 },
+      );
+    }
+
+    // The request may be old. Dates stay reserved by rentals_no_overlap, but
+    // the owner may have withdrawn the item, or the start date may have passed.
+    if (rental.item.status === "REMOVED" || rental.item.status === "MAINTENANCE") {
+      return NextResponse.json(
+        { error: "This item is no longer available. Cancel this request and pick another item." },
+        { status: 409 },
+      );
+    }
+
+    if (rental.startDate < new Date()) {
+      return NextResponse.json(
+        { error: "The start date has passed. Cancel this request and book new dates." },
+        { status: 409 },
       );
     }
 
@@ -99,7 +116,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const txRef = `rental_${rental.id}_${Date.now()}`;
+    const txRef = newTxRef();
 
     const payment = await prisma.payment.create({
       data: {
@@ -155,13 +172,12 @@ export async function POST(req: NextRequest) {
         where: { id: payment.id },
         data: { status: "FAILED" },
       });
+      // Provider errors can name keys or internals, so they go to the log only.
       logger.error({ err: chapaError }, "Chapa initialization failed");
       return NextResponse.json(
         {
           error:
-            chapaError instanceof Error
-              ? chapaError.message
-              : "Payment provider is unavailable",
+            "We couldn't reach the payment provider. Please try again in a few minutes.",
         },
         { status: 502 },
       );

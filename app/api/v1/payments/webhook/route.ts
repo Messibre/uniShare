@@ -20,10 +20,10 @@ export async function POST(req: NextRequest) {
       req.headers.get("chapa-signature") ||
       req.headers.get("x-chapa-signature");
 
-    if (!env.CHAPA_WEBHOOK_SECRET && env.NODE_ENV === "production") {
+    if (!env.CHAPA_WEBHOOK_SECRET) {
       logger.warn(
         { type: "webhook_secret_missing" },
-        "CHAPA_WEBHOOK_SECRET is not set in production; webhook signatures are not being verified.",
+        "CHAPA_WEBHOOK_SECRET is not set; every Chapa webhook is rejected.",
       );
     }
 
@@ -35,7 +35,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
     }
 
-    const body = JSON.parse(rawBody);
+    let body;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      // A malformed body stays malformed, so a retry cannot help.
+      return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    }
     const { event, status, tx_ref, reference } = body;
     logger.info(
       { type: "webhook_received", event, status, tx_ref },
@@ -60,7 +66,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (event === "charge.success" && status === "success") {
-      if (payment.status === "SUCCESS") {
+      if (payment.status === "SUCCESS" || payment.status === "NEEDS_REFUND") {
         return NextResponse.json(
           { message: "Already processed" },
           { status: 200 },
@@ -70,10 +76,11 @@ export async function POST(req: NextRequest) {
       // Verify with Chapa (source of truth)
       const verification = await verifyChapaPayment(tx_ref);
       if (!verification) {
+        // Chapa could not confirm the payment right now. 503 makes it retry.
         logger.error({ type: "webhook_verification_failed", tx_ref }, "Chapa verification failed");
         return NextResponse.json(
-          { error: "Verification failed" },
-          { status: 400 },
+          { error: "Verification unavailable" },
+          { status: 503 },
         );
       }
 
@@ -88,7 +95,7 @@ export async function POST(req: NextRequest) {
 
       // The browser callback may already have confirmed this payment; only the
       // call that flips PENDING -> SUCCESS should send the confirmation email.
-      const { claimed } = await markPaymentSuccessful(
+      const { claimed, needsRefund } = await markPaymentSuccessful(
         tx_ref,
         reference || "chapa_ref",
       );
@@ -97,6 +104,10 @@ export async function POST(req: NextRequest) {
           { message: "Already processed" },
           { status: 200 },
         );
+      }
+      if (needsRefund) {
+        // Recorded and logged for an admin; no booking to confirm.
+        return NextResponse.json({ status: "needs_refund" }, { status: 200 });
       }
 
       const updatedPayment = await prisma.payment.findUnique({
@@ -157,13 +168,20 @@ export async function POST(req: NextRequest) {
         });
 
         if (payment.rental?.renter) {
-          await sendPaymentFailedEmail({
-            email: payment.rental.renter.email,
-            fullName: payment.rental.renter.fullName,
-            itemName: payment.rental.item?.name || "Unknown item",
-            reason:
-              body.reason || body.message || "Payment declined by the provider",
-          });
+          try {
+            await sendPaymentFailedEmail({
+              email: payment.rental.renter.email,
+              fullName: payment.rental.renter.fullName,
+              itemName: payment.rental.item?.name || "Unknown item",
+              reason:
+                body.reason || body.message || "Payment declined by the provider",
+            });
+          } catch (emailError) {
+            logger.error(
+              { err: emailError, tx_ref },
+              "Payment failed email could not be sent; payment is marked FAILED",
+            );
+          }
         }
       }
 
@@ -173,7 +191,9 @@ export async function POST(req: NextRequest) {
     logger.info({ type: "webhook_ignored", event, status }, "Ignored webhook event");
     return NextResponse.json({ status: "ignored" }, { status: 200 });
   } catch (error) {
-    logger.error({ type: "webhook_error", error: String(error) }, "Webhook processing error");
-    return NextResponse.json({ status: "error" }, { status: 200 });
+    // Database or network trouble is temporary. 500 makes Chapa retry, and
+    // every step above is safe to run again.
+    logger.error({ type: "webhook_error", err: error }, "Webhook processing error");
+    return NextResponse.json({ status: "error" }, { status: 500 });
   }
 }

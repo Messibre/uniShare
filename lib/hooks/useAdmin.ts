@@ -28,6 +28,7 @@ interface AdminStats {
     totalUsers: number;
     totalRentals: number;
     totalItems: number;
+    curatedItems: number;
     pendingRentals: number;
     platformItems: number;
   };

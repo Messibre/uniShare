@@ -21,9 +21,12 @@ export async function getCurrentUser(req: NextRequest) {
         phone: true,
         isIdVerified: true,
         createdAt: true,
+        deletedAt: true,
       },
     });
-    return user;
+    if (!user || user.deletedAt) return null;
+    const { deletedAt: _deletedAt, ...activeUser } = user;
+    return activeUser;
   } catch (error) {
     return null;
   }

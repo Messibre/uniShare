@@ -8,10 +8,14 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/auth-guard", () => ({
   requireAuth: vi.fn(),
 }));
+vi.mock("@/lib/rental-expiry", () => ({
+  expireUnpaidRentals: vi.fn().mockResolvedValue(0),
+}));
 
 import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { GET, POST } from "@/app/api/v1/rentals/route";
+import { expireUnpaidRentals } from "@/lib/rental-expiry";
 import { makeRequest } from "@/tests/test/helpers";
 
 const mockedRequireAuth = vi.mocked(requireAuth);
@@ -35,6 +39,27 @@ const availableItem = {
 };
 
 describe("POST /api/rentals", () => {
+  it("expires the item's unpaid requests before checking the dates", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "renter_1", isIdVerified: true } as any);
+    mockedItemFindUnique.mockResolvedValue(availableItem as any);
+    mockedRentalFindFirst.mockResolvedValue(null);
+    mockedRentalCreate.mockResolvedValue({ id: "rental_new" } as any);
+    mockedStatusLogCreate.mockResolvedValue({} as any);
+
+    await POST(
+      makeRequest("/api/rentals", {
+        method: "POST",
+        body: { itemId: "item_1", startDate: futureStart, endDate: futureEnd },
+      }),
+    );
+
+    const expiry = vi.mocked(expireUnpaidRentals);
+    expect(expiry).toHaveBeenCalledWith({ itemId: "item_1" });
+    expect(expiry.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedRentalFindFirst.mock.invocationCallOrder[0],
+    );
+  });
+
   const validBody = {
     itemId: "item_1",
     startDate: futureStart,
@@ -165,7 +190,7 @@ describe("POST /api/rentals", () => {
     expect(body.error).toMatch(/cannot rent your own item/i);
   });
 
-  it("returns 400 when the dates overlap an existing rental", async () => {
+  it("returns 409 when the dates overlap an existing rental", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "u1",
       isIdVerified: true,
@@ -175,7 +200,44 @@ describe("POST /api/rentals", () => {
     const res = await POST(
       makeRequest("/api/rentals", { method: "POST", body: validBody }),
     );
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toMatch(/already booked/i);
+    expect(mockedRentalCreate).not.toHaveBeenCalled();
+  });
+
+  it("treats ranges as half-open, so a booking may start when another ends", async () => {
+    mockedRequireAuth.mockResolvedValue({
+      id: "u1",
+      isIdVerified: true,
+    } as any);
+    mockedItemFindUnique.mockResolvedValue(availableItem as any);
+    mockedRentalFindFirst.mockResolvedValue(null);
+    mockedRentalCreate.mockResolvedValue({ id: "rental_new" } as any);
+    await POST(
+      makeRequest("/api/rentals", { method: "POST", body: validBody }),
+    );
+    const where = (mockedRentalFindFirst.mock.calls[0][0] as any).where;
+    expect(where.startDate).toEqual({ lt: new Date(futureEnd) });
+    expect(where.endDate).toEqual({ gt: new Date(futureStart) });
+  });
+
+  it("returns 409 when the database rejects a concurrent overlapping booking", async () => {
+    mockedRequireAuth.mockResolvedValue({
+      id: "u1",
+      isIdVerified: true,
+    } as any);
+    mockedItemFindUnique.mockResolvedValue(availableItem as any);
+    mockedRentalFindFirst.mockResolvedValue(null);
+    mockedRentalCreate.mockRejectedValue(
+      new Error(
+        'conflicting key value violates exclusion constraint "rentals_no_overlap"',
+      ),
+    );
+    const res = await POST(
+      makeRequest("/api/rentals", { method: "POST", body: validBody }),
+    );
+    expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.error).toMatch(/already booked/i);
   });

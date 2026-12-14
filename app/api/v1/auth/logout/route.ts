@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clearAuthCookies } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { revokeSession } from "@/lib/refresh-tokens";
 import { logger } from "@/lib/logger";
 
 export async function POST(req: NextRequest) {
@@ -8,13 +8,7 @@ export async function POST(req: NextRequest) {
     const refreshToken = req.cookies.get("refreshToken")?.value;
 
     if (refreshToken) {
-      await prisma.refreshToken.updateMany({
-        where: {
-          token: refreshToken,
-          revoked: false,
-        },
-        data: { revoked: true },
-      });
+      await revokeSession(refreshToken);
     }
 
     const response = NextResponse.json(

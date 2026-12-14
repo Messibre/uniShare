@@ -49,7 +49,8 @@ const pendingRental = {
   renterId: "renter_1",
   status: "PENDING",
   totalPrice: 300,
-  item: { name: "Camera" },
+  startDate: new Date("2099-01-10T00:00:00.000Z"),
+  item: { name: "Camera", status: "AVAILABLE" },
 };
 
 describe("POST /api/payments/initialize", () => {
@@ -131,6 +132,45 @@ describe("POST /api/payments/initialize", () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toMatch(/already CONFIRMED/);
+  });
+
+  describe("rechecks the rental before taking money", () => {
+    it.each(["REMOVED", "MAINTENANCE"])(
+      "returns 409 and starts no checkout when the item is now %s",
+      async (status) => {
+        mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+        mockedRentalFindUnique.mockResolvedValue({
+          ...pendingRental,
+          item: { ...pendingRental.item, status },
+        } as any);
+        const res = await POST(
+          makeRequest("/api/payments/initialize", {
+            method: "POST",
+            body: { rentalId: "rental_1" },
+          }),
+        );
+        expect(res.status).toBe(409);
+        expect(mockedPaymentCreate).not.toHaveBeenCalled();
+        expect(mockedInitChapa).not.toHaveBeenCalled();
+      },
+    );
+
+    it("returns 409 and starts no checkout when the start date has passed", async () => {
+      mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+      mockedRentalFindUnique.mockResolvedValue({
+        ...pendingRental,
+        startDate: new Date(Date.now() - 60 * 60 * 1000),
+      } as any);
+      const res = await POST(
+        makeRequest("/api/payments/initialize", {
+          method: "POST",
+          body: { rentalId: "rental_1" },
+        }),
+      );
+      expect(res.status).toBe(409);
+      expect(mockedPaymentCreate).not.toHaveBeenCalled();
+      expect(mockedInitChapa).not.toHaveBeenCalled();
+    });
   });
 
   it("returns 409 when a SUCCESS payment already exists", async () => {
@@ -230,6 +270,25 @@ describe("POST /api/payments/initialize", () => {
     expect((await res.json()).payment_id).toBe("pay_new");
   });
 
+  it("uses an unguessable random tx_ref, not the rental id and time", async () => {
+    mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+    mockedRentalFindUnique.mockResolvedValue(pendingRental as any);
+    mockedPaymentFindFirst.mockResolvedValue(null);
+    mockedPaymentCreate.mockResolvedValue({ id: "pay_1" } as any);
+    mockedInitChapa.mockResolvedValue({ checkout_url: "url", tx_ref: "tx" });
+    mockedPaymentUpdate.mockResolvedValue({} as any);
+
+    await POST(
+      makeRequest("/api/payments/initialize", {
+        method: "POST",
+        body: { rentalId: "rental_1" },
+      }),
+    );
+    const txRef = (mockedPaymentCreate.mock.calls[0][0] as any).data.txRef;
+    expect(txRef).toMatch(/^ush_[0-9a-f]{32}$/);
+    expect(txRef).not.toContain("rental_1");
+  });
+
   it("creates a PENDING payment and initializes Chapa on success", async () => {
     mockedRequireAuth.mockResolvedValue(verifiedUser as any);
     mockedRentalFindUnique.mockResolvedValue(pendingRental as any);
@@ -304,7 +363,9 @@ describe("POST /api/payments/initialize", () => {
     mockedRentalFindUnique.mockResolvedValue(pendingRental as any);
     mockedPaymentFindFirst.mockResolvedValue(null);
     mockedPaymentCreate.mockResolvedValue({ id: "pay_new" } as any);
-    mockedInitChapa.mockRejectedValue(new Error("Chapa unreachable"));
+    mockedInitChapa.mockRejectedValue(
+      new Error("Chapa v1: secret key CHASECK_TEST_x is invalid"),
+    );
 
     const res = await POST(
       makeRequest("/api/payments/initialize", {
@@ -313,6 +374,11 @@ describe("POST /api/payments/initialize", () => {
       }),
     );
     expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body.error).toBe(
+      "We couldn't reach the payment provider. Please try again in a few minutes.",
+    );
+    expect(JSON.stringify(body)).not.toContain("Chapa v1");
   });
 
   it("returns 500 on unexpected database errors", async () => {

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { registerSchema } from "@/lib/validations";
 import { hashPassword } from "@/lib/bcrypt";
 import prisma from "@/lib/prisma";
-import { signAccessToken, signRefreshToken, setAuthCookies } from "@/lib/auth";
+import { setAuthCookies } from "@/lib/auth";
+import { startSession } from "@/lib/refresh-tokens";
 import { logger } from "@/lib/logger";
 
 export async function POST(req: NextRequest) {
@@ -48,17 +49,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const accessToken = signAccessToken(newUser.id, newUser.role);
-    const refreshToken = signRefreshToken(newUser.id, newUser.role);
-
-    await prisma.refreshToken.create({
-      data: {
-        token: refreshToken,
-        EndUserId: newUser.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        revoked: false,
-      },
-    });
+    const { accessToken, refreshToken } = await startSession(newUser);
 
     const response = NextResponse.json(
       {

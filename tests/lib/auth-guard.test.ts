@@ -54,6 +54,19 @@ describe("getCurrentUser()", () => {
     expect(user).toBeNull();
   });
 
+  it("returns null when the token is valid but the user was soft-deleted", async () => {
+    mockedVerify.mockReturnValue({ userId: dbUser.id, role: dbUser.role });
+    mockedFindUnique.mockResolvedValue({
+      ...dbUser,
+      deletedAt: new Date(),
+    } as any);
+    const req = makeRequest("/api/whatever", {
+      cookies: { accessToken: "good" },
+    });
+    const user = await getCurrentUser(req);
+    expect(user).toBeNull();
+  });
+
   it("returns the user when the token is valid and the user exists", async () => {
     mockedVerify.mockReturnValue({ userId: dbUser.id, role: dbUser.role });
     mockedFindUnique.mockResolvedValue(dbUser as any);

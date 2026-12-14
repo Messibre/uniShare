@@ -1,9 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 
-import { requireAuth } from "@/lib/auth-guard";
+import { getCurrentUser, requireAuth } from "@/lib/auth-guard";
 import { updateItemSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
+
+// An item promised to a renter must keep its status until that rental ends.
+async function hasCommittedRental(itemId: string) {
+  const count = await prisma.rental.count({
+    where: {
+      itemId,
+      status: { in: ["CONFIRMED", "ACTIVE"] },
+      deletedAt: null,
+    },
+  });
+  return count > 0;
+}
+
+function committedRentalResponse() {
+  return NextResponse.json(
+    { error: "This item has a confirmed or active rental" },
+    { status: 409 },
+  );
+}
 
 export async function GET(
   req: NextRequest,
@@ -19,7 +38,6 @@ export async function GET(
           select: {
             id: true,
             fullName: true,
-            email: true,
           },
         },
         rentals: {
@@ -36,6 +54,15 @@ export async function GET(
 
     if (!item) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
+    }
+
+    if (item.status === "REMOVED") {
+      const viewer = await getCurrentUser(req);
+      const canSee =
+        viewer && (viewer.id === item.ownerId || viewer.role === "ADMIN");
+      if (!canSee) {
+        return NextResponse.json({ error: "Item not found" }, { status: 404 });
+      }
     }
 
     return NextResponse.json({ item }, { status: 200 });
@@ -90,6 +117,10 @@ export async function PATCH(
       );
     }
 
+    if (parsed.data.status && (await hasCommittedRental(id))) {
+      return committedRentalResponse();
+    }
+
     // 5. Update the item
     const updatedItem = await prisma.item.update({
       where: { id },
@@ -138,6 +169,10 @@ export async function DELETE(
         { error: "Not authorized to delete this item" },
         { status: 403 },
       );
+    }
+
+    if (await hasCommittedRental(id)) {
+      return committedRentalResponse();
     }
 
     // 4. Soft delete – set status to REMOVED

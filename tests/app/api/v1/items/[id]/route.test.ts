@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import prismaMock from "@/tests/lib/__mocks__/prisma";
 
 vi.mock("@/lib/prisma", () => ({
@@ -6,18 +6,91 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/auth-guard", () => ({
   requireAuth: vi.fn(),
+  getCurrentUser: vi.fn(),
 }));
 
 import prisma from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, getCurrentUser } from "@/lib/auth-guard";
 import { GET, PATCH, DELETE } from "@/app/api/v1/items/[id]/route";
 import { makeRequest, ctx } from "@/tests/test/helpers";
 
 const mockedFindUnique = vi.mocked(prisma.item.findUnique);
 const mockedUpdate = vi.mocked(prisma.item.update);
+const mockedRentalCount = vi.mocked(prisma.rental.count);
 const mockedRequireAuth = vi.mocked(requireAuth);
+const mockedGetCurrentUser = vi.mocked(getCurrentUser);
+
+beforeEach(() => {
+  mockedRentalCount.mockResolvedValue(0);
+});
 
 describe("GET /api/items/[id]", () => {
+  it("never asks the database for the owner's email (public route)", async () => {
+    mockedFindUnique.mockResolvedValue({ id: "item_1" } as any);
+    await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
+    const call = mockedFindUnique.mock.calls[0][0] as any;
+    expect(call.include.owner.select).not.toHaveProperty("email");
+  });
+
+  describe("REMOVED items", () => {
+    const removed = {
+      id: "item_1",
+      ownerId: "owner_1",
+      status: "REMOVED",
+      owner: {},
+      rentals: [],
+    };
+
+    it("returns 404 to an anonymous caller", async () => {
+      mockedFindUnique.mockResolvedValue(removed as any);
+      mockedGetCurrentUser.mockResolvedValue(null);
+      const res = await GET(
+        makeRequest("/api/items/item_1"),
+        ctx({ id: "item_1" }),
+      );
+      expect(res.status).toBe(404);
+    });
+
+    it("returns 404 to a logged-in user who is not the owner", async () => {
+      mockedFindUnique.mockResolvedValue(removed as any);
+      mockedGetCurrentUser.mockResolvedValue({
+        id: "someone_else",
+        role: "STUDENT",
+      } as any);
+      const res = await GET(
+        makeRequest("/api/items/item_1"),
+        ctx({ id: "item_1" }),
+      );
+      expect(res.status).toBe(404);
+    });
+
+    it("returns the item to its owner", async () => {
+      mockedFindUnique.mockResolvedValue(removed as any);
+      mockedGetCurrentUser.mockResolvedValue({
+        id: "owner_1",
+        role: "STUDENT",
+      } as any);
+      const res = await GET(
+        makeRequest("/api/items/item_1"),
+        ctx({ id: "item_1" }),
+      );
+      expect(res.status).toBe(200);
+    });
+
+    it("returns the item to an admin", async () => {
+      mockedFindUnique.mockResolvedValue(removed as any);
+      mockedGetCurrentUser.mockResolvedValue({
+        id: "admin_1",
+        role: "ADMIN",
+      } as any);
+      const res = await GET(
+        makeRequest("/api/items/item_1"),
+        ctx({ id: "item_1" }),
+      );
+      expect(res.status).toBe(200);
+    });
+  });
+
   it("returns 404 when the item doesn't exist", async () => {
     mockedFindUnique.mockResolvedValue(null);
     const res = await GET(
@@ -154,6 +227,44 @@ describe("PATCH /api/items/[id]", () => {
     expect(res.status).toBe(400);
   });
 
+  describe("while the item has a CONFIRMED or ACTIVE rental", () => {
+    it.each(["AVAILABLE", "MAINTENANCE", "REMOVED"])(
+      "returns 409 and leaves the item unchanged for status %s",
+      async (status) => {
+        mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
+        mockedFindUnique.mockResolvedValue({
+          ownerId: "u1",
+          ownerType: "USER",
+        } as any);
+        mockedRentalCount.mockResolvedValue(1);
+        const res = await PATCH(
+          makeRequest("/api/items/item_1", { method: "PATCH", body: { status } }),
+          ctx({ id: "item_1" }),
+        );
+        expect(res.status).toBe(409);
+        expect(mockedUpdate).not.toHaveBeenCalled();
+      },
+    );
+
+    it("still allows edits that do not change the status", async () => {
+      mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
+      mockedFindUnique.mockResolvedValue({
+        ownerId: "u1",
+        ownerType: "USER",
+      } as any);
+      mockedRentalCount.mockResolvedValue(1);
+      mockedUpdate.mockResolvedValue({ id: "item_1" } as any);
+      const res = await PATCH(
+        makeRequest("/api/items/item_1", {
+          method: "PATCH",
+          body: { name: "New Name" },
+        }),
+        ctx({ id: "item_1" }),
+      );
+      expect(res.status).toBe(200);
+    });
+  });
+
   it("returns 500 on unexpected database errors", async () => {
     mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
     mockedFindUnique.mockRejectedValue(new Error("db down"));
@@ -200,6 +311,22 @@ describe("DELETE /api/items/[id]", () => {
       ctx({ id: "item_1" }),
     );
     expect(res.status).toBe(403);
+  });
+
+  it("returns 409 and keeps the item while a CONFIRMED or ACTIVE rental exists", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
+    mockedFindUnique.mockResolvedValue({
+      ownerId: "u1",
+      ownerType: "USER",
+      status: "RENTED",
+    } as any);
+    mockedRentalCount.mockResolvedValue(1);
+    const res = await DELETE(
+      makeRequest("/api/items/item_1", { method: "DELETE" }),
+      ctx({ id: "item_1" }),
+    );
+    expect(res.status).toBe(409);
+    expect(mockedUpdate).not.toHaveBeenCalled();
   });
 
   it("soft-deletes by setting status to REMOVED for the owner", async () => {

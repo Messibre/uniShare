@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { useRental } from "@/lib/hooks/useRentals";
 
 // The payments callback redirects back with ?payment=<outcome>.
 const OUTCOMES = {
@@ -28,6 +29,22 @@ const OUTCOMES = {
   },
 } as const;
 
+const CONFIRMING = {
+  Icon: Clock,
+  text: "Confirming your payment…",
+  className: "border-warning/30 bg-warning/10 text-warning",
+};
+
+const STILL_CHECKING = {
+  Icon: Clock,
+  text: "We are still checking with Chapa. You can close this page. We will email you when it is confirmed.",
+  className: "border-warning/30 bg-warning/10 text-warning",
+};
+
+const RENTAL_PAGE = /^\/rentals\/([^/]+)$/;
+const POLL_INTERVAL_MS = 3000;
+const POLL_LIMIT_MS = 60 * 1000;
+
 type PaymentOutcome = keyof typeof OUTCOMES;
 
 function parseOutcome(value: string | null | undefined): PaymentOutcome | null {
@@ -52,8 +69,48 @@ export function PaymentResultBanner() {
   }, [searchParams, pathname, router]);
 
   if (!outcome) return null;
-  const { Icon, text, className } = OUTCOMES[outcome];
+  const rentalId = pathname.match(RENTAL_PAGE)?.[1];
+  if (outcome === "pending" && rentalId) {
+    return <ConfirmingPayment rentalId={rentalId} />;
+  }
+  return <Banner {...OUTCOMES[outcome]} />;
+}
 
+/**
+ * The renter came back before the webhook confirmed the payment. Polls the
+ * rental (the same query the page uses, so the page updates too) until it
+ * leaves PENDING or a minute passes.
+ */
+function ConfirmingPayment({ rentalId }: { rentalId: string }) {
+  const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setTimedOut(true), POLL_LIMIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const [settled, setSettled] = useState(false);
+  const { data: rental } = useRental(rentalId, {
+    refetchInterval: settled || timedOut ? false : POLL_INTERVAL_MS,
+  });
+  const isSettled = rental !== undefined && rental.status !== "PENDING";
+  useEffect(() => {
+    if (isSettled) setSettled(true);
+  }, [isSettled]);
+
+  if (isSettled && rental.status !== "CANCELLED") return <Banner {...OUTCOMES.success} />;
+  if (timedOut || isSettled) return <Banner {...STILL_CHECKING} />;
+  return <Banner {...CONFIRMING} />;
+}
+
+function Banner({
+  Icon,
+  text,
+  className,
+}: {
+  Icon: typeof Clock;
+  text: string;
+  className: string;
+}) {
   return (
     <div
       role="status"

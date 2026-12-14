@@ -2,14 +2,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { requireAdmin } from "@/lib/auth-guard";
 
 const { prismaMock } = vi.hoisted(() => {
-  return {
-    prismaMock: {
-      item: {
-        findUnique: vi.fn(),
-        update: vi.fn(),
-      },
+  const prismaMock: any = {
+    item: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
     },
+    adminAuditLog: { create: vi.fn() },
   };
+  prismaMock.$transaction = vi.fn((fn: any) => fn(prismaMock));
+  return { prismaMock };
 });
 
 vi.mock("@/lib/prisma", () => ({

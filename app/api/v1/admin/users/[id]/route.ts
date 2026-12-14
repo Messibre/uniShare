@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
-import { deleteAccount } from "@/lib/account-deletion";
+import { anonymizeAccount } from "@/lib/account-deletion";
+import { recordAdminChange } from "@/lib/admin-audit";
 
 export async function DELETE(
   req: NextRequest,
@@ -43,7 +44,17 @@ export async function DELETE(
       );
     }
 
-    await deleteAccount(id);
+    await prisma.$transaction(async (tx) => {
+      await anonymizeAccount(tx, id);
+      // No name or email here: the deletion exists to remove them.
+      await recordAdminChange(tx, req, admin.id, {
+        action: "USER_DELETE",
+        targetType: "USER",
+        targetId: id,
+        before: { deletedAt: null },
+        after: { deletedAt: new Date().toISOString() },
+      });
+    });
 
     return NextResponse.json(
       { message: "User deleted successfully" },

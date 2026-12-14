@@ -8,6 +8,7 @@ import { AdminStatsGrid } from "@/components/admin/AdminStatsGrid";
 import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
 import { AdminRentalsPanel } from "@/components/admin/AdminRentalsPanel";
 import { PlatformItemForm } from "@/components/admin/PlatformItemForm";
+import { AdminAuditPanel } from "@/components/admin/AdminAuditPanel";
 
 export default function AdminPage() {
   const { user } = useAuthStore();
@@ -70,6 +71,7 @@ export default function AdminPage() {
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="rentals">Rentals</TabsTrigger>
           <TabsTrigger value="platform">Platform items</TabsTrigger>
+          <TabsTrigger value="audit">Activity</TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
@@ -82,6 +84,10 @@ export default function AdminPage() {
 
         <TabsContent value="platform" className="mt-6">
           <PlatformItemForm readOnly={readOnly} />
+        </TabsContent>
+
+        <TabsContent value="audit" className="mt-6">
+          <AdminAuditPanel />
         </TabsContent>
       </Tabs>
     </div>

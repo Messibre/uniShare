@@ -52,6 +52,10 @@ export const prismaMock = {
     update: vi.fn(),
     create: vi.fn(),
   },
+  adminAuditLog: {
+    create: vi.fn(),
+    findMany: vi.fn(),
+  },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
 };

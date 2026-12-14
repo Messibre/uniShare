@@ -4,13 +4,14 @@ import { NextRequest } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-guard";
 
-vi.mock("@/lib/prisma", () => ({
-  default: {
-    item: {
-      create: vi.fn(),
-    },
-  },
-}));
+vi.mock("@/lib/prisma", () => {
+  const client: any = {
+    item: { create: vi.fn() },
+    adminAuditLog: { create: vi.fn() },
+  };
+  client.$transaction = vi.fn((fn: any) => fn(client));
+  return { default: client };
+});
 
 vi.mock("@/lib/auth-guard", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth-guard")>()),

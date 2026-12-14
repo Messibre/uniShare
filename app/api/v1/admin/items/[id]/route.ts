@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { recordAdminChange } from "@/lib/admin-audit";
 
 export async function DELETE(
   req: NextRequest,
@@ -10,7 +11,7 @@ export async function DELETE(
   try {
     const { id } = await params;
 
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
 
     const item = await prisma.item.findUnique({
       where: { id },
@@ -28,9 +29,18 @@ export async function DELETE(
       );
     }
 
-    await prisma.item.update({
-      where: { id },
-      data: { status: "REMOVED" },
+    await prisma.$transaction(async (tx) => {
+      await tx.item.update({
+        where: { id },
+        data: { status: "REMOVED" },
+      });
+      await recordAdminChange(tx, req, admin.id, {
+        action: "ITEM_REMOVE",
+        targetType: "ITEM",
+        targetId: id,
+        before: { status: item.status },
+        after: { status: "REMOVED" },
+      });
     });
 
     return NextResponse.json(

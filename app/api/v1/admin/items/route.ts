@@ -3,10 +3,11 @@ import prisma from "@/lib/prisma";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { createItemSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
+import { recordAdminChange } from "@/lib/admin-audit";
 
 export async function POST(req: NextRequest) {
   try {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
 
     const body = await req.json();
     const parsed = createItemSchema.safeParse(body);
@@ -21,18 +22,33 @@ export async function POST(req: NextRequest) {
     const { name, description, category, pricePerDay, deposit, imageUrl } =
       parsed.data;
 
-    const item = await prisma.item.create({
-      data: {
-        name,
-        description,
-        category,
-        pricePerDay,
-        deposit: deposit || 0,
-        imageUrl,
-        ownerType: "PLATFORM",
-        ownerId: null,
-        status: "AVAILABLE",
-      },
+    const item = await prisma.$transaction(async (tx) => {
+      const created = await tx.item.create({
+        data: {
+          name,
+          description,
+          category,
+          pricePerDay,
+          deposit: deposit || 0,
+          imageUrl,
+          ownerType: "PLATFORM",
+          ownerId: null,
+          status: "AVAILABLE",
+        },
+      });
+      await recordAdminChange(tx, req, admin.id, {
+        action: "ITEM_CREATE",
+        targetType: "ITEM",
+        targetId: created.id,
+        after: {
+          name: created.name,
+          category: created.category,
+          pricePerDay: created.pricePerDay,
+          deposit: created.deposit,
+          status: created.status,
+        },
+      });
+      return created;
     });
 
     return NextResponse.json({ item }, { status: 201 });

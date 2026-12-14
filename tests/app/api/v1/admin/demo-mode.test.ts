@@ -23,9 +23,12 @@ function adminRouteFiles(dir = path.resolve("app/api/v1/admin")): string[] {
   });
 }
 
+// Admin-only handlers that live outside app/api/v1/admin.
+const ADMIN_ONLY_ELSEWHERE = [path.resolve("app/api/v1/rentals/[id]/route.ts")];
+
 async function adminMutations() {
   const found: { name: string; handler: Handler }[] = [];
-  for (const file of adminRouteFiles()) {
+  for (const file of [...adminRouteFiles(), ...ADMIN_ONLY_ELSEWHERE]) {
     const mod = (await import(file)) as Record<string, Handler | undefined>;
     for (const method of MUTATING) {
       const handler = mod[method];
@@ -86,7 +89,7 @@ describe("read-only demo admin", () => {
   });
 
   it("finds the admin mutation routes", async () => {
-    expect((await adminMutations()).length).toBeGreaterThanOrEqual(4);
+    expect((await adminMutations()).length).toBeGreaterThanOrEqual(5);
   });
 
   it("every admin mutation answers 403 and changes nothing", async () => {

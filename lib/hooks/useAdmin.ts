@@ -56,6 +56,17 @@ interface PaginatedRentalsResponse {
   };
 }
 
+export interface AdminAuditEntry {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  before: unknown;
+  after: unknown;
+  createdAt: string;
+  admin: { fullName: string; email: string };
+}
+
 export const adminKeys = {
   all: ["admin"] as const,
   stats: () => [...adminKeys.all, "stats"] as const,
@@ -65,7 +76,21 @@ export const adminKeys = {
   rentals: () => [...adminKeys.all, "rentals"] as const,
   rentalsList: (filters?: Record<string, any>) =>
     [...adminKeys.rentals(), filters] as const,
+  audit: () => [...adminKeys.all, "audit"] as const,
 };
+
+export function useAdminAudit() {
+  return useQuery({
+    queryKey: adminKeys.audit(),
+    queryFn: async () => {
+      const response = await apiClient<{ entries: AdminAuditEntry[] }>(
+        "/admin/audit",
+      );
+      return response.entries;
+    },
+    staleTime: 30 * 1000,
+  });
+}
 
 const adminOverviewQuery = {
   queryKey: adminKeys.stats(),
@@ -136,6 +161,7 @@ export function useVerifyUser() {
       queryClient.invalidateQueries({ queryKey: adminKeys.users() });
       // Also invalidate stats because verification status affects totals
       queryClient.invalidateQueries({ queryKey: adminKeys.stats() });
+      queryClient.invalidateQueries({ queryKey: adminKeys.audit() });
     },
   });
 }
@@ -185,6 +211,7 @@ export function useCreatePlatformItem() {
     onSuccess: () => {
       // Invalidate admin stats (platformItems count)
       queryClient.invalidateQueries({ queryKey: adminKeys.stats() });
+      queryClient.invalidateQueries({ queryKey: adminKeys.audit() });
       // Invalidate the regular items list so the new platform item appears
       queryClient.invalidateQueries({ queryKey: ["items", "list"] });
     },
@@ -199,6 +226,7 @@ export function useAdminDeleteUser() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminKeys.users() });
       queryClient.invalidateQueries({ queryKey: adminKeys.stats() });
+      queryClient.invalidateQueries({ queryKey: adminKeys.audit() });
     },
   });
 }
@@ -211,6 +239,7 @@ export function useAdminDeleteItem() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminKeys.stats() });
+      queryClient.invalidateQueries({ queryKey: adminKeys.audit() });
       // Invalidate both admin items and public items
       queryClient.invalidateQueries({ queryKey: ["items", "list"] });
     },

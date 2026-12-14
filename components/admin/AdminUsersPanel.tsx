@@ -6,6 +6,7 @@ import {
   useAdminUsers,
   useVerifyUser,
   useAdminDeleteUser,
+  type AdminUser,
 } from "@/lib/hooks/useAdmin";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils/format";
@@ -40,6 +40,38 @@ const FILTERS: { value: VerifiedFilter; label: string }[] = [
   { value: "verified", label: "Verified" },
   { value: "pending", label: "Pending" },
 ];
+
+type PendingAction = { kind: "verify" | "delete"; user: AdminUser };
+
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+// What the admin is about to do, in words, before they confirm it.
+function confirmCopy({ kind, user }: PendingAction) {
+  const who = `${user.fullName} (${user.email})`;
+  if (kind === "delete") {
+    const items = user._count?.items ?? 0;
+    const rentals = user._count?.rentalsAsRenter ?? 0;
+    return {
+      title: `Remove ${user.fullName}?`,
+      body: `This deletes the account of ${who} and cannot be undone. Their name, email and phone are erased and they are signed out everywhere. Their ${plural(items, "listed item")} are not removed and stay in the catalog. The ${plural(rentals, "rental")} they booked and their payments are kept for records.`,
+      confirm: "Remove user",
+    };
+  }
+  if (user.isIdVerified) {
+    return {
+      title: `Unverify ${user.fullName}?`,
+      body: `${who} loses verified status and can no longer list new items, request rentals or pay. Their current listings and rentals stay as they are.`,
+      confirm: "Unverify user",
+    };
+  }
+  return {
+    title: `Verify ${user.fullName}?`,
+    body: `${who} is marked as ID-verified and can then list items, request rentals and pay.`,
+    confirm: "Verify user",
+  };
+}
 
 export function AdminUsersPanel({
   readOnly = false,
@@ -62,6 +94,16 @@ export function AdminUsersPanel({
   });
   const verifyUser = useVerifyUser();
   const deleteUser = useAdminDeleteUser();
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const copy = pending ? confirmCopy(pending) : null;
+
+  const handleConfirm = () => {
+    if (!pending) return;
+    const { kind, user } = pending;
+    setPending(null);
+    if (kind === "delete") handleDelete(user.id, user.fullName);
+    else handleVerify(user.id, !user.isIdVerified);
+  };
 
   const handleVerify = async (userId: string, verified: boolean) => {
     try {
@@ -198,7 +240,7 @@ export function AdminUsersPanel({
                         size="sm"
                         variant="outline"
                         className="gap-1.5 border-outline text-on-surface"
-                        onClick={() => handleVerify(u.id, !u.isIdVerified)}
+                        onClick={() => setPending({ kind: "verify", user: u })}
                         disabled={readOnly || verifyUser.isPending}
                       >
                         {u.isIdVerified ? (
@@ -213,41 +255,16 @@ export function AdminUsersPanel({
                           </>
                         )}
                       </Button>
-                      <AlertDialog>
-                        <AlertDialogTrigger
-                          render={
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8 text-on-surface-variant hover:text-error"
-                              aria-label={`Remove ${u.fullName}`}
-                              disabled={readOnly || u.role === "ADMIN"}
-                            />
-                          }
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>
-                              Remove {u.fullName}?
-                            </AlertDialogTitle>
-                            <AlertDialogDescription>
-                              This permanently deletes the user account and
-                              cannot be undone.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              className="bg-error text-on-error hover:bg-error/90"
-                              onClick={() => handleDelete(u.id, u.fullName)}
-                            >
-                              Remove user
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-on-surface-variant hover:text-error"
+                        aria-label={`Remove ${u.fullName}`}
+                        disabled={readOnly || u.role === "ADMIN"}
+                        onClick={() => setPending({ kind: "delete", user: u })}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -256,6 +273,33 @@ export function AdminUsersPanel({
           </Table>
         </div>
       )}
+
+      <AlertDialog
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{copy?.body}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={
+                pending?.kind === "delete"
+                  ? "bg-error text-on-error hover:bg-error/90"
+                  : undefined
+              }
+              onClick={handleConfirm}
+            >
+              {copy?.confirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

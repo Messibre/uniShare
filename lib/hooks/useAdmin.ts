@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 
-interface User {
+export interface AdminUser {
   id: string;
   fullName: string;
   email: string;
@@ -37,7 +37,7 @@ interface AdminStats {
 }
 
 interface PaginatedUsersResponse {
-  users: User[];
+  users: AdminUser[];
   pagination: {
     page: number;
     limit: number;
@@ -147,7 +147,7 @@ export function useVerifyUser() {
       userId: string;
       verified: boolean;
     }) => {
-      const response = await apiClient<{ user: User }>(
+      const response = await apiClient<{ user: AdminUser }>(
         `/admin/users/${userId}/verify`,
         {
           method: "PATCH",

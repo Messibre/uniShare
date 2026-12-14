@@ -13,7 +13,8 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-vi.mock("@/lib/auth-guard", () => ({
+vi.mock("@/lib/auth-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAdmin: vi.fn(),
 }));
 

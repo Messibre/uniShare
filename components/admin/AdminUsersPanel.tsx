@@ -41,7 +41,11 @@ const FILTERS: { value: VerifiedFilter; label: string }[] = [
   { value: "pending", label: "Pending" },
 ];
 
-export function AdminUsersPanel() {
+export function AdminUsersPanel({
+  readOnly = false,
+}: {
+  readOnly?: boolean;
+}) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<VerifiedFilter>("all");
@@ -195,7 +199,7 @@ export function AdminUsersPanel() {
                         variant="outline"
                         className="gap-1.5 border-outline text-on-surface"
                         onClick={() => handleVerify(u.id, !u.isIdVerified)}
-                        disabled={verifyUser.isPending}
+                        disabled={readOnly || verifyUser.isPending}
                       >
                         {u.isIdVerified ? (
                           <>
@@ -217,7 +221,7 @@ export function AdminUsersPanel() {
                               variant="ghost"
                               className="h-8 w-8 text-on-surface-variant hover:text-error"
                               aria-label={`Remove ${u.fullName}`}
-                              disabled={u.role === "ADMIN"}
+                              disabled={readOnly || u.role === "ADMIN"}
                             />
                           }
                         >

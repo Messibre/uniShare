@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAdmin } from "@/lib/auth-guard";
+import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { createItemSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
 
@@ -37,11 +37,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ item }, { status: 201 });
   } catch (error: any) {
-    if (error.message === "Unauthorized")
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (error.message === "Forbidden – Admin access required") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const denied = guardErrorResponse(error);
+    if (denied) return denied;
     logger.error({ err: error }, "POST /api/admin/items error");
     return NextResponse.json(
       { error: "Internal server error" },

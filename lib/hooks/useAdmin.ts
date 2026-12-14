@@ -32,6 +32,8 @@ interface AdminStats {
     pendingRentals: number;
     platformItems: number;
   };
+  // True for the demo admin login: every change is refused by the API.
+  readOnly?: boolean;
 }
 
 interface PaginatedUsersResponse {
@@ -65,15 +67,26 @@ export const adminKeys = {
     [...adminKeys.rentals(), filters] as const,
 };
 
+const adminOverviewQuery = {
+  queryKey: adminKeys.stats(),
+  queryFn: () => apiClient<AdminStats>("/admin"),
+  staleTime: 5 * 60 * 1000,
+};
+
 export function useAdminStats() {
   return useQuery({
-    queryKey: adminKeys.stats(),
-    queryFn: async () => {
-      const response = await apiClient<AdminStats>("/admin");
-      return response.stats;
-    },
-    staleTime: 5 * 60 * 1000,
+    ...adminOverviewQuery,
+    select: (response: AdminStats) => response.stats,
   });
+}
+
+/** True when the signed-in admin is the read-only demo login. */
+export function useAdminReadOnly() {
+  const { data } = useQuery({
+    ...adminOverviewQuery,
+    select: (response: AdminStats) => Boolean(response.readOnly),
+  });
+  return data ?? false;
 }
 
 export function useAdminUsers(filters?: {

@@ -27,7 +27,11 @@ const EMPTY = {
   imageUrl: "",
 };
 
-export function PlatformItemForm() {
+export function PlatformItemForm({
+  readOnly = false,
+}: {
+  readOnly?: boolean;
+}) {
   const [form, setForm] = useState(EMPTY);
   const createPlatformItem = useCreatePlatformItem();
 
@@ -77,99 +81,101 @@ export function PlatformItemForm() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-        <div className="space-y-1.5">
-          <Label htmlFor="platform-name">Item name</Label>
-          <Input
-            id="platform-name"
-            placeholder="e.g. Canon EOS 2000D Camera"
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-            required
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="platform-category">Category</Label>
-          <Select
-            value={form.category || undefined}
-            onValueChange={(value) => set("category", value ?? "")}
-          >
-            <SelectTrigger id="platform-category">
-              <SelectValue placeholder="Select category" />
-            </SelectTrigger>
-            <SelectContent>
-              {ITEM_CATEGORIES.map((cat) => (
-                <SelectItem key={cat} value={cat}>
-                  {cat}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="platform-description">Description</Label>
-          <Textarea
-            id="platform-description"
-            placeholder="Condition, included accessories, notes…"
-            className="min-h-[80px] resize-y"
-            value={form.description}
-            onChange={(e) => set("description", e.target.value)}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
+      <form onSubmit={handleSubmit} className="mt-6">
+        <fieldset disabled={readOnly} className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="platform-price">Price per day ($)</Label>
+            <Label htmlFor="platform-name">Item name</Label>
             <Input
-              id="platform-price"
-              type="number"
-              step="0.50"
-              min="0"
-              placeholder="250"
-              value={form.pricePerDay}
-              onChange={(e) => set("pricePerDay", e.target.value)}
+              id="platform-name"
+              placeholder="e.g. Canon EOS 2000D Camera"
+              value={form.name}
+              onChange={(e) => set("name", e.target.value)}
               required
             />
           </div>
+
           <div className="space-y-1.5">
-            <Label htmlFor="platform-deposit">Deposit ($)</Label>
-            <Input
-              id="platform-deposit"
-              type="number"
-              step="5"
-              min="0"
-              placeholder="1000"
-              value={form.deposit}
-              onChange={(e) => set("deposit", e.target.value)}
+            <Label htmlFor="platform-category">Category</Label>
+            <Select
+              value={form.category || undefined}
+              onValueChange={(value) => set("category", value ?? "")}
+            >
+              <SelectTrigger id="platform-category">
+                <SelectValue placeholder="Select category" />
+              </SelectTrigger>
+              <SelectContent>
+                {ITEM_CATEGORIES.map((cat) => (
+                  <SelectItem key={cat} value={cat}>
+                    {cat}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="platform-description">Description</Label>
+            <Textarea
+              id="platform-description"
+              placeholder="Condition, included accessories, notes…"
+              className="min-h-[80px] resize-y"
+              value={form.description}
+              onChange={(e) => set("description", e.target.value)}
             />
           </div>
-        </div>
 
-        <div className="space-y-1.5">
-          <Label>Photo</Label>
-          <ImageUpload
-            value={form.imageUrl}
-            onChange={(url) => set("imageUrl", url)}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="platform-price">Price per day ($)</Label>
+              <Input
+                id="platform-price"
+                type="number"
+                step="0.50"
+                min="0"
+                placeholder="250"
+                value={form.pricePerDay}
+                onChange={(e) => set("pricePerDay", e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="platform-deposit">Deposit ($)</Label>
+              <Input
+                id="platform-deposit"
+                type="number"
+                step="5"
+                min="0"
+                placeholder="1000"
+                value={form.deposit}
+                onChange={(e) => set("deposit", e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Photo</Label>
+            <ImageUpload
+              value={form.imageUrl}
+              onChange={(url) => set("imageUrl", url)}
+              disabled={createPlatformItem.isPending}
+            />
+          </div>
+
+          <Button
+            type="submit"
             disabled={createPlatformItem.isPending}
-          />
-        </div>
-
-        <Button
-          type="submit"
-          disabled={createPlatformItem.isPending}
-          className="w-full bg-primary-container text-on-primary-container hover:bg-primary-container/90"
-        >
-          {createPlatformItem.isPending ? (
-            <>
-              <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              Creating…
-            </>
-          ) : (
-            "Create platform item"
-          )}
-        </Button>
+            className="w-full bg-primary-container text-on-primary-container hover:bg-primary-container/90"
+          >
+            {createPlatformItem.isPending ? (
+              <>
+                <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                Creating…
+              </>
+            ) : (
+              "Create platform item"
+            )}
+          </Button>
+        </fieldset>
       </form>
     </div>
   );

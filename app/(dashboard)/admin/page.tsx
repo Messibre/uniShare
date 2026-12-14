@@ -1,8 +1,8 @@
 "use client";
 
-import { ShieldAlert } from "lucide-react";
+import { Eye, ShieldAlert } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { useAdminStats } from "@/lib/hooks/useAdmin";
+import { useAdminReadOnly, useAdminStats } from "@/lib/hooks/useAdmin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminStatsGrid } from "@/components/admin/AdminStatsGrid";
 import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
@@ -12,6 +12,7 @@ import { PlatformItemForm } from "@/components/admin/PlatformItemForm";
 export default function AdminPage() {
   const { user } = useAuthStore();
   const { data: stats, isLoading: statsLoading } = useAdminStats();
+  const readOnly = useAdminReadOnly();
 
   if (user?.role !== "ADMIN") {
     return (
@@ -41,6 +42,27 @@ export default function AdminPage() {
         </p>
       </header>
 
+      {readOnly && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4"
+        >
+          <Eye
+            className="mt-0.5 h-5 w-5 shrink-0 text-warning"
+            aria-hidden="true"
+          />
+          <div className="space-y-1">
+            <p className="font-medium text-on-surface">
+              You are in read-only demo mode
+            </p>
+            <p className="text-body-sm text-on-surface-variant">
+              Look around freely. Verifying, removing and creating are turned
+              off for this account.
+            </p>
+          </div>
+        </div>
+      )}
+
       <AdminStatsGrid stats={stats} isLoading={statsLoading} />
 
       <Tabs defaultValue="users" className="flex w-full flex-col">
@@ -51,7 +73,7 @@ export default function AdminPage() {
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
-          <AdminUsersPanel />
+          <AdminUsersPanel readOnly={readOnly} />
         </TabsContent>
 
         <TabsContent value="rentals" className="mt-6">
@@ -59,7 +81,7 @@ export default function AdminPage() {
         </TabsContent>
 
         <TabsContent value="platform" className="mt-6">
-          <PlatformItemForm />
+          <PlatformItemForm readOnly={readOnly} />
         </TabsContent>
       </Tabs>
     </div>

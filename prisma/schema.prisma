@@ -73,6 +73,8 @@ model EndUser {
   passwordHash         String
   role                 Role           @default(STUDENT)
   isIdVerified         Boolean        @default(false)
+  // An admin login for visitors: sees every admin screen, changes nothing.
+  isDemoAdmin          Boolean        @default(false)
   campusId             String?
   campus               Campus?        @relation(fields: [campusId], references: [id])
   deletedAt            DateTime?  

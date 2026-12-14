@@ -116,7 +116,9 @@ describe("useAdmin hooks", () => {
       const { queryClient } = renderHookWithProviders(() => useAdminStats());
 
       await waitFor(() =>
-        expect(queryClient.getQueryData(adminKeys.stats())).toEqual(mockStats),
+        expect(queryClient.getQueryData(adminKeys.stats())).toEqual({
+          stats: mockStats,
+        }),
       );
     });
   });

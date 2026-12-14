@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { comparePassword, hashPassword } from "@/lib/bcrypt";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
@@ -59,9 +59,8 @@ export async function PATCH(req: NextRequest) {
       { status: 200 },
     );
   } catch (error: any) {
-    if (error.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     logger.error({ err: error }, "PATCH /auth/password error");
     return NextResponse.json(
       { error: "Internal server error" },

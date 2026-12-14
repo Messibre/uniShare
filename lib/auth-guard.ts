@@ -33,28 +33,30 @@ export async function getCurrentUser(req: NextRequest) {
   }
 }
 
+export const DEMO_READ_ONLY = "Demo mode: read-only";
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Any signed-in user. The demo login (shared with visitors) may read but is
+ * refused every write, here, so no route can forget the check: otherwise a
+ * visitor could change its password or delete it and lock everyone out.
+ */
 export async function requireAuth(req: NextRequest) {
   const user = await getCurrentUser(req);
   if (!user) {
     throw new Error("Unauthorized");
   }
+  if (user.isDemoAdmin && !READ_METHODS.has(req.method)) {
+    throw new Error(DEMO_READ_ONLY);
+  }
   return user;
 }
 
-export const DEMO_READ_ONLY = "Demo mode: read-only";
-const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-
-/**
- * Admins only. A demo admin (a login for visitors) passes for reads but is
- * refused for every other method, so no admin route can forget the check.
- */
+/** Admins only. Writes by the demo admin are refused in requireAuth. */
 export async function requireAdmin(req: NextRequest) {
   const user = await requireAuth(req);
   if (user.role !== "ADMIN") {
     throw new Error("Forbidden – Admin access required");
-  }
-  if (user.isDemoAdmin && !READ_METHODS.has(req.method)) {
-    throw new Error(DEMO_READ_ONLY);
   }
   return user;
 }

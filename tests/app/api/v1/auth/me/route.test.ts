@@ -5,7 +5,8 @@ vi.mock("@/lib/prisma", () => ({
   default: prismaMock,
 }));
 
-vi.mock("@/lib/auth-guard", () => ({
+vi.mock("@/lib/auth-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAuth: vi.fn(),
 }));
 vi.mock("@/lib/auth", async () => {

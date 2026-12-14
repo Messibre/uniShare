@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 
-import { getCurrentUser, requireAuth } from "@/lib/auth-guard";
+import { getCurrentUser, requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { updateItemSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
 
@@ -67,6 +67,8 @@ export async function GET(
 
     return NextResponse.json({ item }, { status: 200 });
   } catch (error) {
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     logger.error({ err: error }, "GET /api/items/[id] error");
     return NextResponse.json(
       { error: "Internal server error" },
@@ -129,9 +131,8 @@ export async function PATCH(
 
     return NextResponse.json({ item: updatedItem }, { status: 200 });
   } catch (error: any) {
-    if (error.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     logger.error({ err: error }, "PATCH /api/items/[id] error");
     return NextResponse.json(
       { error: "Internal server error" },
@@ -186,9 +187,8 @@ export async function DELETE(
       { status: 200 },
     );
   } catch (error: any) {
-    if (error.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     logger.error({ err: error }, "DELETE /api/items/[id] error");
     return NextResponse.json(
       { error: "Internal server error" },

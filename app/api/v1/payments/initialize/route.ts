@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { initializePaymentSchema } from "@/lib/validations";
 import { initializeChapaPayment } from "@/lib/chapa";
 import { finalizePayment } from "@/lib/payment-utils";
@@ -213,9 +213,8 @@ export async function POST(req: NextRequest) {
       { status: 200 },
     );
   } catch (error: any) {
-    if (error.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     logger.error({ err: error }, "POST /api/payments/initialize error");
     return NextResponse.json(
       { error: "Internal server error" },

@@ -23,12 +23,23 @@ function adminRouteFiles(dir = path.resolve("app/api/v1/admin")): string[] {
   });
 }
 
-// Admin-only handlers that live outside app/api/v1/admin.
-const ADMIN_ONLY_ELSEWHERE = [path.resolve("app/api/v1/rentals/[id]/route.ts")];
+// Signed-in write routes outside app/api/v1/admin. The demo login must not
+// change its own account (a visitor could lock everyone else out), create
+// listings or bookings, or use the admin branches of these routes.
+const SIGNED_IN_ELSEWHERE = [
+  "auth/me",
+  "auth/password",
+  "items",
+  "items/[id]",
+  "rentals",
+  "rentals/[id]",
+  "rentals/[id]/status",
+  "payments/initialize",
+].map((route) => path.resolve(`app/api/v1/${route}/route.ts`));
 
 async function adminMutations() {
   const found: { name: string; handler: Handler }[] = [];
-  for (const file of [...adminRouteFiles(), ...ADMIN_ONLY_ELSEWHERE]) {
+  for (const file of [...adminRouteFiles(), ...SIGNED_IN_ELSEWHERE]) {
     const mod = (await import(file)) as Record<string, Handler | undefined>;
     for (const method of MUTATING) {
       const handler = mod[method];

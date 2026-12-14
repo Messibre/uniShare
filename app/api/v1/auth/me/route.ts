@@ -10,6 +10,7 @@ import {
 } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
+import { phoneSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
 import { deleteAccount } from "@/lib/account-deletion";
 
@@ -68,7 +69,7 @@ export async function PATCH(req: NextRequest) {
     const schema = z.object({
       fullName: z.string().min(2).optional(),
       email: z.string().email().optional(),
-      phone: z.string().optional(),
+      phone: phoneSchema,
     });
 
     const parsed = schema.safeParse(body);

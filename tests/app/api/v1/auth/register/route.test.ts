@@ -35,6 +35,37 @@ describe("POST /api/auth/register", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 400 with a phone message for a non-Ethiopian phone", async () => {
+    const req = makeRequest("/api/auth/register", {
+      method: "POST",
+      body: { ...validBody, phone: "12345" },
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.details.fieldErrors.phone).toEqual([
+      "Enter an Ethiopian phone number, like 0911223344 or +251911223344",
+    ]);
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it("stores the phone in +251 form", async () => {
+    mockedFindUnique.mockResolvedValue(null);
+    mockedHash.mockResolvedValue("hashed-password");
+    mockedCreate.mockResolvedValue({ id: "new_user_1" } as any);
+    mockedTokenCreate.mockResolvedValue({} as any);
+
+    const req = makeRequest("/api/auth/register", {
+      method: "POST",
+      body: { ...validBody, phone: "0911 111 111" },
+    });
+    await POST(req);
+
+    expect(mockedCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ phone: "+251911111111" }),
+    });
+  });
+
   it("returns 409 when the email is already registered", async () => {
     mockedFindUnique.mockResolvedValue({ id: "existing" } as any);
     const req = makeRequest("/api/auth/register", {

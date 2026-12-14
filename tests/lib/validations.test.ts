@@ -59,9 +59,37 @@ describe("registerSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("accepts an empty string phone (no format constraint on phone)", () => {
-    const result = registerSchema.safeParse({ ...valid, phone: "" });
-    expect(result.success).toBe(true);
+  it("treats an empty or missing phone as no phone", () => {
+    expect(registerSchema.parse({ ...valid, phone: "" }).phone).toBeNull();
+    const { phone: _phone, ...withoutPhone } = valid;
+    expect(registerSchema.parse(withoutPhone).phone).toBeUndefined();
+  });
+
+  it.each([
+    ["+251911223344", "+251911223344"],
+    ["+251711223344", "+251711223344"],
+    ["0911223344", "+251911223344"],
+    ["0711223344", "+251711223344"],
+    [" 091 122 3344 ", "+251911223344"],
+    ["+251-911-22-33-44", "+251911223344"],
+  ])("stores Ethiopian phone %s as %s", (input, stored) => {
+    expect(registerSchema.parse({ ...valid, phone: input }).phone).toBe(stored);
+  });
+
+  it.each([
+    "12345",
+    "0811223344",
+    "091122334",
+    "09112233445",
+    "+251811223344",
+    "+1 415 555 0100",
+    "abcdefghij",
+  ])("rejects %s with a clear phone message", (phone) => {
+    const result = registerSchema.safeParse({ ...valid, phone });
+    expect(result.success).toBe(false);
+    expect(result.error?.flatten().fieldErrors.phone).toEqual([
+      "Enter an Ethiopian phone number, like 0911223344 or +251911223344",
+    ]);
   });
 
   it("rejects a non-string fullName", () => {

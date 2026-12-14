@@ -36,11 +36,39 @@ const passwordSchema = z
   .regex(/[a-zA-Z]/, "Password must contain at least one letter")
   .regex(/[0-9]/, "Password must contain at least one number");
 
+export const PHONE_ERROR =
+  "Enter an Ethiopian phone number, like 0911223344 or +251911223344";
+
+/**
+ * Returns an Ethiopian mobile number (+2519..., +2517..., 09..., 07...) in
+ * the one stored form, +251 followed by 9 digits, or null if it is not one.
+ * Spaces and dashes are ignored.
+ */
+export function normalizeEthiopianPhone(value: string): string | null {
+  const match = value.replace(/[\s-]/g, "").match(/^(?:\+251|0)([79]\d{8})$/);
+  return match ? `+251${match[1]}` : null;
+}
+
+// Phone is optional: "" (an empty form field) means "no phone" and is stored
+// as null; anything else must be an Ethiopian mobile number.
+export const phoneSchema = z
+  .string()
+  .transform((value, ctx) => {
+    if (value.trim() === "") return null;
+    const phone = normalizeEthiopianPhone(value);
+    if (!phone) {
+      ctx.addIssue({ code: "custom", message: PHONE_ERROR });
+      return z.NEVER;
+    }
+    return phone;
+  })
+  .optional();
+
 // Registration schema
 export const registerSchema = z.object({
   fullName: z.string().min(2, "Full name is required"),
   email: z.email("Invalid email address"),
-  phone: z.string(),
+  phone: phoneSchema,
   password: passwordSchema,
 });
 

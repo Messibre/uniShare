@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { NextRequest } from "next/server";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, getClientIp } from "@/lib/rate-limit";
 
 const fromIp = (ip: string) =>
   new NextRequest("http://localhost/api/v1/items", {
@@ -40,5 +40,31 @@ describe("uploadRateLimit()", () => {
     }
     expect((await uploadRateLimit("user_a")).success).toBe(false);
     expect((await uploadRateLimit("user_b")).success).toBe(true);
+  });
+});
+
+describe("getClientIp()", () => {
+  const req = (headers: Record<string, string>) =>
+    new NextRequest("http://localhost/api", { headers });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("on Vercel, uses the address the platform sets and ignores a spoofed x-forwarded-for", () => {
+    vi.stubEnv("VERCEL", "1");
+    expect(
+      getClientIp(req({ "x-forwarded-for": "6.6.6.6", "x-real-ip": "203.0.113.7" })),
+    ).toBe("203.0.113.7");
+  });
+
+  it("on Vercel without the platform header, does not fall back to x-forwarded-for", () => {
+    vi.stubEnv("VERCEL", "1");
+    expect(getClientIp(req({ "x-forwarded-for": "6.6.6.6" }))).toBe("anonymous");
+  });
+
+  it("elsewhere, reads the first x-forwarded-for hop", () => {
+    vi.stubEnv("VERCEL", "");
+    expect(getClientIp(req({ "x-forwarded-for": "198.51.100.2, 10.0.0.1" }))).toBe(
+      "198.51.100.2",
+    );
   });
 });

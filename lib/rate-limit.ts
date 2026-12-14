@@ -42,10 +42,17 @@ function createMemoryLimiter(tokens: number, windowMs: number): Limiter {
   };
 }
 
-function getIP(req: NextRequest): string {
+/**
+ * The caller's IP for rate limiting. The first x-forwarded-for hop is set by
+ * the client, so anyone could rotate it to dodge a limit. Vercel sets
+ * x-real-ip itself, so on Vercel only that header counts.
+ */
+export function getClientIp(req: NextRequest): string {
+  const platformIp = req.headers.get("x-real-ip")?.trim();
+  if (process.env.VERCEL) return platformIp || "anonymous";
   return (
-    req.headers.get("x-forwarded-for")?.split(",")[0] ||
-    req.headers.get("x-real-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    platformIp ||
     "anonymous"
   );
 }
@@ -100,7 +107,7 @@ function getGeneralLimiter() {
 
 export async function rateLimit(req: NextRequest) {
   const limiter = getGeneralLimiter();
-  const ip = getIP(req);
+  const ip = getClientIp(req);
 
   const { success, limit, remaining, reset } = await limiter.limit(ip);
 
@@ -128,7 +135,7 @@ function getAuthLimiter() {
 
 export async function authRateLimit(req: NextRequest) {
   const limiter = getAuthLimiter();
-  const ip = getIP(req);
+  const ip = getClientIp(req);
 
   const { success, limit, remaining, reset } = await limiter.limit(
     `auth:${ip}`,

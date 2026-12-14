@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -8,7 +8,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useLogin } from "@/lib/hooks/useAuth";
-import { useAuthStore } from "@/lib/stores/auth-store";
 import { ROUTES } from "@/lib/utils/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +31,6 @@ export default function LoginPage() {
     searchParams?.get("redirect"),
     ROUTES.DASHBOARD,
   );
-  const { isAuthenticated } = useAuthStore();
   const [showPassword, setShowPassword] = useState(false);
 
   const {
@@ -51,13 +49,6 @@ export default function LoginPage() {
 
   const loginMutation = useLogin();
 
-  // Redirect if already authenticated (GuestRoute will handle this, but for safety)
-  useEffect(() => {
-    if (isAuthenticated) {
-      router.replace(redirect);
-    }
-  }, [isAuthenticated, router, redirect]);
-
   const onSubmit = async (data: LoginFormData) => {
     try {
       await loginMutation.mutateAsync({
@@ -73,7 +64,7 @@ export default function LoginPage() {
   };
 
   return (
-    <GuestRoute>
+    <GuestRoute redirectTo={redirect}>
       <div className="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-[var(--shadow-level-1)] p-6 lg:p-8 space-y-6">
         <div className="space-y-2">
           <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-low px-3 py-1 text-label-sm font-medium text-on-surface-variant">

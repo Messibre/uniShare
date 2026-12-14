@@ -124,6 +124,12 @@ describe("createItemSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("rejects a negative deposit, which the database also forbids", () => {
+    expect(createItemSchema.safeParse({ ...valid, deposit: -1 }).success).toBe(false);
+    expect(updateItemSchema.safeParse({ deposit: -1 }).success).toBe(false);
+    expect(createItemSchema.safeParse({ ...valid, deposit: 0 }).success).toBe(true);
+  });
+
   it("rejects a non-numeric pricePerDay", () => {
     const result = createItemSchema.safeParse({ ...valid, pricePerDay: "50" });
     expect(result.success).toBe(false);

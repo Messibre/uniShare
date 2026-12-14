@@ -55,7 +55,7 @@ export const createItemSchema = z.object({
   description: z.string().max(2000).optional(),
   category: z.string().min(1, "Category is required"),
   pricePerDay: z.number().positive("Price must be greater than 0"),
-  deposit: z.number().optional(),
+  deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
   ownerType: z.enum(["PLATFORM", "USER"]).default("USER"),
 });
@@ -65,7 +65,7 @@ export const updateItemSchema = z.object({
   description: z.string().max(2000).optional(),
   category: z.string().optional(),
   pricePerDay: z.number().positive().optional(),
-  deposit: z.number().optional(),
+  deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
   status: z.enum(["AVAILABLE", "MAINTENANCE", "REMOVED"]).optional(),
 });

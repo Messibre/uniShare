@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { SafeImage } from "@/components/shared/SafeImage";
+import { VerifyIdNotice } from "@/components/rentals/PayNotices";
 import {
   GeneratedItemNotice,
   ItemProvenanceTag,
@@ -80,34 +81,23 @@ export default function ItemDetailPage() {
       return;
     }
 
-    if (!user?.isIdVerified) {
-      toast.error("ID verification required", {
-        description: "Please verify your ID before renting items.",
-        action: {
-          label: "Go to Profile",
-          onClick: () => router.push(ROUTES.PROFILE),
-        },
-      });
-      return;
-    }
-
     if (!validateDates()) {
       toast.error(dateError || "Please check your dates");
       return;
     }
 
     try {
-      await createRental.mutateAsync({
+      const rental = await createRental.mutateAsync({
         itemId: id,
         startDate: new Date(startDate).toISOString(),
         endDate: new Date(endDate).toISOString(),
       });
 
-      toast.success("Rental requested successfully!", {
-        description: "The owner will confirm your request shortly.",
+      toast.success("Dates held for 30 minutes", {
+        description: "Pay now to confirm your rental.",
       });
 
-      router.push(ROUTES.DASHBOARD);
+      router.push(`/rentals/${rental.id}`);
     } catch (error: any) {
       const message = error?.message || "Failed to request rental";
 
@@ -311,6 +301,8 @@ export default function ItemDetailPage() {
                 Edit Listing
               </Link>
             </div>
+          ) : isAuthenticated && !user?.isIdVerified ? (
+            <VerifyIdNotice />
           ) : (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
@@ -402,7 +394,8 @@ export default function ItemDetailPage() {
                 )}
               </Button>
               <p className="text-center text-label-sm text-on-surface-variant">
-                You won&apos;t be charged until the owner confirms.
+                You pay on the next step. Pay within 30 minutes to keep the
+                dates.
               </p>
             </div>
           )}

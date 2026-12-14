@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { Package } from "lucide-react";
 import { usePayNow } from "@/lib/hooks/usePayments";
+import {
+  CheckoutFallbackLink,
+  PayFailureNotice,
+} from "@/components/rentals/PayNotices";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatDateRange } from "@/lib/utils/format";
@@ -21,7 +25,8 @@ interface RentalCardProps {
   endDate: string;
   totalPrice: number;
   item?: RentalCardItem;
-  canPay?: boolean;
+  /** True only for the renter: owners and admins never pay. */
+  canPay: boolean;
 }
 
 export function RentalCard({
@@ -31,9 +36,10 @@ export function RentalCard({
   endDate,
   totalPrice,
   item,
-  canPay = true,
+  canPay,
 }: RentalCardProps) {
-  const { payNow, isPaying } = usePayNow();
+  const { payNow, isPaying, checkoutUrl, failure } = usePayNow();
+  const showPay = status === "PENDING" && canPay;
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-outline bg-surface shadow-[var(--shadow-level-1)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-level-2)]">
@@ -73,16 +79,16 @@ export function RentalCard({
           {formatCurrency(totalPrice)}
         </span>
         <div className="flex items-center gap-2">
-          {status === "PENDING" && canPay ? (
+          {showPay && (
             <Button
               size="sm"
               onClick={() => payNow(id)}
               disabled={isPaying}
               className="bg-primary-container text-on-primary-container hover:bg-primary-container/90"
             >
-              {isPaying ? "Redirecting..." : "Pay now"}
+              {isPaying ? "Opening Chapa…" : "Pay now"}
             </Button>
-          ) : null}
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -91,6 +97,15 @@ export function RentalCard({
           />
         </div>
       </div>
+      {showPay && (failure || checkoutUrl) && (
+        <div className="border-t border-outline/60 px-4 py-2">
+          {failure ? (
+            <PayFailureNotice failure={failure} />
+          ) : (
+            <CheckoutFallbackLink href={checkoutUrl!} />
+          )}
+        </div>
+      )}
     </article>
   );
 }

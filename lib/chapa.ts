@@ -116,7 +116,12 @@ export async function initializeChapaPayment(
 
   if (data.status !== "success") {
     logger.error({ response: data }, "Chapa v1 initialization failed");
-    throw new Error(data.message || "Failed to initialize payment");
+    // Validation errors arrive as an object of field messages.
+    const message =
+      typeof data.message === "string" || !data.message
+        ? data.message
+        : JSON.stringify(data.message);
+    throw new Error(message || "Failed to initialize payment");
   }
 
   return {

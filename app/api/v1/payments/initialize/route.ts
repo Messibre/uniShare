@@ -6,6 +6,7 @@ import { initializeChapaPayment } from "@/lib/chapa";
 import { finalizePayment } from "@/lib/payment-utils";
 import { logger } from "@/lib/logger";
 import { newTxRef } from "@/lib/payment-ref";
+import { chapaPhone } from "@/lib/payment-contact";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,7 +14,10 @@ export async function POST(req: NextRequest) {
 
     if (!user.isIdVerified) {
       return NextResponse.json(
-        { error: "Must verify your ID before making payments" },
+        {
+          error: "Must verify your ID before making payments",
+          code: "ID_NOT_VERIFIED",
+        },
         { status: 403 },
       );
     }
@@ -141,10 +145,6 @@ export async function POST(req: NextRequest) {
       .trim()
       .slice(0, 40);
 
-    const phone = user.phone?.replace(/\s+/g, "");
-    const validPhone =
-      phone && /^(\+251|0)?[79]\d{8}$/.test(phone) ? phone : undefined;
-
     let chapaResponse;
     try {
       chapaResponse = await initializeChapaPayment({
@@ -154,7 +154,7 @@ export async function POST(req: NextRequest) {
         email: user.email,
         first_name: user.fullName.split(" ")[0] || "UniShare",
         last_name: user.fullName.split(" ").slice(1).join(" ") || "User",
-        phone_number: validPhone,
+        phone_number: chapaPhone(user.phone),
         callback_url: `${appUrl}/api/v1/payments/webhook`,
         return_url: `${appUrl}/api/v1/payments/callback?tx_ref=${txRef}`,
         customization: {
@@ -174,6 +174,17 @@ export async function POST(req: NextRequest) {
       });
       // Provider errors can name keys or internals, so they go to the log only.
       logger.error({ err: chapaError }, "Chapa initialization failed");
+      // Chapa validates the account's phone and email; only the user can fix those.
+      if (/phone|email/i.test(String((chapaError as Error)?.message))) {
+        return NextResponse.json(
+          {
+            error:
+              "Chapa did not accept the phone number or email on your account. Update them in Settings, then try again.",
+            code: "CONTACT_INVALID",
+          },
+          { status: 422 },
+        );
+      }
       return NextResponse.json(
         {
           error:

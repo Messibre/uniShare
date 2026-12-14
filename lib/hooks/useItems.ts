@@ -157,17 +157,3 @@ export function useUpdateItem() {
     },
   });
 }
-
-export function useDeleteItem() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (id: string) => {
-      await apiClient(`/items/${id}`, { method: "DELETE" });
-    },
-    onSuccess: (_, id) => {
-      queryClient.invalidateQueries({ queryKey: itemKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: itemKeys.lists() });
-    },
-  });
-}

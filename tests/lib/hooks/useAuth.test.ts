@@ -8,7 +8,6 @@ import {
   useForgotPassword,
   useResetPassword,
   useUpdateProfile,
-  useDeleteAccount,
   useChangePassword,
   authKeys,
 } from "@/lib/hooks/useAuth";
@@ -314,35 +313,6 @@ describe("useAuth hooks", () => {
       await result.current.mutateAsync({ fullName: "Updated Name" });
 
       expect(queryClient.getQueryData(authKeys.me)).toEqual(updated);
-    });
-  });
-
-  describe("useDeleteAccount", () => {
-    it("calls DELETE /auth/me", async () => {
-      mockedApiClient.mockResolvedValueOnce({ message: "Account deleted" });
-
-      const { result } = renderHookWithProviders(() => useDeleteAccount());
-
-      await result.current.mutateAsync();
-
-      expect(mockedApiClient).toHaveBeenCalledWith("/auth/me", {
-        method: "DELETE",
-      });
-    });
-
-    it("clears the user and query cache on success", async () => {
-      useAuthStore.setState({ user: mockUser, isAuthenticated: true });
-      mockedApiClient.mockResolvedValueOnce({});
-
-      const { result, queryClient } = renderHookWithProviders(() =>
-        useDeleteAccount(),
-      );
-      queryClient.setQueryData(["some-key"], { data: "sensitive" });
-
-      await result.current.mutateAsync();
-
-      expect(useAuthStore.getState().user).toBeNull();
-      expect(queryClient.getQueryData(["some-key"])).toBeUndefined();
     });
   });
 

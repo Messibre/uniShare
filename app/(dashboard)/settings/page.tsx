@@ -26,6 +26,7 @@ import {
 import { useUnsavedChanges } from "@/lib/hooks/useUnsavedChanges";
 import { formatDate } from "@/lib/utils/format";
 import { ROUTES } from "@/lib/utils/constants";
+import { PHONE_ERROR, normalizeEthiopianPhone } from "@/lib/validations";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,7 +37,13 @@ import { toast } from "sonner";
 const profileSchema = z.object({
   fullName: z.string().min(2, "Name must be at least 2 characters"),
   email: z.string().email("Invalid email address"),
-  phone: z.string().optional(),
+  phone: z
+    .string()
+    .optional()
+    .refine(
+      (v) => !v?.trim() || normalizeEthiopianPhone(v) !== null,
+      PHONE_ERROR,
+    ),
 });
 
 type ProfileFormData = z.infer<typeof profileSchema>;
@@ -231,6 +238,9 @@ export default function SettingsPage() {
                     id="phone"
                     type="tel"
                     {...profileForm.register("phone")}
+                  />
+                  <FieldError
+                    message={profileForm.formState.errors.phone?.message}
                   />
                 </div>
               </div>

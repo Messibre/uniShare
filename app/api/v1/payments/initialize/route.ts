@@ -172,13 +172,12 @@ export async function POST(req: NextRequest) {
         where: { id: payment.id },
         data: { status: "FAILED" },
       });
+      // Provider errors can name keys or internals, so they go to the log only.
       logger.error({ err: chapaError }, "Chapa initialization failed");
       return NextResponse.json(
         {
           error:
-            chapaError instanceof Error
-              ? chapaError.message
-              : "Payment provider is unavailable",
+            "We couldn't reach the payment provider. Please try again in a few minutes.",
         },
         { status: 502 },
       );

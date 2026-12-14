@@ -363,7 +363,9 @@ describe("POST /api/payments/initialize", () => {
     mockedRentalFindUnique.mockResolvedValue(pendingRental as any);
     mockedPaymentFindFirst.mockResolvedValue(null);
     mockedPaymentCreate.mockResolvedValue({ id: "pay_new" } as any);
-    mockedInitChapa.mockRejectedValue(new Error("Chapa unreachable"));
+    mockedInitChapa.mockRejectedValue(
+      new Error("Chapa v1: secret key CHASECK_TEST_x is invalid"),
+    );
 
     const res = await POST(
       makeRequest("/api/payments/initialize", {
@@ -372,6 +374,11 @@ describe("POST /api/payments/initialize", () => {
       }),
     );
     expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body.error).toBe(
+      "We couldn't reach the payment provider. Please try again in a few minutes.",
+    );
+    expect(JSON.stringify(body)).not.toContain("Chapa v1");
   });
 
   it("returns 500 on unexpected database errors", async () => {

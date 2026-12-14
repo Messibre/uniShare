@@ -150,6 +150,17 @@ export async function authRateLimit(req: NextRequest) {
 // ─── Per-user upload limit ───
 let uploadLimiter: Limiter | null = null;
 
+let loginEmailLimiter: Limiter | undefined;
+
+/**
+ * Login attempts per account, on top of the per-IP auth limit, so spreading
+ * a password guess across many IPs does not help. 10 per 15 minutes.
+ */
+export async function loginEmailRateLimit(email: string) {
+  loginEmailLimiter ??= createRateLimiter(10, 15 * 60, "ratelimit:login-email");
+  return loginEmailLimiter.limit(`login:${email}`);
+}
+
 export async function uploadRateLimit(userId: string) {
   uploadLimiter ??= createRateLimiter(20, 60 * 60, "ratelimit:upload");
   return uploadLimiter.limit(`upload:${userId}`);

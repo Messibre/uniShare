@@ -5,6 +5,12 @@ import prisma from "@/lib/prisma";
 import { setAuthCookies } from "@/lib/auth";
 import { startSession } from "@/lib/refresh-tokens";
 import { logger } from "@/lib/logger";
+import { loginEmailRateLimit } from "@/lib/rate-limit";
+
+// A real bcrypt hash (cost 10, random password nobody knows). Comparing
+// against it for unknown emails makes a miss take as long as a wrong password.
+const TIMING_DUMMY_HASH =
+  "$2b$10$ifpeTRLtVm/xLfLhHewJmewkN3n.jgqPoOizooJm4J5eVKvOkGINi";
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,11 +26,20 @@ export async function POST(req: NextRequest) {
 
     const { email, password } = parsed.data;
 
+    const { success } = await loginEmailRateLimit(email.toLowerCase());
+    if (!success) {
+      return NextResponse.json(
+        { error: "Too many login attempts. Please try again in 15 minutes." },
+        { status: 429 },
+      );
+    }
+
     const user = await prisma.endUser.findUnique({
       where: { email },
     });
 
     if (!user || user.deletedAt) {
+      await comparePassword(password, TIMING_DUMMY_HASH);
       return NextResponse.json(
         { error: "Invalid email or password" },
         { status: 401 },

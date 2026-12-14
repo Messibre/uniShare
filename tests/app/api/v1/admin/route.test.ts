@@ -12,7 +12,8 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-vi.mock("@/lib/auth-guard", () => ({
+vi.mock("@/lib/auth-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAdmin: vi.fn(),
 }));
 
@@ -53,6 +54,10 @@ describe("GET /api/admin – Admin Dashboard Stats", () => {
       where: { isSynthetic: false },
     });
 
+    // "Active users": deleted accounts are not counted.
+    expect(prisma.endUser.count).toHaveBeenCalledWith({
+      where: { deletedAt: null },
+    });
     expect(prisma.endUser.count).toHaveBeenCalledTimes(1);
     expect(prisma.rental.count).toHaveBeenCalledTimes(2);
     expect(prisma.item.count).toHaveBeenCalledTimes(3);

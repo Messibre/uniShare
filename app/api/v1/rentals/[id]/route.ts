@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAuth, requireAdmin } from "@/lib/auth-guard";
+import {
+  guardErrorResponse,
+  requireAuth,
+  requireAdmin,
+} from "@/lib/auth-guard";
+import { recordAdminChange } from "@/lib/admin-audit";
 import { logger } from "@/lib/logger";
 
 export async function GET(
@@ -95,18 +100,28 @@ export async function DELETE(
         { status: 403 },
       );
     }
-    // If confirmed, free the item
-    if (rental.status === "CONFIRMED") {
-      await prisma.item.update({
-        where: { id: rental.itemId },
-        data: { status: "AVAILABLE" },
-      });
-    }
+    await prisma.$transaction(async (tx) => {
+      // If confirmed, free the item
+      if (rental.status === "CONFIRMED") {
+        await tx.item.update({
+          where: { id: rental.itemId },
+          data: { status: "AVAILABLE" },
+        });
+      }
 
-    // Soft delete – set deletedAt
-    await prisma.rental.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+      // Soft delete – set deletedAt
+      const deletedAt = new Date();
+      await tx.rental.update({
+        where: { id },
+        data: { deletedAt },
+      });
+      await recordAdminChange(tx, req, adminUser.id, {
+        action: "RENTAL_DELETE",
+        targetType: "RENTAL",
+        targetId: id,
+        before: { status: rental.status, deletedAt: null },
+        after: { status: rental.status, deletedAt: deletedAt.toISOString() },
+      });
     });
 
     return NextResponse.json(
@@ -123,6 +138,8 @@ export async function DELETE(
         { status: 403 },
       );
     }
+    const denied = guardErrorResponse(error);
+    if (denied) return denied;
     logger.error({ err: error }, "DELETE /api/rentals/[id] error");
     return NextResponse.json(
       { error: "Internal server error" },

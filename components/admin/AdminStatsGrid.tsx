@@ -1,4 +1,5 @@
 import { Users, Boxes, Receipt, Clock, Building2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -14,9 +15,36 @@ interface AdminStats {
 interface AdminStatsGridProps {
   stats?: AdminStats;
   isLoading: boolean;
+  onOpen?: (tab: string, filter?: string) => void;
 }
 
-export function AdminStatsGrid({ stats, isLoading }: AdminStatsGridProps) {
+const formatCount = (n = 0) => n.toLocaleString("en-US");
+
+/** A card that opens the list behind its number. */
+function CardButton({
+  onClick,
+  children,
+}: {
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  if (!onClick) return <>{children}</>;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-xl text-left transition-shadow hover:shadow-[var(--shadow-level-1)] focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      {children}
+    </button>
+  );
+}
+
+export function AdminStatsGrid({
+  stats,
+  isLoading,
+  onOpen,
+}: AdminStatsGridProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -27,37 +55,49 @@ export function AdminStatsGrid({ stats, isLoading }: AdminStatsGridProps) {
     );
   }
 
+  const pending = stats?.pendingRentals ?? 0;
+
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <CardButton onClick={onOpen && (() => onOpen("users"))}>
+        <StatCard
+          label="Active users"
+          value={formatCount(stats?.totalUsers)}
+          hint="Accounts not deleted"
+          icon={Users}
+        />
+      </CardButton>
       <StatCard
-        label="Total users"
-        value={String(stats?.totalUsers ?? 0)}
-        icon={Users}
-      />
-      <StatCard
-        label="Total items"
-        value={(stats?.totalItems ?? 0).toLocaleString("en-US")}
-        hint={`${(stats?.curatedItems ?? 0).toLocaleString("en-US")} curated`}
+        label="All items"
+        value={formatCount(stats?.totalItems)}
+        hint={`${formatCount(stats?.curatedItems)} curated, rest generated`}
         icon={Boxes}
       />
-      <StatCard
-        label="Total rentals"
-        value={String(stats?.totalRentals ?? 0)}
-        icon={Receipt}
-      />
-      <StatCard
-        label="Pending rentals"
-        value={String(stats?.pendingRentals ?? 0)}
-        hint={stats?.pendingRentals ? "Awaiting confirmation" : "All clear"}
-        icon={Clock}
-        accent={Boolean(stats?.pendingRentals)}
-      />
-      <StatCard
-        label="Platform items"
-        value={String(stats?.platformItems ?? 0)}
-        hint="Owned by uniShare"
-        icon={Building2}
-      />
+      <CardButton onClick={onOpen && (() => onOpen("rentals"))}>
+        <StatCard
+          label="All rentals"
+          value={formatCount(stats?.totalRentals)}
+          hint="Every booking, any status"
+          icon={Receipt}
+        />
+      </CardButton>
+      <CardButton onClick={onOpen && (() => onOpen("rentals", "PENDING"))}>
+        <StatCard
+          label="Pending rentals"
+          value={formatCount(pending)}
+          hint={pending ? "Waiting for owner to confirm" : "None waiting"}
+          icon={Clock}
+          accent={pending > 0}
+        />
+      </CardButton>
+      <CardButton onClick={onOpen && (() => onOpen("platform"))}>
+        <StatCard
+          label="Platform items"
+          value={formatCount(stats?.platformItems)}
+          hint="Owned by UniShare"
+          icon={Building2}
+        />
+      </CardButton>
     </div>
   );
 }

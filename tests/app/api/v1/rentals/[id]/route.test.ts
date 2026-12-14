@@ -1,11 +1,12 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import prismaMock from "@/tests/lib/__mocks__/prisma";
 
 vi.mock("@/lib/prisma", () => ({
   default: prismaMock,
 }));
 
-vi.mock("@/lib/auth-guard", () => ({
+vi.mock("@/lib/auth-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAuth: vi.fn(),
   requireAdmin: vi.fn(),
 }));
@@ -20,6 +21,10 @@ const mockedRequireAdmin = vi.mocked(requireAdmin);
 const mockedFindUnique = vi.mocked(prisma.rental.findUnique);
 const mockedRentalUpdate = vi.mocked(prisma.rental.update);
 const mockedItemUpdate = vi.mocked(prisma.item.update);
+
+beforeEach(() => {
+  prismaMock.$transaction.mockImplementation(async (fn: any) => fn(prismaMock));
+});
 
 const baseRental = {
   id: "rental_1",

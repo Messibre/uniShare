@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Search, ShieldCheck, ShieldOff, Trash2, Users } from "lucide-react";
+import { useState } from "react";
+import { ShieldCheck, ShieldOff, Trash2, Users } from "lucide-react";
 import {
   useAdminUsers,
   useVerifyUser,
   useAdminDeleteUser,
+  type AdminUser,
 } from "@/lib/hooks/useAdmin";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,12 +28,17 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils/format";
+import {
+  LoadMore,
+  SearchBox,
+  SortSelect,
+  useDebouncedSearch,
+} from "@/components/admin/AdminListControls";
 
-type VerifiedFilter = "all" | "verified" | "pending";
+export type VerifiedFilter = "all" | "verified" | "pending";
 
 const FILTERS: { value: VerifiedFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -41,23 +46,74 @@ const FILTERS: { value: VerifiedFilter; label: string }[] = [
   { value: "pending", label: "Pending" },
 ];
 
-export function AdminUsersPanel() {
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<VerifiedFilter>("all");
+const SORTS = [
+  { value: "createdAt:desc", label: "Newest first" },
+  { value: "createdAt:asc", label: "Oldest first" },
+  { value: "fullName:asc", label: "Name A–Z" },
+  { value: "fullName:desc", label: "Name Z–A" },
+];
 
-  // Debounce the search so we don't refetch on every keystroke.
-  useEffect(() => {
-    const id = setTimeout(() => setSearch(searchInput.trim()), 300);
-    return () => clearTimeout(id);
-  }, [searchInput]);
+type PendingAction = { kind: "verify" | "delete"; user: AdminUser };
 
-  const { data, isLoading } = useAdminUsers({
-    search: search || undefined,
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+// What the admin is about to do, in words, before they confirm it.
+function confirmCopy({ kind, user }: PendingAction) {
+  const who = `${user.fullName} (${user.email})`;
+  if (kind === "delete") {
+    const items = user._count?.items ?? 0;
+    const rentals = user._count?.rentalsAsRenter ?? 0;
+    return {
+      title: `Remove ${user.fullName}?`,
+      body: `This deletes the account of ${who} and cannot be undone. Their name, email and phone are erased and they are signed out everywhere. Their ${plural(items, "listed item")} are not removed and stay in the catalog. The ${plural(rentals, "rental")} they booked and their payments are kept for records.`,
+      confirm: "Remove user",
+    };
+  }
+  if (user.isIdVerified) {
+    return {
+      title: `Unverify ${user.fullName}?`,
+      body: `${who} loses verified status and can no longer list new items, request rentals or pay. Their current listings and rentals stay as they are.`,
+      confirm: "Unverify user",
+    };
+  }
+  return {
+    title: `Verify ${user.fullName}?`,
+    body: `${who} is marked as ID-verified and can then list items, request rentals and pay.`,
+    confirm: "Verify user",
+  };
+}
+
+export function AdminUsersPanel({
+  readOnly = false,
+  initialFilter = "all",
+}: {
+  readOnly?: boolean;
+  initialFilter?: VerifiedFilter;
+}) {
+  const { input, setInput, search } = useDebouncedSearch();
+  const [filter, setFilter] = useState<VerifiedFilter>(initialFilter);
+  const [sort, setSort] = useState(SORTS[0].value);
+
+  const query = useAdminUsers({
+    search,
+    sort,
     isVerified: filter === "all" ? undefined : filter === "verified",
   });
+  const { isLoading } = query;
   const verifyUser = useVerifyUser();
   const deleteUser = useAdminDeleteUser();
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const copy = pending ? confirmCopy(pending) : null;
+
+  const handleConfirm = () => {
+    if (!pending) return;
+    const { kind, user } = pending;
+    setPending(null);
+    if (kind === "delete") handleDelete(user.id, user.fullName);
+    else handleVerify(user.id, !user.isIdVerified);
+  };
 
   const handleVerify = async (userId: string, verified: boolean) => {
     try {
@@ -77,44 +133,40 @@ export function AdminUsersPanel() {
     }
   };
 
-  const users = data?.users ?? [];
+  const users = query.data ?? [];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-sm">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant"
-            aria-hidden="true"
-          />
-          <Input
-            placeholder="Search by name or email"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="pl-9"
-            aria-label="Search users"
-          />
-        </div>
-        <div
-          className="inline-flex rounded-full border border-outline-variant bg-surface-container-low p-1"
-          role="group"
-          aria-label="Filter by verification status"
-        >
-          {FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setFilter(f.value)}
-              aria-pressed={filter === f.value}
-              className={`rounded-full px-3 py-1 text-label-sm font-medium transition-colors ${
-                filter === f.value
-                  ? "bg-primary-container text-on-primary-container"
-                  : "text-on-surface-variant hover:text-on-surface"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <SearchBox
+          value={input}
+          onChange={setInput}
+          label="Search users"
+          placeholder="Search by name or email"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            className="inline-flex rounded-full border border-outline-variant bg-surface-container-low p-1"
+            role="group"
+            aria-label="Filter by verification status"
+          >
+            {FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                onClick={() => setFilter(f.value)}
+                aria-pressed={filter === f.value}
+                className={`rounded-full px-3 py-1 text-label-sm font-medium transition-colors ${
+                  filter === f.value
+                    ? "bg-primary-container text-on-primary-container"
+                    : "text-on-surface-variant hover:text-on-surface"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <SortSelect value={sort} onChange={setSort} options={SORTS} />
         </div>
       </div>
 
@@ -194,8 +246,8 @@ export function AdminUsersPanel() {
                         size="sm"
                         variant="outline"
                         className="gap-1.5 border-outline text-on-surface"
-                        onClick={() => handleVerify(u.id, !u.isIdVerified)}
-                        disabled={verifyUser.isPending}
+                        onClick={() => setPending({ kind: "verify", user: u })}
+                        disabled={readOnly || verifyUser.isPending}
                       >
                         {u.isIdVerified ? (
                           <>
@@ -209,41 +261,16 @@ export function AdminUsersPanel() {
                           </>
                         )}
                       </Button>
-                      <AlertDialog>
-                        <AlertDialogTrigger
-                          render={
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8 text-on-surface-variant hover:text-error"
-                              aria-label={`Remove ${u.fullName}`}
-                              disabled={u.role === "ADMIN"}
-                            />
-                          }
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>
-                              Remove {u.fullName}?
-                            </AlertDialogTitle>
-                            <AlertDialogDescription>
-                              This permanently deletes the user account and
-                              cannot be undone.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              className="bg-error text-on-error hover:bg-error/90"
-                              onClick={() => handleDelete(u.id, u.fullName)}
-                            >
-                              Remove user
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-on-surface-variant hover:text-error"
+                        aria-label={`Remove ${u.fullName}`}
+                        disabled={readOnly || u.role === "ADMIN"}
+                        onClick={() => setPending({ kind: "delete", user: u })}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -252,6 +279,39 @@ export function AdminUsersPanel() {
           </Table>
         </div>
       )}
+
+      <LoadMore
+        hasNextPage={query.hasNextPage}
+        isFetchingNextPage={query.isFetchingNextPage}
+        fetchNextPage={query.fetchNextPage}
+      />
+
+      <AlertDialog
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{copy?.body}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={
+                pending?.kind === "delete"
+                  ? "bg-error text-on-error hover:bg-error/90"
+                  : undefined
+              }
+              onClick={handleConfirm}
+            >
+              {copy?.confirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

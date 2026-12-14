@@ -1,12 +1,57 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAdmin } from "@/lib/auth-guard";
+import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { createItemSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
+import { recordAdminChange } from "@/lib/admin-audit";
+import { pageQuery, parseListParams, toPage } from "@/lib/admin-pagination";
+
+// Platform items are 500k rows. Only createdAt is offered as a sort: with
+// ownerId IS NULL it walks items_owner_idx, so every page is an index seek.
+const SORT_FIELDS = ["createdAt"] as const;
+
+export async function GET(req: NextRequest) {
+  try {
+    await requireAdmin(req);
+
+    const params = parseListParams(new URL(req.url), SORT_FIELDS, "createdAt");
+    const rows = await prisma.item.findMany({
+      where: {
+        ownerType: "PLATFORM",
+        ownerId: null,
+        ...(params.search && {
+          name: { contains: params.search, mode: "insensitive" as const },
+        }),
+      },
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        pricePerDay: true,
+        deposit: true,
+        status: true,
+        isSynthetic: true,
+        createdAt: true,
+      },
+      ...pageQuery(params),
+    });
+    const { page: items, nextCursor } = toPage(rows, params.limit);
+
+    return NextResponse.json({ items, nextCursor }, { status: 200 });
+  } catch (error) {
+    const denied = guardErrorResponse(error);
+    if (denied) return denied;
+    logger.error({ err: error }, "GET /api/admin/items error");
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
 
     const body = await req.json();
     const parsed = createItemSchema.safeParse(body);
@@ -21,27 +66,39 @@ export async function POST(req: NextRequest) {
     const { name, description, category, pricePerDay, deposit, imageUrl } =
       parsed.data;
 
-    const item = await prisma.item.create({
-      data: {
-        name,
-        description,
-        category,
-        pricePerDay,
-        deposit: deposit || 0,
-        imageUrl,
-        ownerType: "PLATFORM",
-        ownerId: null,
-        status: "AVAILABLE",
-      },
+    const item = await prisma.$transaction(async (tx) => {
+      const created = await tx.item.create({
+        data: {
+          name,
+          description,
+          category,
+          pricePerDay,
+          deposit: deposit || 0,
+          imageUrl,
+          ownerType: "PLATFORM",
+          ownerId: null,
+          status: "AVAILABLE",
+        },
+      });
+      await recordAdminChange(tx, req, admin.id, {
+        action: "ITEM_CREATE",
+        targetType: "ITEM",
+        targetId: created.id,
+        after: {
+          name: created.name,
+          category: created.category,
+          pricePerDay: created.pricePerDay,
+          deposit: created.deposit,
+          status: created.status,
+        },
+      });
+      return created;
     });
 
     return NextResponse.json({ item }, { status: 201 });
   } catch (error: any) {
-    if (error.message === "Unauthorized")
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (error.message === "Forbidden – Admin access required") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const denied = guardErrorResponse(error);
+    if (denied) return denied;
     logger.error({ err: error }, "POST /api/admin/items error");
     return NextResponse.json(
       { error: "Internal server error" },

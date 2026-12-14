@@ -176,21 +176,6 @@ export function useUpdateProfile() {
   });
 }
 
-export function useDeleteAccount() {
-  const queryClient = useQueryClient();
-  const { setUser } = useAuthStore();
-
-  return useMutation({
-    mutationFn: async () => {
-      await apiClient("/auth/me", { method: "DELETE" });
-    },
-    onSuccess: () => {
-      setUser(null);
-      queryClient.setQueryData(authKeys.me, null);
-      queryClient.clear();
-    },
-  });
-}
 export function useChangePassword() {
   return useMutation({
     mutationFn: async ({

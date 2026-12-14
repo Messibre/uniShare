@@ -6,9 +6,7 @@ import {
   updateItemSchema,
   createRentalSchema,
   updateRentalStatusSchema,
-  createChapaSession,
   initializePaymentSchema,
-  chapaWebhookSchema,
 } from "@/lib/validations";
 
 describe("registerSchema", () => {
@@ -304,44 +302,6 @@ describe("updateRentalStatusSchema", () => {
   });
 });
 
-describe("createChapaSession", () => {
-  const valid = {
-    amount: 100,
-    Currency: "ETB",
-    merchant_reference: "ref_1",
-    customer: {
-      first_name: "A",
-      last_name: "B",
-      email: "a@b.com",
-      phone_number: "0911111111",
-    },
-    meta: { user_id: "u1", rental_id: "r1" },
-  };
-
-  it("accepts a fully valid session payload", () => {
-    expect(createChapaSession.safeParse(valid).success).toBe(true);
-  });
-
-  it("rejects a zero amount", () => {
-    const result = createChapaSession.safeParse({ ...valid, amount: 0 });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects an invalid nested customer email", () => {
-    const result = createChapaSession.safeParse({
-      ...valid,
-      customer: { ...valid.customer, email: "bad-email" },
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a missing merchant_reference", () => {
-    const { merchant_reference, ...rest } = valid;
-    const result = createChapaSession.safeParse(rest);
-    expect(result.success).toBe(false);
-  });
-});
-
 describe("initializePaymentSchema", () => {
   it("accepts a non-empty rentalId", () => {
     expect(initializePaymentSchema.safeParse({ rentalId: "r1" }).success).toBe(true);
@@ -353,41 +313,5 @@ describe("initializePaymentSchema", () => {
 
   it("rejects a missing rentalId", () => {
     expect(initializePaymentSchema.safeParse({}).success).toBe(false);
-  });
-});
-
-describe("chapaWebhookSchema", () => {
-  const valid = {
-    event: "charge.success",
-    status: "success",
-    merchant_reference: "rental_abc_123",
-    chapa_reference: "chapa_ref_1",
-    amount: "150.00",
-    currency: "ETB",
-    created_at: "2026-09-01T00:00:00.000Z",
-  };
-
-  it("accepts a valid webhook payload with only required fields", () => {
-    expect(chapaWebhookSchema.safeParse(valid).success).toBe(true);
-  });
-
-  it("accepts optional payment_method and updated_at when present", () => {
-    const result = chapaWebhookSchema.safeParse({
-      ...valid,
-      payment_method: "telebirr",
-      updated_at: "2026-09-01T01:00:00.000Z",
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("rejects amount sent as a number instead of a string", () => {
-    const result = chapaWebhookSchema.safeParse({ ...valid, amount: 150 });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a missing chapa_reference", () => {
-    const { chapa_reference, ...rest } = valid;
-    const result = chapaWebhookSchema.safeParse(rest);
-    expect(result.success).toBe(false);
   });
 });

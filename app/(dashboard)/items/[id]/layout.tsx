@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { connection } from "next/server";
 import prisma from "@/lib/prisma";
 
 type Props = { params: Promise<{ id: string }> };
@@ -17,6 +19,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     : { title: item.name };
 }
 
+// generateMetadata reads the database for every request. Under Cache
+// Components that is only allowed once the route is marked dynamic; this
+// marker does that without blocking the page shell (Next's documented fix).
+async function Connection() {
+  await connection();
+  return null;
+}
+
 export default function ItemLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <>
+      {children}
+      <Suspense>
+        <Connection />
+      </Suspense>
+    </>
+  );
 }

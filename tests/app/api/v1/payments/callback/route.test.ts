@@ -38,6 +38,14 @@ describe("GET /api/payments/callback", () => {
     },
   );
 
+  it("sends the renter to a refund message when the booking was no longer available", async () => {
+    mockedFinalize.mockResolvedValue({ state: "needs_refund", rentalId: "r1" });
+    const res = await GET(
+      makeRequest("/api/payments/callback", { searchParams: { tx_ref: TX } }),
+    );
+    expect(location(res)).toBe("/rentals/r1?payment=refund");
+  });
+
   it("still finishes a checkout started with the old reference format", async () => {
     mockedFinalize.mockResolvedValue({ state: "success", rentalId: "r1" });
     await GET(

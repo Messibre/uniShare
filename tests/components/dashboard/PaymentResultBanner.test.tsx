@@ -29,6 +29,12 @@ describe("PaymentResultBanner", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/did not go through/i);
   });
 
+  it("tells the renter a refund is coming when the booking was no longer available", () => {
+    search = "payment=refund";
+    render(<PaymentResultBanner />);
+    expect(screen.getByRole("status")).toHaveTextContent(/refund/i);
+  });
+
   it("explains a payment that is still being confirmed", () => {
     search = "payment=pending";
     render(<PaymentResultBanner />);

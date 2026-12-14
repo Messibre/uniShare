@@ -57,6 +57,9 @@ enum PaymentStatus {
   PENDING
   SUCCESS
   FAILED
+  // Money arrived for a rental that was cancelled or already paid. An admin
+  // must refund it.
+  NEEDS_REFUND
 
     @@schema("uniShare")
 

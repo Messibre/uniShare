@@ -28,9 +28,11 @@ export async function GET(req: NextRequest) {
 
     const target = result.rentalId ? `/rentals/${result.rentalId}` : "/dashboard";
     const outcome =
-      result.state === "pending" && (status === "failed" || status === "cancelled")
-        ? "failed"
-        : result.state;
+      result.state === "needs_refund"
+        ? "refund"
+        : result.state === "pending" && (status === "failed" || status === "cancelled")
+          ? "failed"
+          : result.state;
 
     return redirectTo(`${target}?payment=${outcome}`);
   } catch (error) {

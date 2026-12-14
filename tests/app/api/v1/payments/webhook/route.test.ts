@@ -129,6 +129,35 @@ describe("POST /api/payments/webhook", () => {
     expect(body.error).toBe("Verification mismatch");
   });
 
+  it("sends no booking confirmation when the payment needs a refund", async () => {
+    mockedPaymentFindUnique.mockResolvedValue(foundPayment as any);
+    mockedVerify.mockResolvedValue({ status: "success", amount: "300", currency: "ETB", tx_ref: "tx_1" });
+    mockedIsValid.mockReturnValue(true);
+    mockedHandleSuccess.mockResolvedValue({ claimed: true, needsRefund: true } as any);
+
+    const res = await POST(
+      makeRequest("/api/payments/webhook", {
+        method: "POST",
+        body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockedSendEmail).not.toHaveBeenCalled();
+  });
+
+  it("does not process a payment already flagged for refund again", async () => {
+    mockedPaymentFindUnique.mockResolvedValue({ ...foundPayment, status: "NEEDS_REFUND" } as any);
+    const res = await POST(
+      makeRequest("/api/payments/webhook", {
+        method: "POST",
+        body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(mockedVerify).not.toHaveBeenCalled();
+  });
+
   it("confirms the rental and sends a confirmation email on full success", async () => {
     mockedPaymentFindUnique
       .mockResolvedValueOnce(foundPayment as any)

@@ -5,14 +5,15 @@ import { sendPaymentConfirmationEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
 
 export type FinalizeResult = {
-  state: "success" | "failed" | "pending" | "not_found";
+  state: "success" | "failed" | "pending" | "needs_refund" | "not_found";
   rentalId?: string;
 };
 
+// `confirmed` is true only when this call moved the rental out of PENDING.
 async function confirmRental(tx: Prisma.TransactionClient, rentalId: string) {
   const current = await tx.rental.findUnique({ where: { id: rentalId } });
-  if (!current) return null;
-  if (current.status !== "PENDING") return current;
+  if (!current) return { rental: null, confirmed: false };
+  if (current.status !== "PENDING") return { rental: current, confirmed: false };
 
   const rental = await tx.rental.update({
     where: { id: rentalId },
@@ -33,13 +34,14 @@ async function confirmRental(tx: Prisma.TransactionClient, rentalId: string) {
     },
   });
 
-  return rental;
+  return { rental, confirmed: true };
 }
 
 export async function confirmRentalAfterPayment(rentalId: string) {
-  return prisma.$transaction((tx: Prisma.TransactionClient) =>
-    confirmRental(tx, rentalId),
+  const { rental } = await prisma.$transaction(
+    (tx: Prisma.TransactionClient) => confirmRental(tx, rentalId),
   );
+  return rental;
 }
 
 /**
@@ -52,30 +54,41 @@ export async function markPaymentSuccessful(
   chapaReference: string,
 ) {
   const payment = await prisma.payment.findUnique({ where: { txRef } });
-  if (!payment) return { payment: null, claimed: false };
+  if (!payment) return { payment: null, claimed: false, needsRefund: false };
 
   // Claim the payment and confirm the rental together, so a crash can never
   // leave a paid payment behind a rental that is still PENDING.
-  const claimed = await prisma.$transaction(
-    async (tx: Prisma.TransactionClient) => {
-      const { count } = await tx.payment.updateMany({
-        where: { id: payment.id, status: { not: "SUCCESS" } },
-        data: {
-          status: "SUCCESS",
-          metadata: {
-            ...((payment.metadata as Record<string, unknown> | null) ?? {}),
-            chapa_reference: chapaReference,
-            processed_at: new Date().toISOString(),
-          },
+  return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    // Only PENDING or FAILED payments can be claimed; a retry must not turn
+    // a NEEDS_REFUND payment back into SUCCESS.
+    const { count } = await tx.payment.updateMany({
+      where: { id: payment.id, status: { in: ["PENDING", "FAILED"] } },
+      data: {
+        status: "SUCCESS",
+        metadata: {
+          ...((payment.metadata as Record<string, unknown> | null) ?? {}),
+          chapa_reference: chapaReference,
+          processed_at: new Date().toISOString(),
         },
-      });
-      if (count === 0) return false;
-      if (payment.rentalId) await confirmRental(tx, payment.rentalId);
-      return true;
-    },
-  );
+      },
+    });
+    if (count === 0) return { payment, claimed: false, needsRefund: false };
+    if (!payment.rentalId) return { payment, claimed: true, needsRefund: false };
 
-  return { payment, claimed };
+    const { confirmed } = await confirmRental(tx, payment.rentalId);
+    if (confirmed) return { payment, claimed: true, needsRefund: false };
+
+    // The rental was cancelled, or another payment already confirmed it.
+    await tx.payment.update({
+      where: { id: payment.id },
+      data: { status: "NEEDS_REFUND" },
+    });
+    logger.error(
+      { type: "payment_needs_refund", paymentId: payment.id, rentalId: payment.rentalId },
+      "Payment received for a rental that can no longer use it; refund needed",
+    );
+    return { payment, claimed: true, needsRefund: true };
+  });
 }
 
 export async function handleSuccessfulPayment(
@@ -121,6 +134,10 @@ export async function finalizePayment(txRef: string): Promise<FinalizeResult> {
   const payment = await prisma.payment.findUnique({ where: { txRef } });
   if (!payment) return { state: "not_found" };
 
+  if (payment.status === "NEEDS_REFUND") {
+    return { state: "needs_refund", rentalId: payment.rentalId };
+  }
+
   if (payment.status === "SUCCESS") {
     // Repairs rentals left PENDING by the older, non-atomic confirmation path.
     // A no-op when the rental is already past PENDING.
@@ -138,7 +155,8 @@ export async function finalizePayment(txRef: string): Promise<FinalizeResult> {
       logger.error({ txRef }, "Chapa verification amount/currency mismatch");
       return { state: "failed", rentalId: payment.rentalId };
     }
-    const { claimed } = await markPaymentSuccessful(txRef, txRef);
+    const { claimed, needsRefund } = await markPaymentSuccessful(txRef, txRef);
+    if (needsRefund) return { state: "needs_refund", rentalId: payment.rentalId };
     if (claimed) await sendConfirmationFor(txRef);
     return { state: "success", rentalId: payment.rentalId };
   }

@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (event === "charge.success" && status === "success") {
-      if (payment.status === "SUCCESS") {
+      if (payment.status === "SUCCESS" || payment.status === "NEEDS_REFUND") {
         return NextResponse.json(
           { message: "Already processed" },
           { status: 200 },
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
 
       // The browser callback may already have confirmed this payment; only the
       // call that flips PENDING -> SUCCESS should send the confirmation email.
-      const { claimed } = await markPaymentSuccessful(
+      const { claimed, needsRefund } = await markPaymentSuccessful(
         tx_ref,
         reference || "chapa_ref",
       );
@@ -104,6 +104,10 @@ export async function POST(req: NextRequest) {
           { message: "Already processed" },
           { status: 200 },
         );
+      }
+      if (needsRefund) {
+        // Recorded and logged for an admin; no booking to confirm.
+        return NextResponse.json({ status: "needs_refund" }, { status: 200 });
       }
 
       const updatedPayment = await prisma.payment.findUnique({

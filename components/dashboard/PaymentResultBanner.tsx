@@ -16,6 +16,11 @@ const OUTCOMES = {
     text: "Your payment did not go through. You can try again with the Pay button.",
     className: "border-error/30 bg-error/10 text-error",
   },
+  refund: {
+    Icon: XCircle,
+    text: "Your payment went through, but this booking was no longer available. We will refund you.",
+    className: "border-warning/30 bg-warning/10 text-warning",
+  },
   pending: {
     Icon: Clock,
     text: "We are still confirming your payment with Chapa. Refresh this page in a minute to see the result.",

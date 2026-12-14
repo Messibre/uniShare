@@ -6,6 +6,12 @@ vi.mock("@/lib/prisma", () => ({
   default: prismaMock,
 }));
 
+vi.mock("@/lib/chapa", () => ({
+  verifyChapaPayment: vi.fn(),
+  isPaymentValid: vi.fn(() => true),
+}));
+import { verifyChapaPayment } from "@/lib/chapa";
+
 const sendMock = vi.fn().mockResolvedValue({ id: "email_1" });
 vi.mock("resend", () => ({
   Resend: class {
@@ -112,7 +118,7 @@ describe("markPaymentSuccessful()", () => {
 
     const result = await markPaymentSuccessful("tx_missing", "chapa_ref");
 
-    expect(result).toEqual({ payment: null, claimed: false });
+    expect(result).toEqual({ payment: null, claimed: false, needsRefund: false });
     expect(mockedPaymentUpdateMany).not.toHaveBeenCalled();
   });
 
@@ -123,7 +129,7 @@ describe("markPaymentSuccessful()", () => {
 
     const result = await markPaymentSuccessful("tx_1", "chapa_ref");
 
-    expect(result).toEqual({ payment: existing, claimed: false });
+    expect(result).toEqual({ payment: existing, claimed: false, needsRefund: false });
     expect(mockedRentalUpdate).not.toHaveBeenCalled();
   });
 
@@ -188,7 +194,7 @@ describe("markPaymentSuccessful()", () => {
     const result = await markPaymentSuccessful("tx_1", "chapa_ref_99");
 
     expect(mockedPaymentUpdateMany).toHaveBeenCalledWith({
-      where: { id: "pay_1", status: { not: "SUCCESS" } },
+      where: { id: "pay_1", status: { in: ["PENDING", "FAILED"] } },
       data: expect.objectContaining({
         status: "SUCCESS",
         metadata: expect.objectContaining({
@@ -201,7 +207,7 @@ describe("markPaymentSuccessful()", () => {
       where: { id: "rental_1" },
       data: { status: "CONFIRMED" },
     });
-    expect(result).toEqual({ payment: pending, claimed: true });
+    expect(result).toEqual({ payment: pending, claimed: true, needsRefund: false });
   });
 
   it("preserves existing metadata such as the checkout url", async () => {
@@ -322,5 +328,57 @@ describe("finalizePayment()", () => {
 
     expect(result).toEqual({ state: "success", rentalId: "rental_1" });
     expect(mockedRentalUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("money that arrives for a rental it can no longer pay for", () => {
+  const pending = { id: "pay_1", status: "PENDING", rentalId: "rental_1", txRef: "tx_1", amount: 300 };
+
+  it.each(["CANCELLED", "CONFIRMED"])(
+    "marks the payment NEEDS_REFUND when the rental is already %s",
+    async (status) => {
+      mockedPaymentFindUnique.mockResolvedValue(pending as any);
+      mockedPaymentUpdateMany.mockResolvedValue({ count: 1 });
+      mockedRentalFindUnique.mockResolvedValue({
+        id: "rental_1",
+        itemId: "item_1",
+        status,
+      } as any);
+      vi.mocked(prismaMock.payment.update).mockResolvedValue({} as any);
+
+      const result = await markPaymentSuccessful("tx_1", "ref");
+
+      expect(result.needsRefund).toBe(true);
+      expect(prismaMock.payment.update).toHaveBeenCalledWith({
+        where: { id: "pay_1" },
+        data: { status: "NEEDS_REFUND" },
+      });
+      expect(mockedRentalUpdate).not.toHaveBeenCalled();
+      expect(mockedItemUpdate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports needs_refund from finalizePayment and sends no confirmation email", async () => {
+    mockedPaymentFindUnique.mockResolvedValue(pending as any);
+    vi.mocked(verifyChapaPayment).mockResolvedValue({ status: "success" } as any);
+    mockedPaymentUpdateMany.mockResolvedValue({ count: 1 });
+    mockedRentalFindUnique.mockResolvedValue({
+      id: "rental_1",
+      itemId: "item_1",
+      status: "CANCELLED",
+    } as any);
+    vi.mocked(prismaMock.payment.update).mockResolvedValue({} as any);
+
+    const result = await finalizePayment("tx_1");
+
+    expect(result).toEqual({ state: "needs_refund", rentalId: "rental_1" });
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("answers needs_refund again without asking Chapa once the payment is flagged", async () => {
+    mockedPaymentFindUnique.mockResolvedValue({ ...pending, status: "NEEDS_REFUND" } as any);
+    const result = await finalizePayment("tx_1");
+    expect(result).toEqual({ state: "needs_refund", rentalId: "rental_1" });
+    expect(verifyChapaPayment).not.toHaveBeenCalled();
   });
 });

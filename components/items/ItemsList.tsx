@@ -9,7 +9,11 @@ import { ITEM_CATEGORIES } from "@/lib/utils/constants";
 import { formatCurrency } from "@/lib/utils/format";
 import { Badge } from "@/components/ui/badge";
 import { SafeImage } from "@/components/shared/SafeImage";
-import { ItemProvenanceTag, itemImageUrl } from "@/components/items/ItemProvenance";
+import {
+  ItemProvenanceTag,
+  itemImageUrl,
+  itemTotalLabel,
+} from "@/components/items/ItemProvenance";
 
 interface ItemsListProps {
   // Prisma rows from the server render, not yet in the API's JSON shape.
@@ -55,6 +59,7 @@ export function ItemsList({ initialData }: ItemsListProps) {
   const items = data?.pages.flatMap((page) => page.items) ?? [];
   const total = data?.pages[0]?.total ?? 0;
   const totalCapped = data?.pages[0]?.totalCapped ?? false;
+  const curated = data?.pages[0]?.curated;
   // Loading more keeps the current cards in place; only a filter change dims them.
   const isRefreshing = isFetching && !isFetchingNextPage;
 
@@ -212,10 +217,8 @@ export function ItemsList({ initialData }: ItemsListProps) {
           ) : (
             <>
               <span className="font-medium text-on-surface">
-                {total.toLocaleString("en-US")}
-                {totalCapped && "+"}
-              </span>{" "}
-              {total === 1 && !totalCapped ? "item" : "items"}
+                {itemTotalLabel({ total, totalCapped, curated })}
+              </span>
               {search && (
                 <>
                   {" "}

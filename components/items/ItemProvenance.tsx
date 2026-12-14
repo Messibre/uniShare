@@ -13,6 +13,24 @@ export function itemImageUrl(item: Provenance & { imageUrl?: string | null }) {
   return item.isSynthetic ? GENERATED_ITEM_IMAGE : (item.imageUrl ?? undefined);
 }
 
+/** "1,000+ items (50 curated)", or a plain count when nothing is generated. */
+export function itemTotalLabel({
+  total,
+  totalCapped,
+  curated,
+}: {
+  total: number;
+  totalCapped: boolean;
+  curated?: number | null;
+}) {
+  const count = `${total.toLocaleString("en-US")}${totalCapped ? "+" : ""}`;
+  const noun = total === 1 && !totalCapped ? "item" : "items";
+  const mixed = curated != null && (totalCapped || curated < total);
+  return mixed
+    ? `${count} ${noun} (${curated.toLocaleString("en-US")} curated)`
+    : `${count} ${noun}`;
+}
+
 export function ItemProvenanceTag({ item }: { item: Provenance }) {
   const label = item.isSynthetic ? "Generated" : item.isDemo ? "Demo listing" : null;
   if (!label) return null;

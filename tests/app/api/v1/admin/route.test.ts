@@ -30,7 +30,8 @@ describe("GET /api/admin – Admin Dashboard Stats", () => {
       .mockResolvedValueOnce(45); // pending rentals
     (prisma.item.count as any)
       .mockResolvedValueOnce(210) // total items
-      .mockResolvedValueOnce(30); // platform items
+      .mockResolvedValueOnce(30) // platform items
+      .mockResolvedValueOnce(50); // curated items
 
     const req = new NextRequest("http://localhost:3000/api/admin", {
       method: "GET",
@@ -44,13 +45,17 @@ describe("GET /api/admin – Admin Dashboard Stats", () => {
       totalUsers: 150,
       totalRentals: 320,
       totalItems: 210,
+      curatedItems: 50,
       pendingRentals: 45,
       platformItems: 30,
+    });
+    expect((prisma.item.count as any).mock.calls[2][0]).toEqual({
+      where: { isSynthetic: false },
     });
 
     expect(prisma.endUser.count).toHaveBeenCalledTimes(1);
     expect(prisma.rental.count).toHaveBeenCalledTimes(2);
-    expect(prisma.item.count).toHaveBeenCalledTimes(2);
+    expect(prisma.item.count).toHaveBeenCalledTimes(3);
   });
 
   it("counts items at most once a minute, the costly counts on a large table", async () => {
@@ -68,14 +73,14 @@ describe("GET /api/admin – Admin Dashboard Stats", () => {
       await load();
       vi.setSystemTime(new Date("2099-01-01T00:00:59Z"));
       const cached = await load();
-      expect(prisma.item.count).toHaveBeenCalledTimes(2);
+      expect(prisma.item.count).toHaveBeenCalledTimes(3);
       expect(cached.stats.totalItems).toBe(7);
       // Small tables stay exact on every load.
       expect(prisma.endUser.count).toHaveBeenCalledTimes(2);
 
       vi.setSystemTime(new Date("2099-01-01T00:01:01Z"));
       await load();
-      expect(prisma.item.count).toHaveBeenCalledTimes(4);
+      expect(prisma.item.count).toHaveBeenCalledTimes(6);
     } finally {
       vi.useRealTimers();
     }

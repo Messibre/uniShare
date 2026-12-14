@@ -220,6 +220,22 @@ describe("GET /api/items", () => {
       expect(body.totalCapped).toBe(false);
     });
 
+    it("counts the curated items among the matches", async () => {
+      mockedFindMany.mockResolvedValue([]);
+      vi.mocked(prisma.item.count).mockImplementation((async (args: any) =>
+        args.where.isSynthetic === false ? 50 : 1001) as any);
+      const body = await (
+        await GET(makeRequest("/api/items", { searchParams: { category: "Electronics" } }))
+      ).json();
+
+      const curatedCall = vi
+        .mocked(prisma.item.count)
+        .mock.calls.find(([args]: any) => args.where.isSynthetic === false)![0] as any;
+      expect(curatedCall.where).toMatchObject({ category: "Electronics", isSynthetic: false });
+      expect(body.curated).toBe(50);
+      expect(body.total).toBe(1000);
+    });
+
     it("returns 400 for a cursor it did not issue", async () => {
       const res = await GET(
         makeRequest("/api/items", { searchParams: { cursor: "not-a-cursor" } }),

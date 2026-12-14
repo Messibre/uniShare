@@ -110,7 +110,9 @@ export async function getItems(filters: GetItemsFilters = {}) {
 
   // The total only feeds the "N items" summary, so it is counted once, with
   // the first page, and only up to TOTAL_CAP + 1 rows.
-  const [rows, total] = await Promise.all([
+  // Curated items are few and sit in items_curated_idx, so their count
+  // stays cheap and exact.
+  const [rows, total, curated] = await Promise.all([
     prisma.item.findMany({
       where: listWhere,
       include: {
@@ -130,6 +132,7 @@ export async function getItems(filters: GetItemsFilters = {}) {
       take: limit + 1,
     }),
     cursor ? null : prisma.item.count({ where, take: TOTAL_CAP + 1 }),
+    cursor ? null : prisma.item.count({ where: { ...where, isSynthetic: false } }),
   ]);
 
   const items = rows.slice(0, limit);
@@ -147,6 +150,7 @@ export async function getItems(filters: GetItemsFilters = {}) {
     items,
     total: total === null ? null : Math.min(total, TOTAL_CAP),
     totalCapped: total !== null && total > TOTAL_CAP,
+    curated,
     nextCursor,
   };
 }

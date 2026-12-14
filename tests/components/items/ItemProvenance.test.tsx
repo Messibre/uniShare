@@ -4,6 +4,7 @@ import {
   GeneratedItemNotice,
   ItemProvenanceTag,
   itemImageUrl,
+  itemTotalLabel,
   GENERATED_ITEM_IMAGE,
 } from "@/components/items/ItemProvenance";
 
@@ -51,5 +52,22 @@ describe("itemImageUrl()", () => {
     const url = "https://res.cloudinary.com/demo/image/upload/a.jpg";
     expect(itemImageUrl({ isSynthetic: false, imageUrl: url })).toBe(url);
     expect(itemImageUrl({ isSynthetic: false })).toBeUndefined();
+  });
+});
+
+describe("itemTotalLabel()", () => {
+  it("says how many results are curated when generated items are mixed in", () => {
+    expect(itemTotalLabel({ total: 1000, totalCapped: true, curated: 50 })).toBe(
+      "1,000+ items (50 curated)",
+    );
+  });
+
+  it("gives a plain count when every result is curated", () => {
+    expect(itemTotalLabel({ total: 12, totalCapped: false, curated: 12 })).toBe("12 items");
+    expect(itemTotalLabel({ total: 1, totalCapped: false, curated: 1 })).toBe("1 item");
+  });
+
+  it("gives a plain count when no curated count came back", () => {
+    expect(itemTotalLabel({ total: 7, totalCapped: false })).toBe("7 items");
   });
 });

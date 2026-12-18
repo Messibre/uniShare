@@ -1,5 +1,15 @@
 import prisma from "@/lib/prisma";
 import { isCampusId } from "@/lib/campuses";
+import type { ListingStatus } from "@/lib/generated/prisma";
+
+/**
+ * Whether a listing takes new rental requests. It says nothing about dates:
+ * the caller still checks overlapping rentals. POST /rentals must refuse a
+ * request when this is false.
+ */
+export function isListingRequestable(item: { listingStatus: ListingStatus }) {
+  return item.listingStatus === "PUBLISHED";
+}
 
 export type GetItemsFilters = {
   search?: string | null;
@@ -87,7 +97,7 @@ export async function getItems(filters: GetItemsFilters = {}) {
 
   const where: any = ownerId
     ? { ownerId }
-    : { status: "AVAILABLE" };
+    : { status: "AVAILABLE", listingStatus: "PUBLISHED" };
 
   if (search) {
     where.OR = [

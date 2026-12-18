@@ -22,15 +22,6 @@ export const RENTAL_STATUSES = {
 export type RentalStatus =
   (typeof RENTAL_STATUSES)[keyof typeof RENTAL_STATUSES];
 
-export const ITEM_STATUSES = {
-  AVAILABLE: "AVAILABLE",
-  RENTED: "RENTED",
-  MAINTENANCE: "MAINTENANCE",
-  REMOVED: "REMOVED",
-} as const;
-
-export type ItemStatus = (typeof ITEM_STATUSES)[keyof typeof ITEM_STATUSES];
-
 export const STATUS_COLORS: Record<string, string> = {
   // Rental Statuses
   PENDING: "bg-yellow-500 text-white",

@@ -165,7 +165,10 @@ export default function ItemDetailPage() {
   }
 
   const isOwner = user?.id === item.ownerId;
-  const isAvailable = item.status === "AVAILABLE";
+  // A paused, withdrawn or removed listing reads as that, whatever its dates.
+  const shownStatus =
+    item.listingStatus === "PUBLISHED" ? item.status : item.listingStatus;
+  const isAvailable = shownStatus === "AVAILABLE";
   const hasDeposit = item.deposit !== undefined && item.deposit > 0;
 
   return (
@@ -194,7 +197,7 @@ export default function ItemDetailPage() {
                 : "border-outline/50 bg-on-surface-variant/10 text-on-surface-variant"
             } px-3 py-1 text-label-sm backdrop-blur-sm`}
           >
-            {isAvailable ? "Available" : item.status}
+            {isAvailable ? "Available" : shownStatus}
           </Badge>
         </div>
         {isOwner && (
@@ -309,7 +312,7 @@ export default function ItemDetailPage() {
               <p className="text-body-md text-on-surface-variant">
                 This item is currently{" "}
                 <span className="font-semibold capitalize text-on-surface">
-                  {item.status.toLowerCase()}
+                  {shownStatus.toLowerCase()}
                 </span>
               </p>
               <Button

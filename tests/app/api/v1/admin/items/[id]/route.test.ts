@@ -67,7 +67,8 @@ describe("DELETE /api/v1/admin/items/[id]", () => {
     mockedRequireAdmin.mockResolvedValue(adminUser);
     prismaMock.item.findUnique.mockResolvedValue({
       id: "item-123",
-      status: "REMOVED",
+      status: "AVAILABLE",
+      listingStatus: "REMOVED",
     });
 
     const req = makeRequest("/api/v1/admin/items/item-123", {
@@ -87,6 +88,7 @@ describe("DELETE /api/v1/admin/items/[id]", () => {
     prismaMock.item.findUnique.mockResolvedValue({
       id: "item-123",
       status: "AVAILABLE",
+      listingStatus: "PUBLISHED",
     });
     prismaMock.item.update.mockResolvedValue({
       id: "item-123",
@@ -105,7 +107,7 @@ describe("DELETE /api/v1/admin/items/[id]", () => {
     expect(data.message).toBe("Item removed successfully");
     expect(prismaMock.item.update).toHaveBeenCalledWith({
       where: { id: "item-123" },
-      data: { status: "REMOVED" },
+      data: { status: "REMOVED", listingStatus: "REMOVED" },
     });
   });
 });

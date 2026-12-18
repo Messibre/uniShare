@@ -107,7 +107,9 @@ export const updateItemSchema = z.object({
   imageUrl: optionalImageUrlSchema,
   campusId: campusIdSchema.optional(),
   meetingPoint: meetingPointSchema.optional(),
-  status: z.enum(["AVAILABLE", "MAINTENANCE", "REMOVED"]).optional(),
+  status: z.enum(["AVAILABLE", "MAINTENANCE"]).optional(),
+  // REMOVED is admin-only (DELETE /admin/items/[id]).
+  listingStatus: z.enum(["PUBLISHED", "PAUSED", "WITHDRAWN"]).optional(),
 });
 
 // Rental schemas

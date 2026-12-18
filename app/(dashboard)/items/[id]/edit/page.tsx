@@ -10,7 +10,7 @@ import { Loader2 } from "lucide-react";
 import { useItem, useUpdateItem } from "@/lib/hooks/useItems";
 import { useUnsavedChanges } from "@/lib/hooks/useUnsavedChanges";
 import { CampusSelect } from "@/components/items/CampusSelect";
-import { ITEM_CATEGORIES, ITEM_STATUSES } from "@/lib/utils/constants";
+import { ITEM_CATEGORIES } from "@/lib/utils/constants";
 import { ROUTES } from "@/lib/utils/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,8 +40,20 @@ const editItemSchema = z.object({
   pricePerDay: z.string().min(1, "Price is required"),
   deposit: z.string().optional(),
   imageUrl: z.string().optional(),
-  status: z.enum(["AVAILABLE", "RENTED", "MAINTENANCE", "REMOVED"]),
+  status: z.string(),
+  listingStatus: z.string(),
 });
+
+// What an owner can set. REMOVED is an admin's call; RENTED is the rentals'.
+const LISTING_OPTIONS = [
+  { value: "PUBLISHED", label: "Published" },
+  { value: "PAUSED", label: "Paused (hidden, no new requests)" },
+  { value: "WITHDRAWN", label: "Withdrawn" },
+];
+const AVAILABILITY_OPTIONS = [
+  { value: "AVAILABLE", label: "Available" },
+  { value: "MAINTENANCE", label: "Maintenance" },
+];
 
 type EditItemFormData = z.infer<typeof editItemSchema>;
 
@@ -70,6 +82,7 @@ export default function EditItemPage() {
       deposit: "",
       imageUrl: "",
       status: "AVAILABLE",
+      listingStatus: "PUBLISHED",
     },
   });
 
@@ -87,6 +100,7 @@ export default function EditItemPage() {
       setValue("deposit", item.deposit ? String(item.deposit) : "");
       setValue("imageUrl", item.imageUrl || "");
       setValue("status", item.status);
+      setValue("listingStatus", item.listingStatus);
     }
   }, [item, setValue]);
 
@@ -104,13 +118,26 @@ export default function EditItemPage() {
           pricePerDay: parseFloat(data.pricePerDay),
           deposit: data.deposit ? parseFloat(data.deposit) : 0,
           imageUrl: data.imageUrl || undefined,
-          status: data.status,
+          // Sent only when changed: a status change is refused while a
+          // rental is confirmed or active.
+          status:
+            data.status !== item?.status
+              ? (data.status as "AVAILABLE" | "MAINTENANCE")
+              : undefined,
+          listingStatus:
+            data.listingStatus !== item?.listingStatus
+              ? (data.listingStatus as "PUBLISHED" | "PAUSED" | "WITHDRAWN")
+              : undefined,
         },
       });
       toast.success("Item updated successfully!");
       router.push(`/items/${id}`);
     } catch (error) {
-      toast.error("Failed to update item. Please try again.");
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : "Failed to update item. Please try again.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -205,31 +232,67 @@ export default function EditItemPage() {
           )}
         </div>
 
-        {/* Status */}
+        {/* Listing */}
         <div className="space-y-1.5">
-          <Label htmlFor="status">Status</Label>
-          <Controller
-            name="status"
-            control={control}
-            render={({ field }) => (
-              <Select onValueChange={field.onChange} value={field.value || ""}>
-                <SelectTrigger id="status">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(ITEM_STATUSES).map(([key, value]) => (
-                    <SelectItem key={key} value={value}>
-                      {value}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-          {errors.status && (
-            <p className="text-label-sm text-error">{errors.status.message}</p>
+          <Label htmlFor="listingStatus">Listing</Label>
+          {item.listingStatus === "REMOVED" ? (
+            <p className="text-body-sm text-on-surface-variant">
+              An admin removed this listing.
+            </p>
+          ) : (
+            <Controller
+              name="listingStatus"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  items={LISTING_OPTIONS}
+                  onValueChange={field.onChange}
+                  value={field.value || null}
+                >
+                  <SelectTrigger id="listingStatus">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LISTING_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
           )}
         </div>
+
+        {/* Availability: RENTED is set by rentals, so it is shown, not chosen */}
+        {(item.status === "AVAILABLE" || item.status === "MAINTENANCE") && (
+          <div className="space-y-1.5">
+            <Label htmlFor="status">Availability</Label>
+            <Controller
+              name="status"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  items={AVAILABILITY_OPTIONS}
+                  onValueChange={field.onChange}
+                  value={field.value || null}
+                >
+                  <SelectTrigger id="status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {AVAILABILITY_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </div>
+        )}
 
         {/* Campus */}
         <div className="space-y-1.5">

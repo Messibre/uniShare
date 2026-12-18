@@ -49,6 +49,21 @@ describe("GET /api/items", () => {
     );
   });
 
+  it("hides paused, withdrawn and removed listings from browse", async () => {
+    mockedFindMany.mockResolvedValue([]);
+    await GET(makeRequest("/api/items"));
+    const call = mockedFindMany.mock.calls[0][0] as any;
+    expect(call.where.listingStatus).toBe("PUBLISHED");
+  });
+
+  it("shows the owner every one of their listings, paused or not", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1" } as any);
+    mockedFindMany.mockResolvedValue([]);
+    await GET(makeRequest("/api/items", { searchParams: { mine: "true" } }));
+    const call = mockedFindMany.mock.calls[0][0] as any;
+    expect(call.where).toEqual({ ownerId: "u1" });
+  });
+
   it("applies a case-insensitive OR search across name/description", async () => {
     mockedFindMany.mockResolvedValue([]);
     const req = makeRequest("/api/items", { searchParams: { search: "bike" } });

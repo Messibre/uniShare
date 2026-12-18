@@ -7,6 +7,8 @@ import {
 } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 
+export type ListingStatus = "PUBLISHED" | "PAUSED" | "WITHDRAWN" | "REMOVED";
+
 interface Item {
   id: string;
   name: string;
@@ -21,6 +23,7 @@ interface Item {
   // Present only for signed-in viewers.
   meetingPoint?: string | null;
   status: "AVAILABLE" | "RENTED" | "MAINTENANCE" | "REMOVED";
+  listingStatus: ListingStatus;
   ownerType: "PLATFORM" | "EndUser";
   ownerId: string | null;
   owner?: {
@@ -65,7 +68,8 @@ interface CreateItemData {
 }
 
 interface UpdateItemData extends Partial<CreateItemData> {
-  status?: Item["status"];
+  status?: "AVAILABLE" | "MAINTENANCE";
+  listingStatus?: Exclude<ListingStatus, "REMOVED">;
 }
 
 export const itemKeys = {

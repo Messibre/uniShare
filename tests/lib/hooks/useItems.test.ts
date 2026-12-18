@@ -34,6 +34,7 @@ const mockItem = {
   imageUrl: "https://example.com/img.jpg",
   campusId: null,
   status: "AVAILABLE" as const,
+  listingStatus: "PUBLISHED" as const,
   ownerType: "EndUser" as const,
   ownerId: "user-1",
   createdAt: "2026-01-01T00:00:00.000Z",

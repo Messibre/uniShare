@@ -24,6 +24,7 @@ const item = {
   pricePerDay: 200,
   deposit: 50,
   status: "AVAILABLE",
+  listingStatus: "PUBLISHED",
   ownerId: "owner_1",
   owner: { fullName: "Owner" },
 };
@@ -103,5 +104,18 @@ describe("item page booking panel", () => {
     expect(
       await screen.findByText(/sign in to see the meeting point/i),
     ).toBeInTheDocument();
+  });
+
+  it("says a paused listing is paused and offers no Rent button", async () => {
+    signIn(true);
+    mockedApiClient.mockResolvedValue({
+      item: { ...item, listingStatus: "PAUSED" },
+    });
+    renderWithProviders(<ItemDetailPage />);
+
+    expect(await screen.findByText(/this item is currently/i)).toHaveTextContent(
+      /paused/i,
+    );
+    expect(screen.queryByRole("button", { name: /rent now/i })).not.toBeInTheDocument();
   });
 });

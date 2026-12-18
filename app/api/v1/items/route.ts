@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
+import { verificationRequired } from "@/lib/verification";
 import { createItemSchema } from "@/lib/validations";
 import { OwnerType, ItemStatus } from "@/lib/generated/prisma";
 import { getItems, InvalidCursorError } from "@/lib/items";
@@ -48,12 +49,8 @@ export async function POST(req: NextRequest) {
   try {
     const user = await requireAuth(req);
 
-    if (!user.isIdVerified) {
-      return NextResponse.json(
-        { error: "Must verify your ID before listing items" },
-        { status: 403 },
-      );
-    }
+    const unverified = verificationRequired(user, "Must verify your ID before listing items");
+    if (unverified) return unverified;
 
     const body = await req.json();
     const parsed = createItemSchema.safeParse(body);

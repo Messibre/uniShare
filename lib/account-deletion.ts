@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@/lib/generated/prisma";
+import { LAST_ADMIN } from "@/lib/auth-guard";
 
 /**
  * Deletes an account. The row stays, so rentals and payments keep their
@@ -11,16 +12,22 @@ export async function deleteAccount(userId: string) {
   return prisma.$transaction((tx) => anonymizeAccount(tx, userId));
 }
 
-/** deleteAccount inside a transaction the caller owns. */
+/**
+ * deleteAccount inside a transaction the caller owns. Throws LAST_ADMIN
+ * rather than delete the only admin who can still make changes.
+ */
 export async function anonymizeAccount(
   tx: Prisma.TransactionClient,
   userId: string,
 ) {
   const user = await tx.endUser.findUnique({
     where: { id: userId },
-    select: { id: true, email: true },
+    select: { id: true, email: true, role: true, isDemoAdmin: true },
   });
   if (!user) return false;
+  if (user.role === "ADMIN" && !user.isDemoAdmin) {
+    await refuseIfLastAdmin(tx, userId);
+  }
 
   await tx.endUser.update({
     where: { id: userId },
@@ -41,4 +48,18 @@ export async function anonymizeAccount(
   await tx.identityVerification.deleteMany({ where: { EndUserId: userId } });
   await tx.passwordResetToken.deleteMany({ where: { email: user.email } });
   return true;
+}
+
+/**
+ * Locks every active admin row first, so two admins deleting their accounts
+ * at the same time can't both see the other one and both go.
+ */
+async function refuseIfLastAdmin(tx: Prisma.TransactionClient, userId: string) {
+  const admins = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "uniShare"."EndUsers"
+    WHERE "role" = 'ADMIN' AND "deletedAt" IS NULL AND "isDemoAdmin" = false
+    FOR UPDATE`;
+  if (!admins.some((admin) => admin.id !== userId)) {
+    throw new Error(LAST_ADMIN);
+  }
 }

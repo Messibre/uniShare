@@ -34,6 +34,8 @@ export async function getCurrentUser(req: NextRequest) {
 }
 
 export const DEMO_READ_ONLY = "Demo mode: read-only";
+/** Thrown when a change would leave the site with no admin who can write. */
+export const LAST_ADMIN = "The last admin account cannot be deleted";
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
@@ -72,6 +74,9 @@ export function guardErrorResponse(error: unknown): NextResponse | null {
   }
   if (message === DEMO_READ_ONLY) {
     return NextResponse.json({ error: DEMO_READ_ONLY }, { status: 403 });
+  }
+  if (message === LAST_ADMIN) {
+    return NextResponse.json({ error: LAST_ADMIN }, { status: 409 });
   }
   return null;
 }

@@ -141,8 +141,8 @@ model Item {
   campusId    String?    // Pickup campus; null for generated items
   campus      Campus?    @relation(fields: [campusId], references: [id])
   imageUrl    String?    // Simple URL field for now (stretch goal: file upload)
-  pricePerDay Float      // Rental price in ETB per day
-  deposit     Float?     // Refundable deposit amount (optional)
+  pricePerDay Decimal    @db.Decimal(12, 2) // Rental price in ETB per day
+  deposit     Decimal?   @db.Decimal(12, 2) // Refundable deposit amount (optional)
   // Browse order: 0 = featured demo, 1 = other curated, 2 = generated load-test data
   sortRank    Int        @default(1) @db.SmallInt
   isSynthetic Boolean    @default(false)
@@ -176,7 +176,7 @@ model Rental {
   owner        EndUser         @relation("OwnerRentals", fields: [ownerId], references: [id])
   startDate    DateTime
   endDate      DateTime
-  totalPrice   Float        // Rental fee + deposit, computed at creation
+  totalPrice   Decimal      @db.Decimal(12, 2) // Rental fee + deposit, computed at creation
   status       RentalStatus @default(PENDING)
   deletedAt    DateTime?
   createdAt    DateTime     @default(now())
@@ -217,7 +217,7 @@ model Payment {
   EndUserId       String
   EndUser         EndUser           @relation(fields: [EndUserId], references: [id])
   txRef        String         @unique // Chapa transaction reference
-  amount       Float
+  amount       Decimal        @db.Decimal(12, 2)
   type         PaymentType
   status       PaymentStatus  @default(PENDING)
   metadata     Json?          // Extra data from Chapa (e.g., `ref_id`, `payment_method`)

@@ -3,7 +3,8 @@
 import { AlertTriangle, ChevronRight, CircleCheck } from "lucide-react";
 import { useAdminAttention } from "@/lib/hooks/useAdmin";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency, formatDate } from "@/lib/utils/format";
+import { formatDate } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
 
 function plural(count: number, one: string, many: string) {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
@@ -85,7 +86,7 @@ export function AdminAttentionQueue({
               <ul className="space-y-0.5 text-label-sm text-on-surface-variant">
                 {data.refunds.map((p) => (
                   <li key={p.id} className="tabular-nums">
-                    {p.txRef} · {formatCurrency(p.amount)} · {p.EndUser.fullName}{" "}
+                    {p.txRef} · {formatMoney(p.amount)} · {p.EndUser.fullName}{" "}
                     ({p.EndUser.email}) · {formatDate(p.createdAt)}
                   </li>
                 ))}

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Search, X } from "lucide-react";
 import { useBrowseItems, type ItemsPage } from "@/lib/hooks/useItems";
 import { ITEM_CATEGORIES } from "@/lib/utils/constants";
-import { formatCurrency } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import {
@@ -325,7 +325,7 @@ export function ItemsList({ initialData }: ItemsListProps) {
                 </p>
                 <div className="flex items-center justify-between pt-2">
                   <span className="text-h3 font-h3 text-on-surface">
-                    {formatCurrency(item.pricePerDay)}
+                    {formatMoney(item.pricePerDay)}
                     <span className="text-body-sm font-normal text-on-surface-variant">
                       /day
                     </span>

@@ -5,6 +5,7 @@ import { createRentalSchema } from "@/lib/validations";
 import { RentalStatus } from "@/lib/generated/prisma";
 import { logger } from "@/lib/logger";
 import { expireUnpaidRentals } from "@/lib/rental-expiry";
+import { rentalPrice } from "@/lib/money";
 
 const ALREADY_BOOKED = "Item is already booked for these dates";
 
@@ -102,7 +103,7 @@ export async function POST(req: NextRequest) {
     const days = Math.ceil(
       (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24),
     );
-    const totalPrice = days * item.pricePerDay + (item.deposit || 0);
+    const totalPrice = rentalPrice(item, days).total;
 
     // Platform items have no owner; an admin acts as the owner so the rental
     // can be activated and returned from the admin side.

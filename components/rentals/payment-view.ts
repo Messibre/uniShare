@@ -1,4 +1,5 @@
 import type { Payment, Rental } from "@/lib/hooks/useRentals";
+import { moneyEquals, rentalPrice } from "@/lib/money";
 
 // Must match UNPAID_RENTAL_TTL_MS in lib/rental-expiry.ts (server-only, it
 // imports Prisma); tests/lib/payment-view.test.ts keeps them equal.
@@ -72,9 +73,8 @@ export function priceBreakdown(
   const days = Math.ceil(
     (Date.parse(rental.endDate) - Date.parse(rental.startDate)) / 86_400_000,
   );
-  const deposit = rental.item.deposit ?? 0;
-  const subtotal = days * rental.item.pricePerDay;
+  const { subtotal, deposit, total } = rentalPrice(rental.item, days);
   // The owner may have changed the price since the booking.
-  if (subtotal + deposit !== rental.totalPrice) return null;
+  if (!moneyEquals(total, rental.totalPrice)) return null;
   return { days, pricePerDay: rental.item.pricePerDay, subtotal, deposit };
 }

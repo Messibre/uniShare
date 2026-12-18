@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "./env";
 import { logger } from "./logger";
+import { moneyEquals, moneyString, parseMoney, type Money } from "./money";
 
 const CHAPA_BASE_URL = "https://api.chapa.co/v1";
 const CHAPA_SECRET_KEY = env.CHAPA_SECRET_KEY;
@@ -38,7 +39,7 @@ export function verifyWebhookSignature(
 }
 
 export interface InitializePaymentParams {
-  amount: number;
+  amount: Money;
   currency: string;
   tx_ref: string; //  unique reference
   email: string;
@@ -95,7 +96,7 @@ export async function initializeChapaPayment(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      amount: amount.toString(),
+      amount: moneyString(amount),
       currency,
       tx_ref,
       email,
@@ -171,15 +172,15 @@ export async function verifyChapaPayment(
  */
 export function isPaymentValid(
   verification: VerifyPaymentResponse,
-  expectedAmount: number,
+  expectedAmount: Money,
   expectedCurrency: string = "ETB",
 ): boolean {
   if (verification.status !== "success") {
     return false;
   }
 
-  const verifiedAmount = parseFloat(verification.amount);
-  if (verifiedAmount !== expectedAmount) {
+  const verifiedAmount = parseMoney(verification.amount);
+  if (verifiedAmount === null || !moneyEquals(verifiedAmount, expectedAmount)) {
     return false;
   }
 

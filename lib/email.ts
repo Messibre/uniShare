@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { logger } from "./logger";
+import { formatMoney, type Money } from "./money";
 
 let resendClient: Resend | null = null;
 
@@ -59,7 +60,7 @@ export async function sendPaymentConfirmationEmail({
   itemName: string;
   startDate: Date;
   endDate: Date;
-  amount: number;
+  amount: Money;
 }) {
   const subject = `UniShare - Rental Confirmed: ${itemName}`;
 
@@ -94,7 +95,7 @@ export async function sendPaymentConfirmationEmail({
           <h3>Rental Details</h3>
           <p><strong>Item:</strong> ${itemName}</p>
           <p><strong>Dates:</strong> ${startFormatted} → ${endFormatted}</p>
-          <p><strong>Total Paid:</strong> ${amount} ETB</p>
+          <p><strong>Total Paid:</strong> ${formatMoney(amount)}</p>
           <p><strong>Rental ID:</strong> ${rentalId}</p>
         </div>
 

@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import type { PrismaClient } from "../lib/generated/prisma";
 import { ITEM_CATEGORIES } from "../lib/utils/constants.ts";
+import { rentalPrice } from "../lib/money.ts";
 
 export type DemoItem = {
   id: string;
@@ -108,7 +109,7 @@ export function demoRentals(items: DemoItem[], now: Date) {
     const startDate = new Date(startOfDay + plan.startIn * DAY);
     const endDate = new Date(startOfDay + plan.endIn * DAY);
     const days = Math.ceil((endDate.getTime() - startDate.getTime()) / DAY);
-    const totalPrice = days * item.pricePerDay + item.deposit;
+    const totalPrice = rentalPrice(item, days).total;
     const id = `demo-rental-${n + 1}`;
     return {
       id,

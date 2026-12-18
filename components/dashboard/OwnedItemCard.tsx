@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Package, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatCurrency } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
 import { getItemStatusColor } from "@/lib/utils/status";
 import { SafeImage } from "@/components/shared/SafeImage";
 
@@ -58,7 +58,7 @@ export function OwnedItemCard({
       </div>
       <div className="mt-auto flex items-center justify-between border-t border-outline-variant px-4 py-3">
         <span className="text-body-lg font-semibold text-primary">
-          {formatCurrency(pricePerDay)}
+          {formatMoney(pricePerDay)}
           <span className="text-label-sm font-normal text-on-surface-variant">
             {" "}
             / day

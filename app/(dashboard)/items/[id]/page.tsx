@@ -14,7 +14,7 @@ import { format, differenceInDays } from "date-fns";
 import { useItem } from "@/lib/hooks/useItems";
 import { useCreateRental } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { formatCurrency } from "@/lib/utils/format";
+import { formatMoney, rentalPrice } from "@/lib/money";
 import { ROUTES } from "@/lib/utils/constants";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -49,7 +49,7 @@ export default function ItemDetailPage() {
     const days = differenceInDays(end, start);
     return {
       days,
-      total: days * item.pricePerDay + (item.deposit || 0),
+      total: rentalPrice(item, days).total,
     };
   }, [startDate, endDate, item]);
 
@@ -251,7 +251,7 @@ export default function ItemDetailPage() {
           </div>
           <div className="shrink-0 text-right">
             <span className="text-h2 font-h2 text-primary">
-              {formatCurrency(item.pricePerDay)}
+              {formatMoney(item.pricePerDay)}
             </span>
             <span className="block text-body-sm text-on-surface-variant">
               per day
@@ -267,7 +267,7 @@ export default function ItemDetailPage() {
           <div className="flex items-center justify-between rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
             <span className="text-on-surface-variant">Refundable deposit</span>
             <span className="font-medium text-on-surface">
-              {formatCurrency(item.deposit as number)}
+              {formatMoney(item.deposit as number)}
             </span>
           </div>
         )}
@@ -369,7 +369,7 @@ export default function ItemDetailPage() {
                       {hasDeposit ? " + deposit" : ""}
                     </span>
                     <span className="text-body-lg font-semibold text-on-surface">
-                      {formatCurrency(total.total)}
+                      {formatMoney(total.total)}
                     </span>
                   </>
                 ) : (

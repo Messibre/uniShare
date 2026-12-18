@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseMoney } from "@/lib/money";
 
 // Only images uploaded to our own Cloudinary account are accepted. The host
 // alone is not enough: anyone can serve images from their own account on
@@ -77,13 +78,19 @@ export const loginSchema = z.object({
   email: z.email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
 });
+// An ETB amount the money columns hold exactly: whole santim, at most
+// 9,999,999,999.99.
+const amountSchema = z
+  .number()
+  .refine((value) => parseMoney(value) !== null, "Use at most two decimals");
+
 // Item schemas
 export const createItemSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters").max(120),
   description: z.string().max(2000).optional(),
   category: z.string().min(1, "Category is required"),
-  pricePerDay: z.number().positive("Price must be greater than 0"),
-  deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
+  pricePerDay: amountSchema.positive("Price must be greater than 0"),
+  deposit: amountSchema.nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
   ownerType: z.enum(["PLATFORM", "USER"]).default("USER"),
 });
@@ -92,8 +99,8 @@ export const updateItemSchema = z.object({
   name: z.string().min(3).max(120).optional(),
   description: z.string().max(2000).optional(),
   category: z.string().optional(),
-  pricePerDay: z.number().positive().optional(),
-  deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
+  pricePerDay: amountSchema.positive().optional(),
+  deposit: amountSchema.nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
   status: z.enum(["AVAILABLE", "MAINTENANCE", "REMOVED"]).optional(),
 });

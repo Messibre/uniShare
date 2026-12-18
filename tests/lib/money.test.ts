@@ -48,8 +48,8 @@ describe("arithmetic", () => {
   });
 
   it("multiplies by a whole number of days without drift", () => {
-    expect(33.33 * 3).not.toBe(99.99);
-    expect(multiplyMoney(33.33, 3)).toBe(99.99);
+    expect(4.35 * 3).not.toBe(13.05);
+    expect(multiplyMoney(4.35, 3)).toBe(13.05);
     expect(multiplyMoney(0.1, 3)).toBe(0.3);
   });
 
@@ -68,7 +68,7 @@ describe("arithmetic", () => {
   });
 
   it("compares amounts exactly", () => {
-    expect(moneyEquals(new Prisma.Decimal("99.99"), multiplyMoney(33.33, 3))).toBe(true);
+    expect(moneyEquals(new Prisma.Decimal("13.05"), multiplyMoney(4.35, 3))).toBe(true);
     expect(moneyEquals(99.99, 100)).toBe(false);
   });
 });
@@ -103,10 +103,11 @@ describe("percentOf", () => {
 
 describe("rentalPrice", () => {
   it("is days times the daily price, plus the deposit", () => {
-    expect(rentalPrice({ pricePerDay: 33.33, deposit: 0.01 }, 3)).toEqual({
-      subtotal: 99.99,
+    // As floats, 4.35 * 3 + 0.01 is 13.059999999999999.
+    expect(rentalPrice({ pricePerDay: 4.35, deposit: 0.01 }, 3)).toEqual({
+      subtotal: 13.05,
       deposit: 0.01,
-      total: 100,
+      total: 13.06,
     });
   });
 

@@ -5,8 +5,9 @@ import { LAST_ADMIN } from "@/lib/auth-guard";
 /**
  * Deletes an account. The row stays, so rentals and payments keep their
  * renter and owner for accounting, but everything that identifies the
- * person is removed. The placeholder email keeps the unique index happy
- * and frees the real address for a new sign-up.
+ * person is removed and their listings come off the site. The placeholder
+ * email keeps the unique index happy and frees the real address for a new
+ * sign-up.
  */
 export async function deleteAccount(userId: string) {
   return prisma.$transaction((tx) => anonymizeAccount(tx, userId));
@@ -38,6 +39,8 @@ export async function anonymizeAccount(
       phone: null,
       // Not a bcrypt hash, so no password can ever match it.
       passwordHash: "!",
+      // The ID check is deleted below, so nothing verifies this account.
+      isIdVerified: false,
     },
   });
   await tx.refreshToken.updateMany({
@@ -47,6 +50,11 @@ export async function anonymizeAccount(
   // The Fayda ID number is personal data too.
   await tx.identityVerification.deleteMany({ where: { EndUserId: userId } });
   await tx.passwordResetToken.deleteMany({ where: { email: user.email } });
+  // Nobody can hand over or answer for these items any more.
+  await tx.item.updateMany({
+    where: { ownerId: userId, status: { not: "REMOVED" } },
+    data: { status: "REMOVED" },
+  });
   return true;
 }
 

@@ -28,6 +28,16 @@ describe("deleteAccount()", () => {
       email: "deleted-u1@deleted.invalid",
       phone: null,
       passwordHash: "!",
+      isIdVerified: false,
+    });
+  });
+
+  it("takes every listing of the deleted user off the site", async () => {
+    await deleteAccount("u1");
+
+    expect(prismaMock.item.updateMany).toHaveBeenCalledWith({
+      where: { ownerId: "u1", status: { not: "REMOVED" } },
+      data: { status: "REMOVED" },
     });
   });
 
@@ -50,6 +60,7 @@ describe("deleteAccount()", () => {
     vi.mocked(prismaMock.endUser.findUnique).mockResolvedValue(null);
     expect(await deleteAccount("nope")).toBe(false);
     expect(prismaMock.endUser.update).not.toHaveBeenCalled();
+    expect(prismaMock.item.updateMany).not.toHaveBeenCalled();
   });
 });
 
@@ -71,6 +82,7 @@ describe("deleteAccount() for admins", () => {
     await expect(deleteAccount("a1")).rejects.toThrow(LAST_ADMIN);
     expect(prismaMock.endUser.update).not.toHaveBeenCalled();
     expect(prismaMock.refreshToken.updateMany).not.toHaveBeenCalled();
+    expect(prismaMock.item.updateMany).not.toHaveBeenCalled();
   });
 
   it("deletes an admin while another active admin remains", async () => {

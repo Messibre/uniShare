@@ -18,7 +18,7 @@ import { makeRequest, ctx } from "@/tests/test/helpers";
 const mockedRequireAuth = vi.mocked(requireAuth);
 const mockedFindUnique = vi.mocked(prisma.rental.findUnique);
 const mockedRentalUpdateMany = vi.mocked(prisma.rental.updateMany);
-const mockedItemUpdate = vi.mocked(prisma.item.update);
+const mockedItemUpdate = vi.mocked(prisma.item.updateMany);
 const mockedStatusLogCreate = vi.mocked(prisma.rentalStatusLog.create);
 
 function rental(overrides: Partial<Record<string, any>> = {}) {
@@ -41,7 +41,7 @@ function setUp(rentalRecord: any) {
   vi.mocked(prisma.$transaction).mockImplementation(((fn: any) =>
     fn(prisma)) as any);
   mockedRentalUpdateMany.mockResolvedValue({ count: 1 } as any);
-  mockedItemUpdate.mockResolvedValue({} as any);
+  mockedItemUpdate.mockResolvedValue({ count: 1 } as any);
   mockedStatusLogCreate.mockResolvedValue({} as any);
   vi.mocked(prisma.payment.findFirst).mockResolvedValue({
     id: "pay_1",
@@ -221,7 +221,7 @@ describe("PATCH /api/rentals/[id]/status", () => {
 
     expect(res.status).toBe(200);
     expect(mockedItemUpdate).toHaveBeenCalledWith({
-      where: { id: "item_1" },
+      where: { id: "item_1", status: { not: "REMOVED" } },
       data: { status: "RENTED" },
     });
   });
@@ -357,9 +357,32 @@ describe("PATCH /api/rentals/[id]/status", () => {
     );
 
     expect(mockedItemUpdate).toHaveBeenCalledWith({
-      where: { id: "item_1" },
+      where: { id: "item_1", status: { not: "REMOVED" } },
       data: { status: "AVAILABLE" },
     });
+  });
+
+  it("keeps a removed listing removed when its rental is returned", async () => {
+    // A listing is REMOVED mid-rental when its owner deletes their account.
+    mockedRequireAuth.mockResolvedValue({
+      id: "admin_1",
+      role: "ADMIN",
+    } as any);
+    setUp(rental({ status: "ACTIVE" }));
+
+    const res = await PATCH(
+      makeRequest("/api/rentals/rental_1/status", {
+        method: "PATCH",
+        body: { status: "RETURNED" },
+      }),
+      ctx({ id: "rental_1" }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(prisma.item.update).not.toHaveBeenCalled();
+    for (const [args] of mockedItemUpdate.mock.calls as any[]) {
+      expect(args.where.status).toEqual({ not: "REMOVED" });
+    }
   });
 
   it("frees the item back to AVAILABLE when a CONFIRMED rental is cancelled", async () => {
@@ -378,7 +401,7 @@ describe("PATCH /api/rentals/[id]/status", () => {
     );
 
     expect(mockedItemUpdate).toHaveBeenCalledWith({
-      where: { id: "item_1" },
+      where: { id: "item_1", status: { not: "REMOVED" } },
       data: { status: "AVAILABLE" },
     });
   });

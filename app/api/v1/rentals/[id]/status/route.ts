@@ -130,7 +130,8 @@ export async function PATCH(
 
     // Only CONFIRMED/ACTIVE/OVERDUE rentals hold the item as RENTED, so only
     // they release it. Cancelling a PENDING request must not free an item that
-    // another confirmed rental holds.
+    // another confirmed rental holds. A REMOVED listing (taken down, or its
+    // owner deleted their account) stays removed either way.
     const releasesItem =
       (newStatus === "CANCELLED" && rental.status === "CONFIRMED") ||
       newStatus === "RETURNED";
@@ -148,15 +149,15 @@ export async function PATCH(
       if (count === 0) return null;
 
       if (newStatus === "CONFIRMED") {
-        await tx.item.update({
-          where: { id: rental.itemId },
+        await tx.item.updateMany({
+          where: { id: rental.itemId, status: { not: "REMOVED" } },
           data: { status: "RENTED" },
         });
       }
 
       if (releasesItem) {
-        await tx.item.update({
-          where: { id: rental.itemId },
+        await tx.item.updateMany({
+          where: { id: rental.itemId, status: { not: "REMOVED" } },
           data: { status: "AVAILABLE" },
         });
       }

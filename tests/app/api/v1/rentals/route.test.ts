@@ -268,6 +268,24 @@ describe("POST /api/rentals", () => {
     expect(call.data.ownerId).toBe("owner_1");
   });
 
+  it("computes totalPrice exactly, with no floating-point drift", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", isIdVerified: true } as any);
+    mockedItemFindUnique.mockResolvedValue({
+      ...availableItem,
+      pricePerDay: 19.99,
+      deposit: 0.01,
+    } as any);
+    mockedRentalFindFirst.mockResolvedValue(null);
+    mockedRentalCreate.mockResolvedValue({ id: "rental_new" } as any);
+    mockedStatusLogCreate.mockResolvedValue({} as any);
+
+    await POST(makeRequest("/api/rentals", { method: "POST", body: validBody }));
+
+    const call = mockedRentalCreate.mock.calls[0][0] as any;
+    // As floats, 2 * 19.99 + 0.01 is 39.989999999999995.
+    expect(call.data.totalPrice).toBe(39.99);
+  });
+
   it("treats a missing deposit as 0 when computing totalPrice", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "u1",

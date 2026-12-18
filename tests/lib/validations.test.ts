@@ -156,6 +156,17 @@ describe("createItemSchema", () => {
     expect(createItemSchema.safeParse({ ...valid, deposit: 0 }).success).toBe(true);
   });
 
+  it("rejects amounts finer than one santim, which the database would round", () => {
+    expect(createItemSchema.safeParse({ ...valid, pricePerDay: 12.345 }).success).toBe(false);
+    expect(createItemSchema.safeParse({ ...valid, deposit: 0.001 }).success).toBe(false);
+    expect(updateItemSchema.safeParse({ pricePerDay: 12.345 }).success).toBe(false);
+    expect(createItemSchema.safeParse({ ...valid, pricePerDay: 12.35 }).success).toBe(true);
+  });
+
+  it("rejects amounts too large to store", () => {
+    expect(createItemSchema.safeParse({ ...valid, pricePerDay: 1e10 }).success).toBe(false);
+  });
+
   it("rejects a non-numeric pricePerDay", () => {
     const result = createItemSchema.safeParse({ ...valid, pricePerDay: "50" });
     expect(result.success).toBe(false);

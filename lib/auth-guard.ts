@@ -20,6 +20,7 @@ export async function getCurrentUser(req: NextRequest) {
         role: true,
         phone: true,
         isIdVerified: true,
+        isDemoAdmin: true,
         createdAt: true,
         deletedAt: true,
       },
@@ -32,18 +33,45 @@ export async function getCurrentUser(req: NextRequest) {
   }
 }
 
+export const DEMO_READ_ONLY = "Demo mode: read-only";
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Any signed-in user. The demo login (shared with visitors) may read but is
+ * refused every write, here, so no route can forget the check: otherwise a
+ * visitor could change its password or delete it and lock everyone out.
+ */
 export async function requireAuth(req: NextRequest) {
   const user = await getCurrentUser(req);
   if (!user) {
     throw new Error("Unauthorized");
   }
+  if (user.isDemoAdmin && !READ_METHODS.has(req.method)) {
+    throw new Error(DEMO_READ_ONLY);
+  }
   return user;
 }
 
+/** Admins only. Writes by the demo admin are refused in requireAuth. */
 export async function requireAdmin(req: NextRequest) {
   const user = await requireAuth(req);
   if (user.role !== "ADMIN") {
     throw new Error("Forbidden – Admin access required");
   }
   return user;
+}
+
+/** The response for an error thrown by the guards above, or null if it is another error. */
+export function guardErrorResponse(error: unknown): NextResponse | null {
+  const message = error instanceof Error ? error.message : "";
+  if (message === "Unauthorized") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (message === "Forbidden – Admin access required") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  if (message === DEMO_READ_ONLY) {
+    return NextResponse.json({ error: DEMO_READ_ONLY }, { status: 403 });
+  }
+  return null;
 }

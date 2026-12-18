@@ -1,17 +1,31 @@
 "use client";
 
-import { ShieldAlert } from "lucide-react";
+import { useState } from "react";
+import { Eye, ShieldAlert } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { useAdminStats } from "@/lib/hooks/useAdmin";
+import { useAdminReadOnly, useAdminStats } from "@/lib/hooks/useAdmin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminStatsGrid } from "@/components/admin/AdminStatsGrid";
-import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
+import {
+  AdminUsersPanel,
+  type VerifiedFilter,
+} from "@/components/admin/AdminUsersPanel";
+import { AdminAttentionQueue } from "@/components/admin/AdminAttentionQueue";
 import { AdminRentalsPanel } from "@/components/admin/AdminRentalsPanel";
 import { PlatformItemForm } from "@/components/admin/PlatformItemForm";
+import { AdminAuditPanel } from "@/components/admin/AdminAuditPanel";
+import { AdminPlatformItemsPanel } from "@/components/admin/AdminPlatformItemsPanel";
 
 export default function AdminPage() {
   const { user } = useAuthStore();
   const { data: stats, isLoading: statsLoading } = useAdminStats();
+  const readOnly = useAdminReadOnly();
+  // Which tab is open, and the filter a shortcut (queue, stat card) opened it
+  // with. `opened` remounts the panel so a shortcut applies even when its tab
+  // is already open.
+  const [view, setView] = useState({ tab: "users", filter: "", opened: 0 });
+  const open = (tab: string, filter = "") =>
+    setView((v) => ({ tab, filter, opened: v.opened + 1 }));
 
   if (user?.role !== "ADMIN") {
     return (
@@ -41,25 +55,65 @@ export default function AdminPage() {
         </p>
       </header>
 
-      <AdminStatsGrid stats={stats} isLoading={statsLoading} />
+      {readOnly && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4"
+        >
+          <Eye
+            className="mt-0.5 h-5 w-5 shrink-0 text-warning"
+            aria-hidden="true"
+          />
+          <div className="space-y-1">
+            <p className="font-medium text-on-surface">
+              You are in read-only demo mode
+            </p>
+            <p className="text-body-sm text-on-surface-variant">
+              Look around freely. Verifying, removing and creating are turned
+              off for this account.
+            </p>
+          </div>
+        </div>
+      )}
 
-      <Tabs defaultValue="users" className="flex w-full flex-col">
+      <AdminAttentionQueue onOpen={open} />
+
+      <AdminStatsGrid stats={stats} isLoading={statsLoading} onOpen={open} />
+
+      <Tabs
+        value={view.tab}
+        onValueChange={(tab) => setView((v) => ({ ...v, tab, filter: "" }))}
+        className="flex w-full flex-col"
+      >
         <TabsList className="bg-surface-container-low">
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="rentals">Rentals</TabsTrigger>
           <TabsTrigger value="platform">Platform items</TabsTrigger>
+          <TabsTrigger value="audit">Activity</TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
-          <AdminUsersPanel />
+          <AdminUsersPanel
+            key={view.opened}
+            readOnly={readOnly}
+            initialFilter={(view.filter || "all") as VerifiedFilter}
+          />
         </TabsContent>
 
         <TabsContent value="rentals" className="mt-6">
-          <AdminRentalsPanel />
+          <AdminRentalsPanel
+            key={view.opened}
+            initialStatus={view.filter || "all"}
+          />
         </TabsContent>
 
-        <TabsContent value="platform" className="mt-6">
-          <PlatformItemForm />
+        <TabsContent value="platform" className="mt-6 space-y-8">
+          <AdminPlatformItemsPanel />
+          <PlatformItemForm readOnly={readOnly} />
+        </TabsContent>
+
+        <TabsContent value="audit" className="mt-6">
+          <AdminAuditPanel />
         </TabsContent>
       </Tabs>
     </div>

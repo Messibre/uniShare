@@ -10,6 +10,7 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useRegister } from "@/lib/hooks/useAuth";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { ROUTES } from "@/lib/utils/constants";
+import { PHONE_ERROR, normalizeEthiopianPhone } from "@/lib/validations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,7 +20,13 @@ const registerSchema = z
   .object({
     fullName: z.string().min(2, "Full name is required"),
     email: z.string().email("Please enter a valid email address"),
-    phone: z.string().optional(),
+    phone: z
+      .string()
+      .optional()
+      .refine(
+        (v) => !v?.trim() || normalizeEthiopianPhone(v) !== null,
+        PHONE_ERROR,
+      ),
     password: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(1, "Please confirm your password"),
     // Honeypot: hidden from real users, must remain empty
@@ -153,6 +160,11 @@ export default function RegisterPage() {
               autoComplete="tel"
               {...register("phone")}
             />
+            {errors.phone && (
+              <p className="text-label-sm text-error mt-1">
+                {errors.phone.message}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">

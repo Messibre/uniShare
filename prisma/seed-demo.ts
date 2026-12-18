@@ -1,7 +1,8 @@
 /**
- * Seeds the 50 curated demo listings from prisma/demo-items.json and their
- * four demo owners. Safe to run repeatedly: every row is upserted by its
- * fixed id, and an item's status is never reset.
+ * Seeds the 50 curated demo listings from prisma/demo-items.json, their
+ * four demo owners, and three rentals between those owners (one awaiting
+ * payment, one paid, one returned). Safe to run repeatedly: every row is
+ * upserted by its fixed id, and an item's or rental's status is never reset.
  *
  *   DEMO_USER_PASSWORD=... npm run seed:demo
  *
@@ -38,7 +39,9 @@ export function assertSafeToRun(nodeEnv: string | undefined, args: string[]) {
 }
 
 export function cloudNameFrom(cloudinaryUrl: string | undefined) {
-  const cloudName = cloudinaryUrl?.match(/^cloudinary:\/\/[^@]+@([^/?#]+)$/)?.[1];
+  // Cloud names are letters, digits, "-" and "_". Anything else (an "=" from
+  // a fused env line, say) would be baked into every image URL.
+  const cloudName = cloudinaryUrl?.match(/^cloudinary:\/\/[^@]+@([A-Za-z0-9_-]+)$/)?.[1];
   if (!cloudName) {
     throw new Error("CLOUDINARY_URL must look like cloudinary://key:secret@cloud_name");
   }
@@ -80,6 +83,57 @@ export function demoOwners(items: DemoItem[]) {
   }));
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+// Each row: rental state, then days from now to the start and the end.
+const DEMO_RENTAL_PLAN = [
+  { status: "PENDING", startIn: 3, endIn: 5 },
+  { status: "CONFIRMED", startIn: 1, endIn: 4 },
+  { status: "RETURNED", startIn: -10, endIn: -7 },
+] as const;
+
+/**
+ * Rentals of the first student-owned items, each booked by the next demo
+ * student, priced as POST /rentals prices them. The paid ones carry their
+ * successful payment. Ids are fixed; only the dates move with `now`.
+ */
+export function demoRentals(items: DemoItem[], now: Date) {
+  const students = demoOwners(items).map((o) => o.id);
+  const studentItems = items.filter((i) => i.owner !== PLATFORM_OWNER);
+  const startOfDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+
+  return DEMO_RENTAL_PLAN.map((plan, n) => {
+    const item = studentItems[n];
+    const renterId = students[(students.indexOf(item.owner) + 1) % students.length];
+    const startDate = new Date(startOfDay + plan.startIn * DAY);
+    const endDate = new Date(startOfDay + plan.endIn * DAY);
+    const days = Math.ceil((endDate.getTime() - startDate.getTime()) / DAY);
+    const totalPrice = days * item.pricePerDay + item.deposit;
+    const id = `demo-rental-${n + 1}`;
+    return {
+      id,
+      itemId: item.id,
+      ownerId: item.owner,
+      renterId,
+      startDate,
+      endDate,
+      totalPrice,
+      status: plan.status,
+      payment:
+        plan.status === "PENDING"
+          ? null
+          : {
+              id: `demo-payment-${n + 1}`,
+              txRef: `demo_${id}`,
+              EndUserId: renterId,
+              amount: totalPrice,
+              type: "RENTAL_FEE" as const,
+              status: "SUCCESS" as const,
+            },
+    };
+  });
+}
+
 async function main() {
   await import("dotenv/config");
   assertSafeToRun(process.env.NODE_ENV, process.argv.slice(2));
@@ -95,6 +149,7 @@ async function main() {
   ) as { items: DemoItem[] };
   const records = items.map((item) => toItemRecord(item, cloudName));
   const owners = demoOwners(items);
+  const rentals = demoRentals(items, new Date());
 
   const bcrypt = (await import("bcrypt")).default;
   const { PrismaPg } = await import("@prisma/adapter-pg");
@@ -105,7 +160,7 @@ async function main() {
     adapter: new PrismaPg({ connectionString: databaseUrl }),
   });
 
-  console.log(`Seeding ${owners.length} owners and ${records.length} items into ${new URL(databaseUrl).host}`);
+  console.log(`Seeding ${owners.length} owners, ${records.length} items and ${rentals.length} rentals into ${new URL(databaseUrl).host}`);
   try {
     const passwordHash = await bcrypt.hash(password, 10);
     for (const { id, ...owner } of owners) {
@@ -122,7 +177,19 @@ async function main() {
         update: record,
       });
     }
-    console.log("Done.");
+    for (const { id, payment, status, ...rental } of rentals) {
+      // An existing rental keeps its status and dates: the app may have moved it on.
+      await prisma.rental.upsert({ where: { id }, create: { id, status, ...rental }, update: {} });
+      if (payment) {
+        const { id: paymentId, ...paymentRecord } = payment;
+        await prisma.payment.upsert({
+          where: { id: paymentId },
+          create: { id: paymentId, rentalId: id, ...paymentRecord },
+          update: {},
+        });
+      }
+    }
+    console.log(`Seeded ${rentals.length} rentals. Done.`);
   } finally {
     await prisma.$disconnect();
   }

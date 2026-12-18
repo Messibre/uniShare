@@ -1,0 +1,106 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { screen } from "@testing-library/react";
+import { renderWithProviders } from "@/tests/helpers/render";
+import { useAuthStore } from "@/lib/stores/auth-store";
+
+vi.mock("@/lib/api-client", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api-client")>(
+    "@/lib/api-client",
+  );
+  return { ApiError: actual.ApiError, apiClient: vi.fn() };
+});
+import { apiClient } from "@/lib/api-client";
+const mockedApiClient = vi.mocked(apiClient);
+
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ id: "r1" }),
+  useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+}));
+
+import RentalDetailPage from "@/app/(dashboard)/rentals/[id]/page";
+
+const rental = {
+  id: "r1",
+  itemId: "i1",
+  renterId: "renter_1",
+  ownerId: "owner_1",
+  startDate: "2099-01-10T00:00:00.000Z",
+  endDate: "2099-01-12T00:00:00.000Z",
+  totalPrice: 450,
+  status: "PENDING",
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 200, deposit: 50 },
+  renter: { id: "renter_1", fullName: "Jane Doe", email: "jane@aau.edu.et" },
+  statusLogs: [],
+  payments: [
+    {
+      id: "p1",
+      amount: 450,
+      status: "FAILED",
+      type: "RENTAL_FEE",
+      txRef: "ush_0123456789abcdef0123456789abc123",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      metadata: { failure_status: "failed" },
+    },
+  ],
+};
+
+function signIn(id: string, role: "STUDENT" | "ADMIN" = "STUDENT") {
+  useAuthStore.setState({
+    user: {
+      id,
+      fullName: "Someone",
+      email: "s@aau.edu.et",
+      role,
+      isIdVerified: true,
+    },
+    isAuthenticated: true,
+    isLoading: false,
+  });
+}
+
+describe("rental page payment panel", () => {
+  beforeEach(() => {
+    mockedApiClient.mockReset();
+    mockedApiClient.mockResolvedValue({ rental });
+  });
+
+  it("shows the renter the last attempt's outcome and a way to retry", async () => {
+    signIn("renter_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByText(/payment failed/i)).toBeInTheDocument();
+    expect(screen.getByText(/chapa could not take the payment/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /try again/i })).toBeEnabled();
+  });
+
+  it("shows the owner the payment state but no pay button", async () => {
+    signIn("owner_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByText(/payment failed/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /try again|pay/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("rental page status actions", () => {
+  const confirmed = { ...rental, status: "CONFIRMED", payments: [] };
+
+  beforeEach(() => {
+    mockedApiClient.mockReset();
+    mockedApiClient.mockResolvedValue({ rental: confirmed });
+  });
+
+  it("shows the renter only what a renter may do", async () => {
+    signIn("renter_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByRole("button", { name: /^cancel$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /activate/i })).not.toBeInTheDocument();
+  });
+
+  it("shows an admin the owner's actions too", async () => {
+    signIn("admin_1", "ADMIN");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByRole("button", { name: /activate/i })).toBeInTheDocument();
+  });
+});

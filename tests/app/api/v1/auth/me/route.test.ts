@@ -5,7 +5,8 @@ vi.mock("@/lib/prisma", () => ({
   default: prismaMock,
 }));
 
-vi.mock("@/lib/auth-guard", () => ({
+vi.mock("@/lib/auth-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAuth: vi.fn(),
 }));
 vi.mock("@/lib/auth", async () => {
@@ -141,6 +142,54 @@ describe("PATCH /api/auth/me", () => {
       data: { fullName: "New Name" },
       select: expect.any(Object),
     });
+  });
+
+  it("stores an updated phone in +251 form", async () => {
+    (requireAuth as any).mockResolvedValue(mockUser);
+    prismaMock.endUser.update.mockResolvedValue(mockUser);
+
+    const req = makeRequest("/api/auth/me", {
+      method: "PATCH",
+      body: { phone: "0711223344" },
+    });
+
+    const res = await PATCH(req);
+    expect(res.status).toBe(200);
+    expect(prismaMock.endUser.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { phone: "+251711223344" } }),
+    );
+  });
+
+  it("clears the phone when it is sent empty", async () => {
+    (requireAuth as any).mockResolvedValue(mockUser);
+    prismaMock.endUser.update.mockResolvedValue({ ...mockUser, phone: null });
+
+    const req = makeRequest("/api/auth/me", {
+      method: "PATCH",
+      body: { phone: "" },
+    });
+
+    await PATCH(req);
+    expect(prismaMock.endUser.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { phone: null } }),
+    );
+  });
+
+  it("rejects a phone that is not Ethiopian", async () => {
+    (requireAuth as any).mockResolvedValue(mockUser);
+
+    const req = makeRequest("/api/auth/me", {
+      method: "PATCH",
+      body: { phone: "+1 415 555 0100" },
+    });
+
+    const res = await PATCH(req);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.details.fieldErrors.phone).toEqual([
+      "Enter an Ethiopian phone number, like 0911223344 or +251911223344",
+    ]);
+    expect(prismaMock.endUser.update).not.toHaveBeenCalled();
   });
 
   it("returns 409 if email is taken", async () => {

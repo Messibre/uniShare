@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 
-interface Rental {
+export interface Rental {
   id: string;
   itemId: string;
   renterId: string;
@@ -36,6 +36,7 @@ interface Item {
   name: string;
   category: string;
   pricePerDay: number;
+  deposit?: number | null;
   imageUrl?: string;
 }
 
@@ -47,11 +48,16 @@ interface StatusLog {
   createdAt: string;
 }
 
-interface Payment {
+export interface Payment {
   id: string;
   amount: number;
-  status: "PENDING" | "SUCCESS" | "FAILED";
+  status: "PENDING" | "SUCCESS" | "FAILED" | "NEEDS_REFUND";
   type: string;
+  txRef: string;
+  createdAt: string;
+  updatedAt: string;
+  /** failure_status is Chapa's verdict on a FAILED payment. */
+  metadata?: { failure_status?: string } | null;
 }
 
 interface PaginatedRentalsResponse {

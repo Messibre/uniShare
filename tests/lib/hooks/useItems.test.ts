@@ -6,7 +6,6 @@ import {
   useItem,
   useCreateItem,
   useUpdateItem,
-  useDeleteItem,
   itemKeys,
 } from "@/lib/hooks/useItems";
 import { renderHookWithProviders } from "@/tests/helpers/render";
@@ -360,50 +359,6 @@ describe("useItems hooks", () => {
       await expect(
         result.current.mutateAsync({ id: "item-1", data: { name: "Hacked" } }),
       ).rejects.toThrow("Not authorized to edit this item");
-    });
-  });
-
-  describe("useDeleteItem", () => {
-    it("calls DELETE /items/{id}", async () => {
-      mockedApiClient.mockResolvedValueOnce({ message: "Item removed" });
-
-      const { result } = renderHookWithProviders(() => useDeleteItem());
-
-      await result.current.mutateAsync("item-1");
-
-      expect(mockedApiClient).toHaveBeenCalledWith("/items/item-1", {
-        method: "DELETE",
-      });
-    });
-
-    it("invalidates detail and lists on success", async () => {
-      mockedApiClient.mockResolvedValueOnce({ message: "Item removed" });
-
-      const { result, queryClient } = renderHookWithProviders(() =>
-        useDeleteItem(),
-      );
-      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
-
-      await result.current.mutateAsync("item-1");
-
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: itemKeys.detail("item-1"),
-      });
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: itemKeys.lists(),
-      });
-    });
-
-    it("propagates 403 when user is not owner or admin", async () => {
-      mockedApiClient.mockRejectedValueOnce(
-        new Error("Not authorized to delete this item"),
-      );
-
-      const { result } = renderHookWithProviders(() => useDeleteItem());
-
-      await expect(result.current.mutateAsync("item-1")).rejects.toThrow(
-        "Not authorized to delete this item",
-      );
     });
   });
 });

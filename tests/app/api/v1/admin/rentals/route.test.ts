@@ -13,7 +13,8 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-vi.mock("@/lib/auth-guard", () => ({
+vi.mock("@/lib/auth-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAdmin: vi.fn(),
 }));
 
@@ -46,7 +47,7 @@ describe("GET /api/admin/rentals – Admin View All Rentals", () => {
     vi.clearAllMocks();
   });
 
-  it("should return all rentals for admin with pagination", async () => {
+  it("should return the first page of rentals, newest first", async () => {
     (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
     (prisma.rental.findMany as any).mockResolvedValue(mockRentals);
     (prisma.rental.count as any).mockResolvedValue(1);
@@ -61,26 +62,18 @@ describe("GET /api/admin/rentals – Admin View All Rentals", () => {
     expect(response.status).toBe(200);
     expect(data.rentals).toHaveLength(1);
     expect(data.rentals[0].id).toBe("rental-1");
-    expect(data.pagination).toEqual({
-      page: 1,
-      limit: 20,
-      total: 1,
-      totalPages: 1,
-    });
+    expect(data.nextCursor).toBeNull();
 
     expect(prisma.rental.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {},
-        include: expect.objectContaining({
+        include: {
           item: expect.any(Object),
           renter: expect.any(Object),
           owner: expect.any(Object),
-          statusLogs: expect.any(Object),
-          payments: true,
-        }),
-        orderBy: { createdAt: "desc" },
-        skip: 0,
-        take: 20,
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 21,
       }),
     );
   });
@@ -119,7 +112,7 @@ describe("GET /api/admin/rentals – Admin View All Rentals", () => {
     expect(prisma.rental.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          OR: [{ renterId: "user-123" }, { ownerId: "user-123" }],
+          AND: [{ OR: [{ renterId: "user-123" }, { ownerId: "user-123" }] }],
         },
       }),
     );

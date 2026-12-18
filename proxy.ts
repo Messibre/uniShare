@@ -35,7 +35,9 @@ const PUBLIC_GET_ROUTES = ["/api/v1/items"];
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$|opengraph-image|twitter-image|sitemap|robots).*)",
+    // monitoring$ is the Sentry tunnel (next.config tunnelRoute): its POSTs
+    // carry no session and must not be redirected to /login.
+    "/((?!_next/static|_next/image|favicon.ico|monitoring$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$|opengraph-image|twitter-image|sitemap|robots).*)",
     "/api/admin/:path*",
   ],
 };

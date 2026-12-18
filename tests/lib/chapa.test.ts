@@ -96,6 +96,16 @@ describe("initializeChapaPayment()", () => {
     await expect(initializeChapaPayment(baseParams)).rejects.toThrow("Invalid amount");
   });
 
+  it("keeps field errors readable when Chapa sends them as an object", async () => {
+    mockFetchOnce({
+      status: "failed",
+      message: { phone_number: ["The phone number must be 10 digits."] },
+    });
+    await expect(initializeChapaPayment(baseParams)).rejects.toThrow(
+      /phone_number.*10 digits/,
+    );
+  });
+
   it("throws a generic error when Chapa fails without a message", async () => {
     mockFetchOnce({ status: "failed" });
     await expect(initializeChapaPayment(baseParams)).rejects.toThrow(

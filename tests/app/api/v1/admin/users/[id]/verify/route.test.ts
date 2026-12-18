@@ -4,20 +4,23 @@ import { NextRequest } from "next/server";
 import { requireAdmin } from "@/lib/auth-guard";
 
 const { prismaMock } = vi.hoisted(() => {
-  return {
-    prismaMock: {
-      endUser: {
-        update: vi.fn(),
-      },
+  const prismaMock: any = {
+    endUser: {
+      findUnique: vi.fn().mockResolvedValue({ isIdVerified: false }),
+      update: vi.fn(),
     },
+    adminAuditLog: { create: vi.fn() },
   };
+  prismaMock.$transaction = vi.fn((fn: any) => fn(prismaMock));
+  return { prismaMock };
 });
 
 vi.mock("@/lib/prisma", () => ({
   default: prismaMock,
 }));
 
-vi.mock("@/lib/auth-guard", () => ({
+vi.mock("@/lib/auth-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAdmin: vi.fn(),
 }));
 

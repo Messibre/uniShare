@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAdmin } from "@/lib/auth-guard";
+import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { logger } from "@/lib/logger";
 
 // Counting a million-row items table is a full scan, so these counts are
@@ -32,10 +32,10 @@ async function getItemCounts() {
 
 export async function GET(req: NextRequest) {
   try {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
 
     const [totalUsers, totalRentals, pendingRentals, items] = await Promise.all([
-      prisma.endUser.count(),
+      prisma.endUser.count({ where: { deletedAt: null } }),
       prisma.rental.count(),
       prisma.rental.count({ where: { status: "PENDING" } }),
       getItemCounts(),
@@ -53,16 +53,13 @@ export async function GET(req: NextRequest) {
           pendingRentals,
           platformItems,
         },
+        readOnly: admin.isDemoAdmin,
       },
       { status: 200 },
     );
   } catch (error: any) {
-    if (error.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (error.message === "Forbidden – Admin access required") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const denied = guardErrorResponse(error);
+    if (denied) return denied;
     logger.error({ err: error }, "GET /api/admin error");
     return NextResponse.json(
       { error: "Internal server error" },

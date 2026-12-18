@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { createRentalSchema } from "@/lib/validations";
 import { RentalStatus } from "@/lib/generated/prisma";
 import { logger } from "@/lib/logger";
@@ -148,9 +148,8 @@ export async function POST(req: NextRequest) {
       { status: 201 },
     );
   } catch (error: any) {
-    if (error.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     if (isOverlapViolation(error)) {
       return NextResponse.json({ error: ALREADY_BOOKED }, { status: 409 });
     }
@@ -251,6 +250,8 @@ export async function GET(req: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     logger.error({ err: error }, "GET /api/rentals error");
     return NextResponse.json(
       { error: "Internal server error" },

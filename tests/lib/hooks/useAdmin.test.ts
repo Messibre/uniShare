@@ -46,7 +46,7 @@ const mockUsersPage = {
       _count: { items: 3, rentalsAsRenter: 5 },
     },
   ],
-  pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+  nextCursor: null,
 };
 
 const mockRentalsPage = {
@@ -57,17 +57,12 @@ const mockRentalsPage = {
       totalPrice: 500,
       startDate: "2026-01-01T00:00:00.000Z",
       endDate: "2026-01-05T00:00:00.000Z",
-      item: {
-        id: "item-1",
-        name: "Camera",
-        owner: { id: "u2", fullName: "Owner" },
-      },
+      item: { id: "item-1", name: "Camera" },
       renter: { id: "u1", fullName: "Renter", email: "r@test.com" },
       owner: { id: "u2", fullName: "Owner", email: "o@test.com" },
-      payments: [],
     },
   ],
-  pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+  nextCursor: null,
 };
 
 const mockItem = {
@@ -116,7 +111,9 @@ describe("useAdmin hooks", () => {
       const { queryClient } = renderHookWithProviders(() => useAdminStats());
 
       await waitFor(() =>
-        expect(queryClient.getQueryData(adminKeys.stats())).toEqual(mockStats),
+        expect(queryClient.getQueryData(adminKeys.stats())).toEqual({
+          stats: mockStats,
+        }),
       );
     });
   });
@@ -141,7 +138,7 @@ describe("useAdmin hooks", () => {
         search: "alice",
         isVerified: true,
         role: "STUDENT" as const,
-        page: 2,
+        sort: "fullName:asc",
         limit: 10,
       };
 
@@ -154,15 +151,32 @@ describe("useAdmin hooks", () => {
       });
     });
 
-    it("returns users and pagination", async () => {
-      mockedApiClient.mockResolvedValueOnce(mockUsersPage);
+    it("returns the users of every loaded page", async () => {
+      mockedApiClient
+        .mockResolvedValueOnce({ ...mockUsersPage, nextCursor: "user-1" })
+        .mockResolvedValueOnce({
+          users: [{ ...mockUsersPage.users[0], id: "user-2" }],
+          nextCursor: null,
+        });
 
       const { result } = renderHookWithProviders(() => useAdminUsers());
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(result.current.data?.map((u) => u.id)).toEqual(["user-1"]);
+      expect(result.current.hasNextPage).toBe(true);
 
-      expect(result.current.data?.users).toHaveLength(1);
-      expect(result.current.data?.pagination.total).toBe(1);
+      await result.current.fetchNextPage();
+
+      await waitFor(() =>
+        expect(result.current.data?.map((u) => u.id)).toEqual([
+          "user-1",
+          "user-2",
+        ]),
+      );
+      expect(mockedApiClient).toHaveBeenLastCalledWith("/admin/users", {
+        params: { cursor: "user-1" },
+      });
+      expect(result.current.hasNextPage).toBe(false);
     });
 
     it("uses adminKeys.usersList(filters) as the cache key", async () => {
@@ -174,9 +188,9 @@ describe("useAdmin hooks", () => {
       );
 
       await waitFor(() =>
-        expect(queryClient.getQueryData(adminKeys.usersList(filters))).toEqual(
-          mockUsersPage,
-        ),
+        expect(
+          queryClient.getQueryData(adminKeys.usersList(filters)),
+        ).toMatchObject({ pages: [mockUsersPage] }),
       );
     });
   });
@@ -266,7 +280,7 @@ describe("useAdmin hooks", () => {
       const filters = {
         status: "PENDING",
         userId: "user-1",
-        page: 1,
+        sort: "totalPrice:desc",
         limit: 10,
       };
       const { result } = renderHookWithProviders(() =>
@@ -280,15 +294,15 @@ describe("useAdmin hooks", () => {
       });
     });
 
-    it("returns rentals and pagination", async () => {
+    it("returns the rentals and whether more exist", async () => {
       mockedApiClient.mockResolvedValueOnce(mockRentalsPage);
 
       const { result } = renderHookWithProviders(() => useAdminRentals());
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-      expect(result.current.data?.rentals).toHaveLength(1);
-      expect(result.current.data?.pagination.total).toBe(1);
+      expect(result.current.data?.map((r) => r.id)).toEqual(["rental-1"]);
+      expect(result.current.hasNextPage).toBe(false);
     });
   });
 

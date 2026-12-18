@@ -4,7 +4,8 @@ import prismaMock from "@/tests/lib/__mocks__/prisma";
 vi.mock("@/lib/prisma", () => ({
   default: prismaMock,
 }));
-vi.mock("@/lib/auth-guard", () => ({
+vi.mock("@/lib/auth-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAuth: vi.fn(),
 }));
 vi.mock("@/lib/chapa", () => ({
@@ -77,6 +78,8 @@ describe("POST /api/payments/initialize", () => {
       }),
     );
     expect(res.status).toBe(403);
+    // The UI shows a verification notice for this code, not the raw error.
+    expect((await res.json()).code).toBe("ID_NOT_VERIFIED");
   });
 
   it("returns 400 when the body fails validation", async () => {
@@ -379,6 +382,57 @@ describe("POST /api/payments/initialize", () => {
       "We couldn't reach the payment provider. Please try again in a few minutes.",
     );
     expect(JSON.stringify(body)).not.toContain("Chapa v1");
+  });
+
+  it.each([
+    "The phone number must be 10 digits.",
+    '{"email":["The email must be a valid email address."]}',
+  ])(
+    "asks the user to fix their contact details when Chapa rejects them (%s)",
+    async (chapaMessage) => {
+      mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+      mockedRentalFindUnique.mockResolvedValue(pendingRental as any);
+      mockedPaymentFindFirst.mockResolvedValue(null);
+      mockedPaymentCreate.mockResolvedValue({ id: "pay_new" } as any);
+      mockedPaymentUpdate.mockResolvedValue({} as any);
+      mockedInitChapa.mockRejectedValue(new Error(chapaMessage));
+
+      const res = await POST(
+        makeRequest("/api/payments/initialize", {
+          method: "POST",
+          body: { rentalId: "rental_1" },
+        }),
+      );
+      expect(res.status).toBe(422);
+      const body = await res.json();
+      expect(body.code).toBe("CONTACT_INVALID");
+      expect(body.error).toMatch(/settings/i);
+      expect(mockedPaymentUpdate).toHaveBeenCalledWith({
+        where: { id: "pay_new" },
+        data: { status: "FAILED" },
+      });
+    },
+  );
+
+  it("does not send Chapa a phone number it would reject", async () => {
+    mockedRequireAuth.mockResolvedValue({
+      ...verifiedUser,
+      phone: "12345",
+    } as any);
+    mockedRentalFindUnique.mockResolvedValue(pendingRental as any);
+    mockedPaymentFindFirst.mockResolvedValue(null);
+    mockedPaymentCreate.mockResolvedValue({ id: "pay_new" } as any);
+    mockedInitChapa.mockResolvedValue({ checkout_url: "url", tx_ref: "tx" });
+    mockedPaymentUpdate.mockResolvedValue({} as any);
+
+    await POST(
+      makeRequest("/api/payments/initialize", {
+        method: "POST",
+        body: { rentalId: "rental_1" },
+      }),
+    );
+
+    expect(mockedInitChapa.mock.calls[0][0].phone_number).toBeUndefined();
   });
 
   it("returns 500 on unexpected database errors", async () => {

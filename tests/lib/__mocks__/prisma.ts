@@ -36,6 +36,7 @@ export const prismaMock = {
     create: vi.fn(),
   },
   payment: {
+    count: vi.fn(),
     findUnique: vi.fn(),
     findFirst: vi.fn(),
     findMany: vi.fn(),
@@ -51,6 +52,10 @@ export const prismaMock = {
     findUnique: vi.fn(),
     update: vi.fn(),
     create: vi.fn(),
+  },
+  adminAuditLog: {
+    create: vi.fn(),
+    findMany: vi.fn(),
   },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),

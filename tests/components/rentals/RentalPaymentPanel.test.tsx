@@ -1,0 +1,198 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderWithProviders } from "@/tests/helpers/render";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import type { Payment, Rental } from "@/lib/hooks/useRentals";
+
+vi.mock("@/lib/api-client", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api-client")>(
+    "@/lib/api-client",
+  );
+  return { ApiError: actual.ApiError, apiClient: vi.fn() };
+});
+import { apiClient, ApiError } from "@/lib/api-client";
+const mockedApiClient = vi.mocked(apiClient);
+
+import { RentalPaymentPanel } from "@/components/rentals/RentalPaymentPanel";
+
+const NOW = new Date("2099-01-01T12:00:00Z");
+const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
+
+const renter = {
+  id: "renter_1",
+  fullName: "Jane Doe",
+  email: "jane@aau.edu.et",
+  role: "STUDENT" as const,
+  isIdVerified: true,
+  phone: "0911111111",
+};
+
+function payment(overrides: Partial<Payment>): Payment {
+  return {
+    id: "p1",
+    amount: 450,
+    status: "PENDING",
+    type: "RENTAL_FEE",
+    txRef: "ush_0123456789abcdef0123456789abc123",
+    createdAt: minutesAgo(5),
+    updatedAt: minutesAgo(5),
+    metadata: null,
+    ...overrides,
+  };
+}
+
+function rental(overrides: Partial<Rental> = {}): Rental {
+  return {
+    id: "r1",
+    itemId: "i1",
+    renterId: "renter_1",
+    ownerId: "owner_1",
+    startDate: "2099-01-10T00:00:00.000Z",
+    endDate: "2099-01-12T00:00:00.000Z",
+    totalPrice: 450,
+    status: "PENDING",
+    createdAt: minutesAgo(10),
+    updatedAt: minutesAgo(10),
+    item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 200, deposit: 50 },
+    payments: [],
+    ...overrides,
+  };
+}
+
+function renderPanel(r: Rental, { isRenter = true } = {}) {
+  return renderWithProviders(<RentalPaymentPanel rental={r} isRenter={isRenter} />);
+}
+
+describe("RentalPaymentPanel", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    useAuthStore.setState({ user: renter, isAuthenticated: true, isLoading: false });
+    mockedApiClient.mockReset();
+    vi.stubGlobal("location", { ...window.location, assign: vi.fn() });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("breaks the price down and says how long the renter has to pay", () => {
+    renderPanel(rental());
+    expect(screen.getByText("2 days × 200 ETB")).toBeInTheDocument();
+    expect(screen.getByText("Refundable deposit")).toBeInTheDocument();
+    expect(screen.getByText(/not paid/i)).toBeInTheDocument();
+    expect(screen.getByText(/pay within 20 minutes/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pay 450 ETB with Chapa" })).toBeEnabled();
+    expect(screen.getByText(/you will leave unishare to pay/i)).toBeInTheDocument();
+  });
+
+  it("warns that the request can be cancelled once the 30 minutes are up", () => {
+    renderPanel(rental({ createdAt: minutesAgo(45) }));
+    expect(screen.getByText(/can be cancelled at any moment/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /pay 450 etb/i })).toBeEnabled();
+  });
+
+  it("explains a failed attempt, shows its reference and offers to try again", () => {
+    renderPanel(
+      rental({
+        payments: [payment({ status: "FAILED", metadata: { failure_status: "cancelled" } })],
+      }),
+    );
+    expect(screen.getByText(/payment failed/i)).toBeInTheDocument();
+    expect(screen.getByText(/you cancelled the payment on chapa/i)).toBeInTheDocument();
+    expect(screen.getByText(/abc123/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /try again/i })).toBeEnabled();
+  });
+
+  it("lets the renter go back to a checkout that is still open", () => {
+    renderPanel(rental({ payments: [payment({ status: "PENDING" })] }));
+    expect(screen.getByText(/waiting for payment/i)).toBeInTheDocument();
+    // The open checkout started 5 minutes ago and holds the request for 30.
+    expect(screen.getByText(/pay within 25 minutes/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /continue to chapa/i })).toBeEnabled();
+  });
+
+  it("shows a receipt once the rental is paid, and no pay button", () => {
+    renderPanel(
+      rental({
+        status: "CONFIRMED",
+        payments: [
+          payment({ id: "old", status: "FAILED", createdAt: minutesAgo(9) }),
+          payment({ status: "SUCCESS", updatedAt: "2099-01-01T11:58:00.000Z" }),
+        ],
+      }),
+    );
+    const receipt = screen.getByRole("region", { name: /receipt/i });
+    expect(within(receipt).getByText("450 ETB")).toBeInTheDocument();
+    expect(within(receipt).getByText(/jan 1, 2099/i)).toBeInTheDocument();
+    expect(within(receipt).getByText("abc123")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pay|try again/i })).not.toBeInTheDocument();
+  });
+
+  it("tells the renter a refund is due when the money arrived too late", () => {
+    renderPanel(
+      rental({ status: "CANCELLED", payments: [payment({ status: "NEEDS_REFUND" })] }),
+    );
+    expect(screen.getByText(/refund due/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the owner the payment state without a pay button", () => {
+    renderPanel(rental(), { isRenter: false });
+    expect(screen.getByText(/not paid/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
+  });
+
+  it("shows an unverified renter how to get verified instead of a pay button", () => {
+    useAuthStore.setState({ user: { ...renter, isIdVerified: false } });
+    renderPanel(rental());
+    expect(screen.getByText(/your id is not verified/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /verification status/i })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+    expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
+  });
+
+  it("asks the renter to fix a phone number Chapa cannot use", () => {
+    useAuthStore.setState({ user: { ...renter, phone: "12345" } });
+    renderPanel(rental());
+    expect(screen.getByRole("link", { name: /fix your phone number/i })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+    expect(screen.getByRole("button", { name: /pay 450 etb/i })).toBeEnabled();
+  });
+
+  it("points to Settings when Chapa rejects the account's contact details", async () => {
+    mockedApiClient.mockRejectedValueOnce(
+      new ApiError(422, "Chapa did not accept the phone number or email on your account.", {
+        code: "CONTACT_INVALID",
+      }),
+    );
+    const user = userEvent.setup();
+    renderPanel(rental());
+
+    await user.click(screen.getByRole("button", { name: /pay 450 etb/i }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/did not accept the phone number/i);
+    expect(within(alert).getByRole("link", { name: /update your phone/i })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+  });
+
+  it("shows the verification notice when the server says the ID is not verified", async () => {
+    mockedApiClient.mockRejectedValueOnce(
+      new ApiError(403, "Must verify your ID before making payments", {
+        code: "ID_NOT_VERIFIED",
+      }),
+    );
+    const user = userEvent.setup();
+    renderPanel(rental());
+
+    await user.click(screen.getByRole("button", { name: /pay 450 etb/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/your id is not verified/i);
+  });
+});

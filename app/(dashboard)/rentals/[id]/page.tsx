@@ -4,9 +4,8 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useRental, useUpdateRentalStatus } from "@/lib/hooks/useRentals";
-import { usePayNow } from "@/lib/hooks/usePayments";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { formatDate, formatCurrency } from "@/lib/utils/format";
+import { formatDate } from "@/lib/utils/format";
 import { ROUTES } from "@/lib/utils/constants";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +21,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { SafeImage } from "@/components/shared/SafeImage";
+import { RentalPaymentPanel } from "@/components/rentals/RentalPaymentPanel";
 import { ArrowLeft, Package } from "lucide-react";
 import { toast } from "sonner";
 
@@ -90,7 +90,6 @@ export default function RentalDetailPage() {
   const { user } = useAuthStore();
   const { data: rental, isLoading } = useRental(id);
   const updateStatus = useUpdateRentalStatus();
-  const { payNow, isPaying } = usePayNow();
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   const handleStatusChange = async (newStatus: string) => {
@@ -134,12 +133,12 @@ export default function RentalDetailPage() {
 
   const isOwner = user?.id === rental.ownerId;
   const isRenter = user?.id === rental.renterId;
-  const showPay = isRenter && rental.status === "PENDING";
+  const isAdmin = user?.role === "ADMIN";
 
   const actions = STATUS_ACTIONS[rental.status] || [];
   const availableActions = actions.filter(
     (action) =>
-      action.allowed.includes("admin") ||
+      (action.allowed.includes("admin") && isAdmin) ||
       (action.allowed.includes("owner") && isOwner) ||
       (action.allowed.includes("renter") && isRenter),
   );
@@ -181,7 +180,7 @@ export default function RentalDetailPage() {
         {/* Item + booking facts */}
         <section
           aria-label="Booking"
-          className="flex min-h-0 flex-col gap-5 rounded-xl border border-outline bg-surface p-5 shadow-[var(--shadow-level-1)]"
+          className="flex min-h-0 flex-col gap-5 overflow-y-auto rounded-xl border border-outline bg-surface p-5 shadow-[var(--shadow-level-1)]"
         >
           <div className="flex items-center gap-4">
             <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-outline bg-surface-container-high">
@@ -213,11 +212,6 @@ export default function RentalDetailPage() {
           <div className="grid grid-cols-2 gap-4 border-t border-outline/60 pt-4">
             <Field label="Start date">{formatDate(rental.startDate)}</Field>
             <Field label="End date">{formatDate(rental.endDate)}</Field>
-            <Field label="Total price">
-              <span className="text-body-lg font-bold text-primary">
-                {formatCurrency(rental.totalPrice)}
-              </span>
-            </Field>
             <Field label="Renter">
               <span className="block truncate">
                 {rental.renter?.fullName || "Unknown"}
@@ -230,19 +224,10 @@ export default function RentalDetailPage() {
             </Field>
           </div>
 
-          {(availableActions.length > 0 || showPay) && (
+          <RentalPaymentPanel rental={rental} isRenter={isRenter} />
+
+          {availableActions.length > 0 && (
             <div className="mt-auto flex flex-wrap gap-3 border-t border-outline/60 pt-4">
-              {showPay && (
-                <Button
-                  onClick={() => payNow(rental.id)}
-                  disabled={isPaying}
-                  className="bg-primary-container text-on-primary-container hover:bg-primary-container/90"
-                >
-                  {isPaying
-                    ? "Redirecting..."
-                    : `Pay ${formatCurrency(rental.totalPrice)}`}
-                </Button>
-              )}
               {availableActions.map((action) => (
                 <Button
                   key={action.value}

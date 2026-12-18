@@ -9,7 +9,8 @@ import {
   verifyAccessToken,
 } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
+import { phoneSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
 import { deleteAccount } from "@/lib/account-deletion";
 
@@ -68,7 +69,7 @@ export async function PATCH(req: NextRequest) {
     const schema = z.object({
       fullName: z.string().min(2).optional(),
       email: z.string().email().optional(),
-      phone: z.string().optional(),
+      phone: phoneSchema,
     });
 
     const parsed = schema.safeParse(body);
@@ -107,9 +108,8 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ user: updated }, { status: 200 });
   } catch (error: any) {
-    if (error.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     logger.error({ err: error }, "PATCH /api/auth/me error");
     return NextResponse.json(
       { error: "Internal server error" },
@@ -133,9 +133,8 @@ export async function DELETE(req: NextRequest) {
 
     return response;
   } catch (error: any) {
-    if (error.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     logger.error({ err: error }, "DELETE /api/auth/me error");
     return NextResponse.json(
       { error: "Internal server error" },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { useRental } from "@/lib/hooks/useRentals";
@@ -111,10 +111,17 @@ function Banner({
   text: string;
   className: string;
 }) {
+  // The renter just came back from Chapa: start them on the result. The
+  // element survives text changes, so later updates are announced in place.
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current?.focus(), []);
   return (
     <div
+      ref={ref}
       role="status"
-      className={`mb-6 flex items-start gap-3 rounded-xl border p-4 text-body-md font-medium ${className}`}
+      aria-live="polite"
+      tabIndex={-1}
+      className={`mb-6 flex items-start gap-3 rounded-xl border p-4 text-body-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${className}`}
     >
       <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
       <p>{text}</p>

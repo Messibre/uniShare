@@ -11,7 +11,8 @@ const { prismaMock } = vi.hoisted(() => {
       refreshToken: {
         updateMany: vi.fn(),
       },
-      $transaction: vi.fn(),
+      adminAuditLog: { create: vi.fn() },
+      $transaction: vi.fn((fn: any) => fn(prismaMock)),
     },
   };
 });
@@ -20,13 +21,14 @@ vi.mock("@/lib/prisma", () => ({
   default: prismaMock,
 }));
 
-vi.mock("@/lib/auth-guard", () => ({
+vi.mock("@/lib/auth-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAdmin: vi.fn(),
 }));
 vi.mock("@/lib/account-deletion", () => ({
-  deleteAccount: vi.fn().mockResolvedValue(true),
+  anonymizeAccount: vi.fn().mockResolvedValue(true),
 }));
-import { deleteAccount } from "@/lib/account-deletion";
+import { anonymizeAccount as deleteAccount } from "@/lib/account-deletion";
 
 import { DELETE } from "@/app/api/v1/admin/users/[id]/route";
 import { makeRequest } from "@/tests/helpers";
@@ -152,6 +154,6 @@ describe("DELETE /api/v1/admin/users/[id]", () => {
 
     expect(res.status).toBe(200);
     expect(data.message).toBe("User deleted successfully");
-    expect(deleteAccount).toHaveBeenCalledWith("user-123");
+    expect(deleteAccount).toHaveBeenCalledWith(prismaMock, "user-123");
   });
 });

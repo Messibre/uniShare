@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { createItemSchema } from "@/lib/validations";
 import { OwnerType, ItemStatus } from "@/lib/generated/prisma";
 import { getItems, InvalidCursorError } from "@/lib/items";
@@ -31,11 +31,10 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(result, { status: 200 });
   } catch (error: any) {
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     if (error instanceof InvalidCursorError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
-    }
-    if (error?.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     logger.error({ err: error }, "GET /api/items error");
     return NextResponse.json(
@@ -101,9 +100,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ item }, { status: 201 });
   } catch (error: any) {
-    if (error.message === "Unauthorized") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guarded = guardErrorResponse(error);
+    if (guarded) return guarded;
     logger.error({ err: error }, "POST /api/items error");
     return NextResponse.json(
       { error: "Internal server error" },

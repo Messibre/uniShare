@@ -203,13 +203,13 @@ describe("useAdmin hooks", () => {
 
       const { result } = renderHookWithProviders(() => useVerifyUser());
 
-      await result.current.mutateAsync({ userId: "user-1", verified: true });
+      await result.current.mutateAsync({ userId: "user-1", verified: true, reason: "Checked" });
 
       expect(mockedApiClient).toHaveBeenCalledWith(
         "/admin/users/user-1/verify",
         {
           method: "PATCH",
-          body: { verified: true },
+          body: { verified: true, reason: "Checked" },
         },
       );
     });
@@ -221,13 +221,13 @@ describe("useAdmin hooks", () => {
 
       const { result } = renderHookWithProviders(() => useVerifyUser());
 
-      await result.current.mutateAsync({ userId: "user-1", verified: false });
+      await result.current.mutateAsync({ userId: "user-1", verified: false, reason: "Duplicate" });
 
       expect(mockedApiClient).toHaveBeenCalledWith(
         "/admin/users/user-1/verify",
         {
           method: "PATCH",
-          body: { verified: false },
+          body: { verified: false, reason: "Duplicate" },
         },
       );
     });
@@ -240,7 +240,7 @@ describe("useAdmin hooks", () => {
       );
       const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
-      await result.current.mutateAsync({ userId: "user-1", verified: true });
+      await result.current.mutateAsync({ userId: "user-1", verified: true, reason: "Checked" });
 
       expect(invalidateSpy).toHaveBeenCalledWith({
         queryKey: adminKeys.users(),

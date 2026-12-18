@@ -187,15 +187,18 @@ export function useVerifyUser() {
     mutationFn: async ({
       userId,
       verified,
+      reason,
     }: {
       userId: string;
       verified: boolean;
+      // Required by the server: the override is audited (FAY-13).
+      reason: string;
     }) => {
       const response = await apiClient<{ user: AdminUser }>(
         `/admin/users/${userId}/verify`,
         {
           method: "PATCH",
-          body: { verified },
+          body: { verified, reason },
         },
       );
       return response.user;

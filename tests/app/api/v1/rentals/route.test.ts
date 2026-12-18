@@ -84,6 +84,7 @@ describe("POST /api/rentals", () => {
       makeRequest("/api/rentals", { method: "POST", body: validBody }),
     );
     expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("VERIFICATION_REQUIRED");
   });
 
   it("returns 400 when the body fails validation", async () => {

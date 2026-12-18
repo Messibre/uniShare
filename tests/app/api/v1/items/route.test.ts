@@ -297,6 +297,7 @@ describe("POST /api/items", () => {
     expect(res.status).toBe(403);
     const body = await res.json();
     expect(body.error).toMatch(/verify your ID/i);
+    expect(body.code).toBe("VERIFICATION_REQUIRED");
   });
 
   it("returns 400 when the body fails schema validation", async () => {

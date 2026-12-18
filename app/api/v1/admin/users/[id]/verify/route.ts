@@ -4,6 +4,12 @@ import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { logger } from "@/lib/logger";
 import { recordAdminChange } from "@/lib/admin-audit";
 
+const MAX_REASON_LENGTH = 500;
+
+/**
+ * V7 / FAY-13: the manual override. Needs a reason, records the method as
+ * ADMIN_MANUAL (or NONE when unverifying) and writes the audit log.
+ */
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -14,6 +20,7 @@ export async function PATCH(
 
     const body = await req.json();
     const { verified } = body;
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
 
     if (typeof verified !== "boolean") {
       return NextResponse.json(
@@ -21,21 +28,31 @@ export async function PATCH(
         { status: 400 },
       );
     }
+    if (!reason || reason.length > MAX_REASON_LENGTH) {
+      return NextResponse.json(
+        { error: `A reason of 1 to ${MAX_REASON_LENGTH} characters is required` },
+        { status: 400 },
+      );
+    }
 
     const user = await prisma.$transaction(async (tx) => {
+      // A deleted account cannot be verified or unverified.
       const before = await tx.endUser.findUnique({
-        where: { id },
-        select: { isIdVerified: true },
+        where: { id, deletedAt: null },
+        select: { isIdVerified: true, verificationMethod: true },
       });
       if (!before) return null;
       const updated = await tx.endUser.update({
         where: { id },
-        data: { isIdVerified: verified },
+        data: verified
+          ? { isIdVerified: true, verificationMethod: "ADMIN_MANUAL", verifiedAt: new Date() }
+          : { isIdVerified: false, verificationMethod: "NONE", verifiedAt: null },
         select: {
           id: true,
           fullName: true,
           email: true,
           isIdVerified: true,
+          verificationMethod: true,
         },
       });
       await recordAdminChange(tx, req, admin.id, {
@@ -43,7 +60,11 @@ export async function PATCH(
         targetType: "USER",
         targetId: id,
         before,
-        after: { isIdVerified: updated.isIdVerified },
+        after: {
+          isIdVerified: updated.isIdVerified,
+          verificationMethod: updated.verificationMethod,
+          reason,
+        },
       });
       return updated;
     });

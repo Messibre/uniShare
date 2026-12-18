@@ -12,6 +12,8 @@ export function createMockUser(overrides: Partial<AuthUser> = {}): AuthUser {
     phone: "+251900000000",
     role: "STUDENT" as Role,
     isIdVerified: true,
+    verificationMethod: "ADMIN_MANUAL",
+    verifiedAt: null,
     isDemoAdmin: false,
     campusId: null,
     deletedAt: null,
@@ -29,6 +31,8 @@ export function createMockAdmin(overrides: Partial<AuthUser> = {}): AuthUser {
     phone: "+251900000000",
     role: "ADMIN" as Role,
     isIdVerified: true,
+    verificationMethod: "ADMIN_MANUAL",
+    verifiedAt: null,
     isDemoAdmin: false,
     campusId: null,
     deletedAt: null,
@@ -47,7 +51,7 @@ export function mockRequireAuthUnauthorized() {
 }
 
 export function mockRequireAuthUnverified() {
-  const user = createMockUser({ isIdVerified: false });
+  const user = createMockUser({ isIdVerified: false, verificationMethod: "NONE" });
   vi.mocked(requireAuth).mockResolvedValue(user);
 }
 

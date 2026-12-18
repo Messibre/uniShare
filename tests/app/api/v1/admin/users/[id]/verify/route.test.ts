@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth-guard";
 const { prismaMock } = vi.hoisted(() => {
   const prismaMock: any = {
     endUser: {
-      findUnique: vi.fn().mockResolvedValue({ isIdVerified: false }),
+      findUnique: vi.fn(),
       update: vi.fn(),
     },
     adminAuditLog: { create: vi.fn() },
@@ -26,157 +26,120 @@ vi.mock("@/lib/auth-guard", async (importOriginal) => ({
 
 const mockedUpdate = vi.mocked(prismaMock.endUser.update);
 
-describe("PATCH /api/admin/users/[id]/verify – Verify User", () => {
+function patch(body: unknown, id = "user-123") {
+  return PATCH(
+    new NextRequest(`http://localhost:3000/api/admin/users/${id}/verify`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json" },
+    }),
+    { params: Promise.resolve({ id }) },
+  );
+}
+
+describe("PATCH /api/admin/users/[id]/verify – manual override (FAY-13)", () => {
   const mockUser = {
     id: "user-123",
     fullName: "Test User",
     email: "test@example.com",
     isIdVerified: true,
+    verificationMethod: "ADMIN_MANUAL",
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("should verify a user when admin sends verified: true", async () => {
     (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
-    (mockedUpdate as any).mockResolvedValue(mockUser);
-
-    const req = new NextRequest(
-      "http://localhost:3000/api/admin/users/user-123/verify",
-      {
-        method: "PATCH",
-        body: JSON.stringify({ verified: true }),
-        headers: { "Content-Type": "application/json" },
-      },
-    );
-
-    const response = await PATCH(req, {
-      params: Promise.resolve({ id: "user-123" }),
-    });
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.user.isIdVerified).toBe(true);
-    expect(mockedUpdate).toHaveBeenCalledWith({
-      where: { id: "user-123" },
-      data: { isIdVerified: true },
-      select: { id: true, fullName: true, email: true, isIdVerified: true },
-    });
-  });
-
-  it("should unverify a user when admin sends verified: false", async () => {
-    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
-    (mockedUpdate as any).mockResolvedValue({
-      ...mockUser,
+    prismaMock.endUser.findUnique.mockResolvedValue({
       isIdVerified: false,
+      verificationMethod: "NONE",
     });
+  });
 
-    const req = new NextRequest(
-      "http://localhost:3000/api/admin/users/user-123/verify",
-      {
-        method: "PATCH",
-        body: JSON.stringify({ verified: false }),
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+  it("verifies a user as ADMIN_MANUAL, stamped with the time", async () => {
+    mockedUpdate.mockResolvedValue(mockUser);
 
-    const response = await PATCH(req, {
-      params: Promise.resolve({ id: "user-123" }),
-    });
+    const response = await patch({ verified: true, reason: "Checked student ID in person" });
     const data = await response.json();
 
     expect(response.status).toBe(200);
-    expect(data.user.isIdVerified).toBe(false);
+    expect(data.user).toMatchObject({ isIdVerified: true, verificationMethod: "ADMIN_MANUAL" });
+    expect(mockedUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "user-123" },
+        data: {
+          isIdVerified: true,
+          verificationMethod: "ADMIN_MANUAL",
+          verifiedAt: expect.any(Date),
+        },
+      }),
+    );
   });
 
-  it("should return 400 if verified field is missing", async () => {
-    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
+  it("unverifies a user and clears the method and time", async () => {
+    mockedUpdate.mockResolvedValue({ ...mockUser, isIdVerified: false, verificationMethod: "NONE" });
 
-    const req = new NextRequest(
-      "http://localhost:3000/api/admin/users/user-123/verify",
-      {
-        method: "PATCH",
-        body: JSON.stringify({ something: "else" }),
-        headers: { "Content-Type": "application/json" },
-      },
+    const response = await patch({ verified: false, reason: "Second account of a banned user" });
+
+    expect(response.status).toBe(200);
+    expect(mockedUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { isIdVerified: false, verificationMethod: "NONE", verifiedAt: null },
+      }),
     );
+  });
 
-    const response = await PATCH(req, {
-      params: Promise.resolve({ id: "user-123" }),
-    });
-    const data = await response.json();
+  it.each([
+    ["missing", { verified: true }],
+    ["blank", { verified: true, reason: "   " }],
+    ["not a string", { verified: true, reason: 42 }],
+    ["longer than 500 characters", { verified: true, reason: "x".repeat(501) }],
+  ])("refuses a reason that is %s and changes nothing", async (_name, body) => {
+    const response = await patch(body);
 
     expect(response.status).toBe(400);
-    expect(data.error).toBe("verified must be a boolean");
+    expect((await response.json()).error).toMatch(/reason/i);
+    expect(mockedUpdate).not.toHaveBeenCalled();
+    expect(prismaMock.adminAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for a deleted user and changes nothing", async () => {
+    // Behaves like the table: the row exists but is deleted.
+    prismaMock.endUser.findUnique.mockImplementation(async ({ where }: any) =>
+      "deletedAt" in where && where.deletedAt === null
+        ? null
+        : { isIdVerified: false, verificationMethod: "NONE", deletedAt: new Date() },
+    );
+
+    const response = await patch({ verified: true, reason: "Checked ID in person" });
+
+    expect(response.status).toBe(404);
+    expect(mockedUpdate).not.toHaveBeenCalled();
+    expect(prismaMock.adminAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses a verified value that is not a boolean", async () => {
+    const response = await patch({ verified: "true", reason: "ok" });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("verified must be a boolean");
     expect(mockedUpdate).not.toHaveBeenCalled();
   });
 
-  it("should return 400 if verified is not a boolean", async () => {
-    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
+  it("returns 403 if not admin", async () => {
+    (requireAdmin as any).mockRejectedValue(new Error("Forbidden – Admin access required"));
 
-    const req = new NextRequest(
-      "http://localhost:3000/api/admin/users/user-123/verify",
-      {
-        method: "PATCH",
-        body: JSON.stringify({ verified: "true" }),
-        headers: { "Content-Type": "application/json" },
-      },
-    );
-
-    const response = await PATCH(req, {
-      params: Promise.resolve({ id: "user-123" }),
-    });
-    const data = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(data.error).toBe("verified must be a boolean");
-  });
-
-  it("should return 403 if not admin", async () => {
-    (requireAdmin as any).mockRejectedValue(
-      new Error("Forbidden – Admin access required"),
-    );
-
-    const req = new NextRequest(
-      "http://localhost:3000/api/admin/users/user-123/verify",
-      {
-        method: "PATCH",
-        body: JSON.stringify({ verified: true }),
-        headers: { "Content-Type": "application/json" },
-      },
-    );
-
-    const response = await PATCH(req, {
-      params: Promise.resolve({ id: "user-123" }),
-    });
-    const data = await response.json();
+    const response = await patch({ verified: true, reason: "ok" });
 
     expect(response.status).toBe(403);
-    expect(data.error).toBe("Forbidden");
+    expect((await response.json()).error).toBe("Forbidden");
   });
 
-  it("should handle user not found error", async () => {
-    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
-    (mockedUpdate as any).mockRejectedValue(
-      new Error("Record to update not found"),
-    );
+  it("returns 500 when the update fails", async () => {
+    mockedUpdate.mockRejectedValue(new Error("Record to update not found"));
 
-    const req = new NextRequest(
-      "http://localhost:3000/api/admin/users/user-999/verify",
-      {
-        method: "PATCH",
-        body: JSON.stringify({ verified: true }),
-        headers: { "Content-Type": "application/json" },
-      },
-    );
-
-    const response = await PATCH(req, {
-      params: Promise.resolve({ id: "user-123" }),
-    });
-    const data = await response.json();
+    const response = await patch({ verified: true, reason: "ok" }, "user-999");
 
     expect(response.status).toBe(500);
-    expect(data.error).toBe("Internal server error");
+    expect((await response.json()).error).toBe("Internal server error");
   });
 });

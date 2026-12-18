@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
+import { verificationRequired } from "@/lib/verification";
 import { createRentalSchema } from "@/lib/validations";
 import { RentalStatus } from "@/lib/generated/prisma";
 import { logger } from "@/lib/logger";
@@ -22,12 +23,8 @@ export async function POST(req: NextRequest) {
   try {
     const user = await requireAuth(req);
 
-    if (!user.isIdVerified) {
-      return NextResponse.json(
-        { error: "Must verify your ID before renting" },
-        { status: 403 },
-      );
-    }
+    const unverified = verificationRequired(user, "Must verify your ID before renting");
+    if (unverified) return unverified;
 
     const body = await req.json();
     const parsed = createRentalSchema.safeParse(body);

@@ -42,19 +42,20 @@ beforeEach(() => {
 });
 
 describe("admin audit log", () => {
-  it("records a verify with the old and new status", async () => {
-    tx.endUser.findUnique.mockResolvedValue({ isIdVerified: false });
+  it("records a verify with the old and new status, the method and the reason", async () => {
+    tx.endUser.findUnique.mockResolvedValue({ isIdVerified: false, verificationMethod: "NONE" });
     tx.endUser.update.mockResolvedValue({
       id: "u1",
       fullName: "Abebe",
       email: "a@aau.edu.et",
       isIdVerified: true,
+      verificationMethod: "ADMIN_MANUAL",
     });
 
     const res = await verifyUser(
       makeRequest("/api/v1/admin/users/u1/verify", {
         method: "PATCH",
-        body: { verified: true },
+        body: { verified: true, reason: "Fayda down, checked ID in person" },
         headers,
       }),
       ctx({ id: "u1" }),
@@ -67,8 +68,12 @@ describe("admin audit log", () => {
         action: "USER_VERIFY",
         targetType: "USER",
         targetId: "u1",
-        before: { isIdVerified: false },
-        after: { isIdVerified: true },
+        before: { isIdVerified: false, verificationMethod: "NONE" },
+        after: {
+          isIdVerified: true,
+          verificationMethod: "ADMIN_MANUAL",
+          reason: "Fayda down, checked ID in person",
+        },
         ip: "196.188.1.2",
       },
     ]);
@@ -81,7 +86,7 @@ describe("admin audit log", () => {
     await verifyUser(
       makeRequest("/api/v1/admin/users/u1/verify", {
         method: "PATCH",
-        body: { verified: false },
+        body: { verified: false, reason: "Duplicate account" },
       }),
       ctx({ id: "u1" }),
     );
@@ -97,7 +102,7 @@ describe("admin audit log", () => {
     const res = await verifyUser(
       makeRequest("/api/v1/admin/users/nope/verify", {
         method: "PATCH",
-        body: { verified: true },
+        body: { verified: true, reason: "Checked in person" },
       }),
       ctx({ id: "nope" }),
     );
@@ -217,7 +222,7 @@ describe("admin audit log", () => {
     await verifyUser(
       makeRequest("/api/v1/admin/users/u1/verify", {
         method: "PATCH",
-        body: { verified: true },
+        body: { verified: true, reason: "Checked in person" },
       }),
       ctx({ id: "u1" }),
     );

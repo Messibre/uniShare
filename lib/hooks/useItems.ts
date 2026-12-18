@@ -17,6 +17,7 @@ interface Item {
   imageUrl?: string;
   isSynthetic?: boolean;
   isDemo?: boolean;
+  campusId: string | null;
   status: "AVAILABLE" | "RENTED" | "MAINTENANCE" | "REMOVED";
   ownerType: "PLATFORM" | "EndUser";
   ownerId: string | null;
@@ -42,6 +43,7 @@ export interface ItemsPage {
 type ItemFilters = {
   search?: string;
   category?: string;
+  campus?: string;
   minPrice?: number;
   maxPrice?: number;
   available?: boolean;
@@ -56,6 +58,7 @@ interface CreateItemData {
   pricePerDay: number;
   deposit?: number;
   imageUrl?: string;
+  campusId?: string;
 }
 
 interface UpdateItemData extends Partial<CreateItemData> {

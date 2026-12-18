@@ -15,6 +15,7 @@ import { useItem } from "@/lib/hooks/useItems";
 import { useCreateRental } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { formatCurrency } from "@/lib/utils/format";
+import { campusName } from "@/lib/campuses";
 import { ROUTES } from "@/lib/utils/constants";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -262,6 +263,15 @@ export default function ItemDetailPage() {
         <p className="line-clamp-4 min-h-0 whitespace-pre-wrap text-body-md text-on-surface-variant">
           {item.description || "No description provided."}
         </p>
+
+        {campusName(item.campusId) && (
+          <div className="flex items-center justify-between rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
+            <span className="text-on-surface-variant">Pickup campus</span>
+            <span className="font-medium text-on-surface">
+              {campusName(item.campusId)}
+            </span>
+          </div>
+        )}
 
         {hasDeposit && (
           <div className="flex items-center justify-between rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">

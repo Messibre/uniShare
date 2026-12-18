@@ -32,6 +32,7 @@ const mockItem = {
   pricePerDay: 250,
   deposit: 1000,
   imageUrl: "https://example.com/img.jpg",
+  campusId: null,
   status: "AVAILABLE" as const,
   ownerType: "EndUser" as const,
   ownerId: "user-1",

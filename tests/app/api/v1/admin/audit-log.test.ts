@@ -147,7 +147,12 @@ describe("admin audit log", () => {
     const res = await createItem(
       makeRequest("/api/v1/admin/items", {
         method: "POST",
-        body: { name: "Casio fx-991", category: "Electronics", pricePerDay: 20 },
+        body: {
+          name: "Casio fx-991",
+          category: "Electronics",
+          pricePerDay: 20,
+          campusId: "aastu",
+        },
       }),
     );
 

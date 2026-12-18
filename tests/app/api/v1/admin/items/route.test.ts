@@ -26,6 +26,7 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
     pricePerDay: 250,
     deposit: 1000,
     imageUrl: "https://res.cloudinary.com/demo/image/upload/camera.jpg",
+    campusId: "aau-sidist-kilo",
   };
 
   const createdItem = {
@@ -68,6 +69,7 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
         pricePerDay: validItemData.pricePerDay,
         deposit: validItemData.deposit,
         imageUrl: validItemData.imageUrl,
+        campusId: "aau-sidist-kilo",
         ownerType: "PLATFORM",
         ownerId: null,
         status: "AVAILABLE",
@@ -88,6 +90,7 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
       description: "Simple description",
       category: "Other",
       pricePerDay: 50,
+      campusId: "aastu",
     };
 
     const req = new NextRequest("http://localhost:3000/api/admin/items", {
@@ -106,11 +109,28 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
         pricePerDay: minimalData.pricePerDay,
         deposit: 0,
         imageUrl: undefined,
+        campusId: "aastu",
         ownerType: "PLATFORM",
         ownerId: null,
         status: "AVAILABLE",
       },
     });
+  });
+
+  it("refuses a platform item without a campus", async () => {
+    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
+    const { campusId: _campusId, ...noCampus } = validItemData;
+
+    const response = await POST(
+      new NextRequest("http://localhost:3000/api/admin/items", {
+        method: "POST",
+        body: JSON.stringify(noCampus),
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(prisma.item.create).not.toHaveBeenCalled();
   });
 
   it("should return 400 if validation fails", async () => {

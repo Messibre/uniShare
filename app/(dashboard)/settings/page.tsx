@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CampusSelect } from "@/components/items/CampusSelect";
 import { toast } from "sonner";
 
 const profileSchema = z.object({
@@ -44,6 +45,7 @@ const profileSchema = z.object({
       (v) => !v?.trim() || normalizeEthiopianPhone(v) !== null,
       PHONE_ERROR,
     ),
+  campusId: z.string(),
 });
 
 type ProfileFormData = z.infer<typeof profileSchema>;
@@ -132,6 +134,7 @@ export default function SettingsPage() {
       fullName: user?.fullName || "",
       email: user?.email || "",
       phone: user?.phone || "",
+      campusId: user?.campusId ?? "",
     },
   });
 
@@ -150,7 +153,11 @@ export default function SettingsPage() {
 
   const onProfileSubmit = async (data: ProfileFormData) => {
     try {
-      await updateProfile.mutateAsync(data);
+      // An empty campus is left as it is, never cleared from here.
+      await updateProfile.mutateAsync({
+        ...data,
+        campusId: data.campusId || undefined,
+      });
       toast.success("Profile updated successfully");
       profileForm.reset(data);
     } catch (error) {
@@ -243,6 +250,20 @@ export default function SettingsPage() {
                     message={profileForm.formState.errors.phone?.message}
                   />
                 </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="campusId">Campus</Label>
+                <Controller
+                  name="campusId"
+                  control={profileForm.control}
+                  render={({ field }) => (
+                    <CampusSelect
+                      id="campusId"
+                      value={field.value}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
               </div>
               <Button
                 type="submit"

@@ -319,6 +319,7 @@ describe("useAdmin hooks", () => {
         deposit: 1000,
         description: "High quality",
         imageUrl: "https://example.com/img.jpg",
+        campusId: "aastu",
       });
 
       expect(mockedApiClient).toHaveBeenCalledWith("/admin/items", {
@@ -330,6 +331,7 @@ describe("useAdmin hooks", () => {
           deposit: 1000,
           description: "High quality",
           imageUrl: "https://example.com/img.jpg",
+          campusId: "aastu",
         },
       });
     });
@@ -343,6 +345,7 @@ describe("useAdmin hooks", () => {
         name: "Platform Camera",
         category: "Electronics",
         pricePerDay: 250,
+        campusId: "aastu",
       });
 
       expect(created).toEqual(mockItem);
@@ -360,6 +363,7 @@ describe("useAdmin hooks", () => {
         name: "Platform Camera",
         category: "Electronics",
         pricePerDay: 250,
+        campusId: "aastu",
       });
 
       expect(invalidateSpy).toHaveBeenCalledWith({
@@ -376,7 +380,12 @@ describe("useAdmin hooks", () => {
       const { result } = renderHookWithProviders(() => useCreatePlatformItem());
 
       await expect(
-        result.current.mutateAsync({ name: "", category: "", pricePerDay: 0 }),
+        result.current.mutateAsync({
+          name: "",
+          category: "",
+          pricePerDay: 0,
+          campusId: "",
+        }),
       ).rejects.toThrow("Validation failed");
     });
   });

@@ -17,6 +17,7 @@ import {
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { toast } from "sonner";
 import { ITEM_CATEGORIES } from "@/lib/utils/constants";
+import { CampusSelect } from "@/components/items/CampusSelect";
 
 const EMPTY = {
   name: "",
@@ -25,6 +26,7 @@ const EMPTY = {
   pricePerDay: "",
   deposit: "",
   imageUrl: "",
+  campusId: "",
 };
 
 export function PlatformItemForm({
@@ -44,6 +46,10 @@ export function PlatformItemForm({
       toast.error("Please choose a category");
       return;
     }
+    if (!form.campusId) {
+      toast.error("Please choose a campus");
+      return;
+    }
     try {
       await createPlatformItem.mutateAsync({
         name: form.name,
@@ -52,6 +58,7 @@ export function PlatformItemForm({
         pricePerDay: parseFloat(form.pricePerDay),
         deposit: form.deposit ? parseFloat(form.deposit) : 0,
         imageUrl: form.imageUrl || undefined,
+        campusId: form.campusId,
       });
       toast.success("Platform item created");
       setForm(EMPTY);
@@ -111,6 +118,15 @@ export function PlatformItemForm({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="platform-campus">Pickup campus</Label>
+            <CampusSelect
+              id="platform-campus"
+              value={form.campusId}
+              onChange={(value) => set("campusId", value)}
+            />
           </div>
 
           <div className="space-y-1.5">

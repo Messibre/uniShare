@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { campusIdSchema } from "@/lib/campuses";
 
 // Only images uploaded to our own Cloudinary account are accepted. The host
 // alone is not enough: anyone can serve images from their own account on
@@ -85,6 +86,8 @@ export const createItemSchema = z.object({
   pricePerDay: z.number().positive("Price must be greater than 0"),
   deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
+  // Omitted: the owner's campus. A platform item has no owner, so it must name one.
+  campusId: campusIdSchema.optional(),
   ownerType: z.enum(["PLATFORM", "USER"]).default("USER"),
 });
 
@@ -95,6 +98,7 @@ export const updateItemSchema = z.object({
   pricePerDay: z.number().positive().optional(),
   deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
+  campusId: campusIdSchema.optional(),
   status: z.enum(["AVAILABLE", "MAINTENANCE", "REMOVED"]).optional(),
 });
 

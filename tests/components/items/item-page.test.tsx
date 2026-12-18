@@ -73,4 +73,15 @@ describe("item page booking panel", () => {
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/rentals/r_new"));
   });
+
+  it("names the pickup campus", async () => {
+    signIn(true);
+    mockedApiClient.mockResolvedValue({ item: { ...item, campusId: "aastu" } });
+    renderWithProviders(<ItemDetailPage />);
+
+    expect(await screen.findByText("Pickup campus")).toBeInTheDocument();
+    expect(
+      screen.getByText("Addis Ababa Science and Technology University"),
+    ).toBeInTheDocument();
+  });
 });

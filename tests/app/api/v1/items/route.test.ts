@@ -92,6 +92,20 @@ describe("GET /api/items", () => {
     expect(call.where.pricePerDay).toEqual({ gte: 25 });
   });
 
+  it("filters by a known campus", async () => {
+    mockedFindMany.mockResolvedValue([]);
+    await GET(makeRequest("/api/items", { searchParams: { campus: "aastu" } }));
+    const call = mockedFindMany.mock.calls[0][0] as any;
+    expect(call.where.campusId).toBe("aastu");
+  });
+
+  it("ignores an unknown campus instead of returning nothing", async () => {
+    mockedFindMany.mockResolvedValue([]);
+    await GET(makeRequest("/api/items", { searchParams: { campus: "nowhere" } }));
+    const call = mockedFindMany.mock.calls[0][0] as any;
+    expect(call.where).not.toHaveProperty("campusId");
+  });
+
   it("returns the found items with 200", async () => {
     const items = [{ id: "i1" }, { id: "i2" }];
     mockedFindMany.mockResolvedValue(items as any);
@@ -252,6 +266,7 @@ describe("POST /api/items", () => {
     name: "Mountain Bike",
     category: "Sports",
     pricePerDay: 30,
+    campusId: "aastu",
   };
 
   it("returns 401 when the caller is not authenticated", async () => {
@@ -306,6 +321,55 @@ describe("POST /api/items", () => {
         deposit: 0,
       }),
     });
+  });
+
+  it("stores the campus the listing names", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", isIdVerified: true } as any);
+    mockedCreate.mockResolvedValue({} as any);
+    await POST(makeRequest("/api/items", { method: "POST", body: validBody }));
+    const call = mockedCreate.mock.calls[0][0] as any;
+    expect(call.data.campusId).toBe("aastu");
+  });
+
+  it("rejects a campus that is not on the list", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", isIdVerified: true } as any);
+    const res = await POST(
+      makeRequest("/api/items", {
+        method: "POST",
+        body: { ...validBody, campusId: "nowhere" },
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it("uses the owner's campus when the listing names none", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", isIdVerified: true } as any);
+    vi.mocked(prisma.endUser.findUnique).mockResolvedValue({
+      campusId: "kotebe",
+    } as any);
+    mockedCreate.mockResolvedValue({} as any);
+    const { campusId: _campusId, ...noCampus } = validBody;
+    const res = await POST(
+      makeRequest("/api/items", { method: "POST", body: noCampus }),
+    );
+    expect(res.status).toBe(201);
+    const call = mockedCreate.mock.calls[0][0] as any;
+    expect(call.data.campusId).toBe("kotebe");
+  });
+
+  it("refuses a listing with no campus when the owner has none either", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", isIdVerified: true } as any);
+    vi.mocked(prisma.endUser.findUnique).mockResolvedValue({
+      campusId: null,
+    } as any);
+    const { campusId: _campusId, ...noCampus } = validBody;
+    const res = await POST(
+      makeRequest("/api/items", { method: "POST", body: noCampus }),
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/campus/i);
+    expect(mockedCreate).not.toHaveBeenCalled();
   });
 
   it("defaults deposit to 0 when omitted", async () => {

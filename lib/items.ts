@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { isCampusId } from "@/lib/campuses";
 
 export type GetItemsFilters = {
   search?: string | null;
@@ -8,6 +9,8 @@ export type GetItemsFilters = {
   // Opaque token from a previous response's nextCursor.
   cursor?: string | null;
   limit?: string | number | null;
+  // An unknown campus is ignored, so a stale link still shows items.
+  campus?: string | null;
   // When set, scope results to a single owner and return items of every
   // status (a user's own listings include RENTED/MAINTENANCE, not just
   // AVAILABLE). Left unset for the public catalog, which stays AVAILABLE-only.
@@ -95,6 +98,10 @@ export async function getItems(filters: GetItemsFilters = {}) {
 
   if (category) {
     where.category = category;
+  }
+
+  if (isCampusId(filters.campus)) {
+    where.campusId = filters.campus;
   }
 
   if (minPrice || maxPrice) {

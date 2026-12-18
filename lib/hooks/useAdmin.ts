@@ -241,6 +241,7 @@ export function useCreatePlatformItem() {
       pricePerDay: number;
       deposit?: number;
       imageUrl?: string;
+      campusId: string;
     }) => {
       const response = await apiClient<{ item: any }>("/admin/items", {
         method: "POST",

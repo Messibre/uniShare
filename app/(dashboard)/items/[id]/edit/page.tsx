@@ -9,6 +9,7 @@ import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { useItem, useUpdateItem } from "@/lib/hooks/useItems";
 import { useUnsavedChanges } from "@/lib/hooks/useUnsavedChanges";
+import { CampusSelect } from "@/components/items/CampusSelect";
 import { ITEM_CATEGORIES, ITEM_STATUSES } from "@/lib/utils/constants";
 import { ROUTES } from "@/lib/utils/constants";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ const editItemSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters"),
   description: z.string().optional(),
   category: z.string().min(1, "Please select a category"),
+  campusId: z.string(),
   pricePerDay: z.string().min(1, "Price is required"),
   deposit: z.string().optional(),
   imageUrl: z.string().optional(),
@@ -57,6 +59,7 @@ export default function EditItemPage() {
       name: "",
       description: "",
       category: "",
+      campusId: "",
       pricePerDay: "",
       deposit: "",
       imageUrl: "",
@@ -72,6 +75,7 @@ export default function EditItemPage() {
       setValue("name", item.name);
       setValue("description", item.description || "");
       setValue("category", item.category);
+      setValue("campusId", item.campusId ?? "");
       setValue("pricePerDay", String(item.pricePerDay));
       setValue("deposit", item.deposit ? String(item.deposit) : "");
       setValue("imageUrl", item.imageUrl || "");
@@ -88,6 +92,7 @@ export default function EditItemPage() {
           name: data.name,
           description: data.description,
           category: data.category,
+          campusId: data.campusId || undefined,
           pricePerDay: parseFloat(data.pricePerDay),
           deposit: data.deposit ? parseFloat(data.deposit) : 0,
           imageUrl: data.imageUrl || undefined,
@@ -216,6 +221,22 @@ export default function EditItemPage() {
           {errors.status && (
             <p className="text-label-sm text-error">{errors.status.message}</p>
           )}
+        </div>
+
+        {/* Campus */}
+        <div className="space-y-1.5">
+          <Label htmlFor="campusId">Pickup campus</Label>
+          <Controller
+            name="campusId"
+            control={control}
+            render={({ field }) => (
+              <CampusSelect
+                id="campusId"
+                value={field.value}
+                onChange={field.onChange}
+              />
+            )}
+          />
         </div>
 
         {/* Description */}

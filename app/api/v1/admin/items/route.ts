@@ -63,8 +63,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { name, description, category, pricePerDay, deposit, imageUrl } =
-      parsed.data;
+    const {
+      name,
+      description,
+      category,
+      pricePerDay,
+      deposit,
+      imageUrl,
+      campusId,
+    } = parsed.data;
+    if (!campusId) {
+      return NextResponse.json(
+        { error: "Choose the campus where the item is picked up" },
+        { status: 400 },
+      );
+    }
 
     const item = await prisma.$transaction(async (tx) => {
       const created = await tx.item.create({
@@ -75,6 +88,7 @@ export async function POST(req: NextRequest) {
           pricePerDay,
           deposit: deposit || 0,
           imageUrl,
+          campusId,
           ownerType: "PLATFORM",
           ownerId: null,
           status: "AVAILABLE",

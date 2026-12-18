@@ -36,8 +36,9 @@ export async function PATCH(
     }
 
     const user = await prisma.$transaction(async (tx) => {
+      // A deleted account cannot be verified or unverified.
       const before = await tx.endUser.findUnique({
-        where: { id },
+        where: { id, deletedAt: null },
         select: { isIdVerified: true, verificationMethod: true },
       });
       if (!before) return null;

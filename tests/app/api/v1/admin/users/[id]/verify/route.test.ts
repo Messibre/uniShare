@@ -102,6 +102,21 @@ describe("PATCH /api/admin/users/[id]/verify – manual override (FAY-13)", () =
     expect(prismaMock.adminAuditLog.create).not.toHaveBeenCalled();
   });
 
+  it("answers 404 for a deleted user and changes nothing", async () => {
+    // Behaves like the table: the row exists but is deleted.
+    prismaMock.endUser.findUnique.mockImplementation(async ({ where }: any) =>
+      "deletedAt" in where && where.deletedAt === null
+        ? null
+        : { isIdVerified: false, verificationMethod: "NONE", deletedAt: new Date() },
+    );
+
+    const response = await patch({ verified: true, reason: "Checked ID in person" });
+
+    expect(response.status).toBe(404);
+    expect(mockedUpdate).not.toHaveBeenCalled();
+    expect(prismaMock.adminAuditLog.create).not.toHaveBeenCalled();
+  });
+
   it("refuses a verified value that is not a boolean", async () => {
     const response = await patch({ verified: "true", reason: "ok" });
 

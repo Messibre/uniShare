@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { parseMoney, toMoney } from "@/lib/money";
 
 export type GetItemsFilters = {
   search?: string | null;
@@ -97,10 +98,12 @@ export async function getItems(filters: GetItemsFilters = {}) {
     where.category = category;
   }
 
-  if (minPrice || maxPrice) {
+  const min = parseMoney(minPrice);
+  const max = parseMoney(maxPrice);
+  if (min !== null || max !== null) {
     where.pricePerDay = {};
-    if (minPrice) where.pricePerDay.gte = parseFloat(String(minPrice));
-    if (maxPrice) where.pricePerDay.lte = parseFloat(String(maxPrice));
+    if (min !== null) where.pricePerDay.gte = min;
+    if (max !== null) where.pricePerDay.lte = max;
   }
 
   const cursor = filters.cursor
@@ -135,7 +138,13 @@ export async function getItems(filters: GetItemsFilters = {}) {
     cursor ? null : prisma.item.count({ where: { ...where, isSynthetic: false } }),
   ]);
 
-  const items = rows.slice(0, limit);
+  // Plain numbers: the items page hands these to a client component, which
+  // cannot take Decimal objects.
+  const items = rows.slice(0, limit).map((item) => ({
+    ...item,
+    pricePerDay: toMoney(item.pricePerDay),
+    deposit: item.deposit === null ? null : toMoney(item.deposit),
+  }));
   const last = items[items.length - 1];
   const nextCursor =
     rows.length > limit && last

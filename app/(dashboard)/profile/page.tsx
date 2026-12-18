@@ -6,12 +6,8 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 import { useUser } from "@/lib/hooks/useAuth";
 import { useRentals } from "@/lib/hooks/useRentals";
 import { useItems } from "@/lib/hooks/useItems";
-import {
-  formatCurrency,
-  formatDate,
-  formatDateRange,
-  getInitials,
-} from "@/lib/utils/format";
+import { formatDate, formatDateRange, getInitials } from "@/lib/utils/format";
+import { addMoney, formatMoney } from "@/lib/money";
 import { getRentalStatusColor } from "@/lib/utils/status";
 import { ROUTES } from "@/lib/utils/constants";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -94,9 +90,9 @@ export default function ProfilePage() {
     const active = rentals.filter(
       (r) => r.status === "ACTIVE" || r.status === "CONFIRMED",
     ).length;
-    const spent = rentals
-      .filter((r) => r.status !== "CANCELLED")
-      .reduce((sum, r) => sum + (r.totalPrice ?? 0), 0);
+    const spent = addMoney(
+      ...rentals.filter((r) => r.status !== "CANCELLED").map((r) => r.totalPrice),
+    );
     return { total: rentals.length, active, spent };
   }, [rentals]);
 
@@ -218,7 +214,7 @@ export default function ProfilePage() {
         />
         <StatTile
           label="Total spent"
-          value={formatCurrency(stats.spent)}
+          value={formatMoney(stats.spent)}
           icon={Wallet}
         />
       </div>
@@ -305,7 +301,7 @@ export default function ProfilePage() {
                         </p>
                       </div>
                       <span className="shrink-0 text-body-sm font-medium text-on-surface">
-                        {formatCurrency(item.pricePerDay)}/day
+                        {formatMoney(item.pricePerDay)}/day
                       </span>
                     </Link>
                   </li>

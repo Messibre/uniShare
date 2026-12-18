@@ -55,7 +55,7 @@ describe("email helpers", () => {
         itemName: "Tent",
         startDate: new Date("2026-09-01"),
         endDate: new Date("2026-09-05"),
-        amount: 500,
+        amount: 1500,
       });
 
       expect(sendMock).toHaveBeenCalledTimes(1);
@@ -63,7 +63,7 @@ describe("email helpers", () => {
       expect(call.to).toBe("renter@example.com");
       expect(call.subject).toContain("Tent");
       expect(call.html).toContain("Renter Name");
-      expect(call.html).toContain("500");
+      expect(call.html).toContain("1,500 ETB");
       expect(call.html).toContain("rental_42");
     });
 

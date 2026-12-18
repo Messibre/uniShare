@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { createItemSchema } from "@/lib/validations";
+import { toMoney } from "@/lib/money";
 import { logger } from "@/lib/logger";
 import { recordAdminChange } from "@/lib/admin-audit";
 import { pageQuery, parseListParams, toPage } from "@/lib/admin-pagination";
@@ -87,8 +88,8 @@ export async function POST(req: NextRequest) {
         after: {
           name: created.name,
           category: created.category,
-          pricePerDay: created.pricePerDay,
-          deposit: created.deposit,
+          pricePerDay: toMoney(created.pricePerDay),
+          deposit: created.deposit === null ? null : toMoney(created.deposit),
           status: created.status,
         },
       });

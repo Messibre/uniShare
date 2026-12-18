@@ -13,6 +13,8 @@ import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { GET, POST } from "@/app/api/v1/items/route";
 import { makeRequest } from "@/tests/test/helpers";
+import { Prisma } from "@/lib/generated/prisma";
+import { getItems } from "@/lib/items";
 
 const mockedFindMany = vi.mocked(prisma.item.findMany);
 const mockedCreate = vi.mocked(prisma.item.create);
@@ -93,12 +95,34 @@ describe("GET /api/items", () => {
   });
 
   it("returns the found items with 200", async () => {
-    const items = [{ id: "i1" }, { id: "i2" }];
+    const items = [
+      { id: "i1", pricePerDay: 30, deposit: null },
+      { id: "i2", pricePerDay: 12.5, deposit: 100 },
+    ];
     mockedFindMany.mockResolvedValue(items as any);
     const res = await GET(makeRequest("/api/items"));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.items).toEqual(items);
+  });
+
+  it("hands out Decimal prices as plain numbers, which client components need", async () => {
+    mockedFindMany.mockResolvedValue([
+      { id: "i1", pricePerDay: new Prisma.Decimal("1250.50"), deposit: new Prisma.Decimal("300") },
+      { id: "i2", pricePerDay: new Prisma.Decimal("15"), deposit: null },
+    ] as any);
+    const { items } = await getItems({});
+    expect(items.map((i) => [i.pricePerDay, i.deposit])).toEqual([
+      [1250.5, 300],
+      [15, null],
+    ]);
+  });
+
+  it("ignores a price filter that is not an amount", async () => {
+    mockedFindMany.mockResolvedValue([]);
+    await GET(makeRequest("/api/items", { searchParams: { minPrice: "abc" } }));
+    const call = mockedFindMany.mock.calls[0][0] as any;
+    expect(call.where.pricePerDay).toBeUndefined();
   });
 
   it("returns 500 when the database throws", async () => {
@@ -112,6 +136,8 @@ describe("GET /api/items", () => {
       id,
       sortRank,
       createdAt: new Date(createdAt),
+      pricePerDay: 30,
+      deposit: null,
     });
 
     it("asks for one extra row and returns a cursor when more items exist", async () => {

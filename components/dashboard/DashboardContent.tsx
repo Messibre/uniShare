@@ -15,7 +15,8 @@ import {
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useRentals } from "@/lib/hooks/useRentals";
 import { useItems } from "@/lib/hooks/useItems";
-import { formatCurrency, getInitials } from "@/lib/utils/format";
+import { getInitials } from "@/lib/utils/format";
+import { addMoney, formatMoney } from "@/lib/money";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/lib/utils/constants";
@@ -36,9 +37,9 @@ export function DashboardContent() {
       (r) => r.status === "ACTIVE" || r.status === "CONFIRMED",
     ).length;
     const pending = rentals.filter((r) => r.status === "PENDING").length;
-    const spent = rentals
-      .filter((r) => r.status !== "CANCELLED")
-      .reduce((sum, r) => sum + (r.totalPrice ?? 0), 0);
+    const spent = addMoney(
+      ...rentals.filter((r) => r.status !== "CANCELLED").map((r) => r.totalPrice),
+    );
     return { active, pending, spent };
   }, [rentals]);
 
@@ -47,9 +48,9 @@ export function DashboardContent() {
     const available = ownedItems.filter(
       (i) => i.status === "AVAILABLE",
     ).length;
-    const dailyIncome = ownedItems
-      .filter((i) => i.status === "AVAILABLE")
-      .reduce((sum, i) => sum + (i.pricePerDay ?? 0), 0);
+    const dailyIncome = addMoney(
+      ...ownedItems.filter((i) => i.status === "AVAILABLE").map((i) => i.pricePerDay),
+    );
     return { listed, available, dailyIncome };
   }, [ownedItems]);
 
@@ -144,7 +145,7 @@ export function DashboardContent() {
             />
             <StatCard
               label="Total spent"
-              value={formatCurrency(renterStats.spent)}
+              value={formatMoney(renterStats.spent)}
               hint="Across all bookings"
               icon={Wallet}
             />
@@ -199,7 +200,7 @@ export function DashboardContent() {
             />
             <StatCard
               label="Daily earning potential"
-              value={formatCurrency(ownerStats.dailyIncome)}
+              value={formatMoney(ownerStats.dailyIncome)}
               hint="If all available items rent"
               icon={TrendingUp}
             />

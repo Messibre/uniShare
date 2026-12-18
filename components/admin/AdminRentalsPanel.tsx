@@ -20,7 +20,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatDate, formatCurrency } from "@/lib/utils/format";
+import { formatDate } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
 import { getRentalStatusColor } from "@/lib/utils/status";
 import { RENTAL_STATUSES } from "@/lib/utils/constants";
 import {
@@ -136,7 +137,7 @@ export function AdminRentalsPanel({
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums text-on-surface">
-                    {formatCurrency(r.totalPrice)}
+                    {formatMoney(r.totalPrice)}
                   </TableCell>
                   <TableCell className="text-label-sm text-on-surface-variant">
                     {formatDate(r.startDate)} → {formatDate(r.endDate)}

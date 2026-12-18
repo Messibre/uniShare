@@ -87,6 +87,29 @@ describe("RentalPaymentPanel", () => {
     expect(screen.getByText(/you will leave unishare to pay/i)).toBeInTheDocument();
   });
 
+  it("shows amounts with thousands separators and santim", () => {
+    renderPanel(
+      rental({
+        totalPrice: 2550.5,
+        item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 1250.25, deposit: 50 },
+      }),
+    );
+    expect(screen.getByText("2 days × 1,250.25 ETB")).toBeInTheDocument();
+    expect(screen.getByText("2,500.50 ETB")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pay 2,550.50 ETB with Chapa" })).toBeEnabled();
+  });
+
+  it("still breaks the price down when float maths would drift", () => {
+    // As floats, 2 * 19.99 + 0.01 is 39.989999999999995, not 39.99.
+    renderPanel(
+      rental({
+        totalPrice: 39.99,
+        item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 19.99, deposit: 0.01 },
+      }),
+    );
+    expect(screen.getByText("2 days × 19.99 ETB")).toBeInTheDocument();
+  });
+
   it("warns that the request can be cancelled once the 30 minutes are up", () => {
     renderPanel(rental({ createdAt: minutesAgo(45) }));
     expect(screen.getByText(/can be cancelled at any moment/i)).toBeInTheDocument();

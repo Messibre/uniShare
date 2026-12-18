@@ -9,7 +9,8 @@ import {
 } from "@/components/rentals/PayNotices";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatCurrency, formatDateRange } from "@/lib/utils/format";
+import { formatDateRange } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
 import { getRentalStatusColor } from "@/lib/utils/status";
 import { SafeImage } from "@/components/shared/SafeImage";
 
@@ -76,7 +77,7 @@ export function RentalCard({
       </div>
       <div className="mt-auto flex items-center justify-between border-t border-outline/60 px-4 py-3">
         <span className="text-body-lg font-semibold text-primary">
-          {formatCurrency(totalPrice)}
+          {formatMoney(totalPrice)}
         </span>
         <div className="flex items-center gap-2">
           {showPay && (

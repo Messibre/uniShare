@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { parseMoney } from "@/lib/money";
 import { Loader2 } from "lucide-react";
 import { useItem, useUpdateItem } from "@/lib/hooks/useItems";
 import { useUnsavedChanges } from "@/lib/hooks/useUnsavedChanges";
@@ -26,12 +27,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { toast } from "sonner";
 
+const AMOUNT_ERROR = "Enter an amount like 15 or 15.50";
+
 const editItemSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters"),
   description: z.string().optional(),
   category: z.string().min(1, "Please select a category"),
-  pricePerDay: z.string().min(1, "Price is required"),
-  deposit: z.string().optional(),
+  pricePerDay: z
+    .string()
+    .min(1, "Price is required")
+    .refine((v) => parseMoney(v) !== null, AMOUNT_ERROR),
+  deposit: z
+    .string()
+    .optional()
+    .refine((v) => !v || parseMoney(v) !== null, AMOUNT_ERROR),
   imageUrl: z.string().optional(),
   status: z.enum(["AVAILABLE", "RENTED", "MAINTENANCE", "REMOVED"]),
 });
@@ -88,8 +97,8 @@ export default function EditItemPage() {
           name: data.name,
           description: data.description,
           category: data.category,
-          pricePerDay: parseFloat(data.pricePerDay),
-          deposit: data.deposit ? parseFloat(data.deposit) : 0,
+          pricePerDay: parseMoney(data.pricePerDay) as number,
+          deposit: data.deposit ? (parseMoney(data.deposit) as number) : 0,
           imageUrl: data.imageUrl || undefined,
           status: data.status,
         },
@@ -232,7 +241,7 @@ export default function EditItemPage() {
         {/* Price & Deposit */}
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <Label htmlFor="pricePerDay">Price per Day ($)</Label>
+            <Label htmlFor="pricePerDay">Price per Day (ETB)</Label>
             <Input
               id="pricePerDay"
               type="number"
@@ -247,7 +256,7 @@ export default function EditItemPage() {
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="deposit">Deposit ($)</Label>
+            <Label htmlFor="deposit">Deposit (ETB)</Label>
             <Input
               id="deposit"
               type="number"
@@ -255,6 +264,11 @@ export default function EditItemPage() {
               placeholder="50.00"
               {...register("deposit")}
             />
+            {errors.deposit && (
+              <p className="text-label-sm text-error">
+                {errors.deposit.message}
+              </p>
+            )}
           </div>
         </div>
 

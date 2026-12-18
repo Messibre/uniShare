@@ -7,6 +7,7 @@ import {
   type VerifyPaymentResponse,
 } from "@/lib/chapa";
 import { env } from "@/lib/env";
+import { Prisma } from "@/lib/generated/prisma";
 import { createHmac } from "node:crypto";
 
 function mockFetchOnce(body: unknown, ok = true) {
@@ -44,7 +45,7 @@ describe("initializeChapaPayment()", () => {
     });
   });
 
-  it("sends amount as a string in the request body", async () => {
+  it("sends amount as a two-decimal string in the request body", async () => {
     const fetchMock = mockFetchOnce({
       status: "success",
       data: { checkout_url: "https://checkout.chapa.co/xyz", tx_ref: "tx_1" },
@@ -54,7 +55,19 @@ describe("initializeChapaPayment()", () => {
 
     const [, options] = fetchMock.mock.calls[0];
     const sentBody = JSON.parse(options.body);
-    expect(sentBody.amount).toBe("100");
+    expect(sentBody.amount).toBe("100.00");
+  });
+
+  it("sends a stored Decimal amount exactly", async () => {
+    const fetchMock = mockFetchOnce({
+      status: "success",
+      data: { checkout_url: "https://checkout.chapa.co/xyz", tx_ref: "tx_1" },
+    });
+
+    await initializeChapaPayment({ ...baseParams, amount: new Prisma.Decimal("1250.5") });
+
+    const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(sentBody.amount).toBe("1250.50");
   });
 
   it("falls back to default customization when none is provided", async () => {
@@ -199,10 +212,21 @@ describe("isPaymentValid()", () => {
     ).toBe(true);
   });
 
-  it("treats amount as a float, so '100.00' matches 100", () => {
+  it("compares amounts exactly, so '100.00' matches 100", () => {
     expect(isPaymentValid({ ...successVerification, amount: "100.00" }, 100)).toBe(
       true,
     );
+  });
+
+  it("matches a stored Decimal amount", () => {
+    expect(isPaymentValid(successVerification, new Prisma.Decimal("100.00"))).toBe(true);
+    expect(isPaymentValid(successVerification, new Prisma.Decimal("100.01"))).toBe(false);
+  });
+
+  it("accepts the amount as a number, as Chapa sometimes sends it", () => {
+    expect(
+      isPaymentValid({ ...successVerification, amount: 100 as unknown as string }, 100),
+    ).toBe(true);
   });
 
   it("returns false for a non-numeric amount string", () => {

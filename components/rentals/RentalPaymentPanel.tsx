@@ -5,7 +5,8 @@ import { usePayNow } from "@/lib/hooks/usePayments";
 import type { Rental } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { chapaPhone } from "@/lib/payment-contact";
-import { formatCurrency, formatDateTime } from "@/lib/utils/format";
+import { formatDateTime } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import {
   CheckoutFallbackLink,
@@ -70,7 +71,7 @@ export function RentalPaymentPanel({
     isRenter &&
     (view.state === "not_paid" || view.state === "waiting" || view.state === "failed");
   const left = "deadline" in view ? timeLeft(view.deadline, now) : null;
-  const total = formatCurrency(rental.totalPrice);
+  const total = formatMoney(rental.totalPrice);
   const payLabel =
     view.state === "failed"
       ? "Try again"
@@ -84,11 +85,11 @@ export function RentalPaymentPanel({
         {breakdown && (
           <>
             <Row
-              label={`${breakdown.days} day${breakdown.days === 1 ? "" : "s"} × ${formatCurrency(breakdown.pricePerDay)}`}
-              value={formatCurrency(breakdown.subtotal)}
+              label={`${breakdown.days} day${breakdown.days === 1 ? "" : "s"} × ${formatMoney(breakdown.pricePerDay)}`}
+              value={formatMoney(breakdown.subtotal)}
             />
             {breakdown.deposit > 0 && (
-              <Row label="Refundable deposit" value={formatCurrency(breakdown.deposit)} />
+              <Row label="Refundable deposit" value={formatMoney(breakdown.deposit)} />
             )}
           </>
         )}
@@ -105,7 +106,7 @@ export function RentalPaymentPanel({
         <section aria-label="Receipt" className="rounded-lg border border-success/30 bg-success/5 p-3">
           <h3 className="mb-2 text-body-md font-semibold text-on-surface">Receipt</h3>
           <dl className="space-y-1">
-            <Row label="Amount" value={formatCurrency(view.payment.amount)} />
+            <Row label="Amount" value={formatMoney(view.payment.amount)} />
             <Row label="Paid on" value={formatDateTime(view.payment.updatedAt)} />
             <Row label="Reference" value={shortRef(view.payment)} />
           </dl>

@@ -31,10 +31,6 @@ export function formatDateRange(
   return `${formatDate(s)} – ${formatDate(e)}`;
 }
 
-export function formatCurrency(amount: number): string {
-  return `${amount.toFixed(0)} ETB`;
-}
-
 export function truncateText(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
   return text.slice(0, maxLength).trim() + "...";

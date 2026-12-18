@@ -85,6 +85,19 @@ export async function PATCH(
       );
     }
 
+    // Pickup can't happen before the rental's first day. Start dates are
+    // stored as UTC midnight of the chosen day.
+    if (newStatus === "ACTIVE") {
+      const startDay = new Date(rental.startDate);
+      startDay.setUTCHours(0, 0, 0, 0);
+      if (Date.now() < startDay.getTime()) {
+        return NextResponse.json(
+          { error: "The item can't be picked up before its start date" },
+          { status: 400 },
+        );
+      }
+    }
+
     if (newStatus === "CONFIRMED") {
       const paid = await prisma.payment.findFirst({
         where: { rentalId: rental.id, status: "SUCCESS" },
@@ -117,7 +130,8 @@ export async function PATCH(
 
     // Only CONFIRMED/ACTIVE/OVERDUE rentals hold the item as RENTED, so only
     // they release it. Cancelling a PENDING request must not free an item that
-    // another confirmed rental holds.
+    // another confirmed rental holds. A REMOVED listing (taken down, or its
+    // owner deleted their account) stays removed either way.
     const releasesItem =
       (newStatus === "CANCELLED" && rental.status === "CONFIRMED") ||
       newStatus === "RETURNED";
@@ -129,21 +143,21 @@ export async function PATCH(
         where: { id, status: rental.status },
         data: {
           status: newStatus,
-          ...(newStatus === "RETURNED" ? { endDate: new Date() } : {}),
+          ...(newStatus === "RETURNED" ? { returnedAt: new Date() } : {}),
         },
       });
       if (count === 0) return null;
 
       if (newStatus === "CONFIRMED") {
-        await tx.item.update({
-          where: { id: rental.itemId },
+        await tx.item.updateMany({
+          where: { id: rental.itemId, status: { not: "REMOVED" } },
           data: { status: "RENTED" },
         });
       }
 
       if (releasesItem) {
-        await tx.item.update({
-          where: { id: rental.itemId },
+        await tx.item.updateMany({
+          where: { id: rental.itemId, status: { not: "REMOVED" } },
           data: { status: "AVAILABLE" },
         });
       }

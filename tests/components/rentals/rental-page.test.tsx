@@ -104,3 +104,35 @@ describe("rental page status actions", () => {
     expect(await screen.findByRole("button", { name: /activate/i })).toBeInTheDocument();
   });
 });
+
+describe("rental page return time", () => {
+  beforeEach(() => {
+    mockedApiClient.mockReset();
+  });
+
+  it("shows when the item came back, next to the agreed end date", async () => {
+    mockedApiClient.mockResolvedValue({
+      rental: {
+        ...rental,
+        status: "RETURNED",
+        payments: [],
+        returnedAt: "2099-01-11T14:30:00.000Z",
+      },
+    });
+    signIn("owner_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByText("Returned")).toBeInTheDocument();
+    expect(screen.getByText(/Jan 11, 2099/)).toBeInTheDocument();
+    expect(screen.getByText(/Jan 12, 2099/)).toBeInTheDocument();
+  });
+
+  it("shows no return time before the item comes back", async () => {
+    mockedApiClient.mockResolvedValue({
+      rental: { ...rental, status: "ACTIVE", payments: [], returnedAt: null },
+    });
+    signIn("owner_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByText("End date")).toBeInTheDocument();
+    expect(screen.queryByText("Returned")).not.toBeInTheDocument();
+  });
+});

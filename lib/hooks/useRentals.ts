@@ -8,6 +8,7 @@ export interface Rental {
   ownerId: string;
   startDate: string;
   endDate: string;
+  returnedAt?: string | null;
   totalPrice: number;
   status:
     | "PENDING"

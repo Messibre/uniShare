@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { unstable_rethrow } from "next/navigation";
 import { verifyAccessToken } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 
@@ -34,6 +35,8 @@ export async function getCurrentUser(req: NextRequest) {
 }
 
 export const DEMO_READ_ONLY = "Demo mode: read-only";
+/** Thrown when a change would leave the site with no admin who can write. */
+export const LAST_ADMIN = "The last admin account cannot be deleted";
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
@@ -61,8 +64,15 @@ export async function requireAdmin(req: NextRequest) {
   return user;
 }
 
-/** The response for an error thrown by the guards above, or null if it is another error. */
+/**
+ * The response for an error thrown by the guards above, or null if it is
+ * another error. Next's own control-flow errors are rethrown first: during
+ * `next build` a route that reads request.cookies throws one so Next knows
+ * the route is dynamic, and a catch block that logs it turns it into noise
+ * and a 500. Call this at the top of every route's catch block.
+ */
 export function guardErrorResponse(error: unknown): NextResponse | null {
+  unstable_rethrow(error);
   const message = error instanceof Error ? error.message : "";
   if (message === "Unauthorized") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -72,6 +82,9 @@ export function guardErrorResponse(error: unknown): NextResponse | null {
   }
   if (message === DEMO_READ_ONLY) {
     return NextResponse.json({ error: DEMO_READ_ONLY }, { status: 403 });
+  }
+  if (message === LAST_ADMIN) {
+    return NextResponse.json({ error: LAST_ADMIN }, { status: 409 });
   }
   return null;
 }

@@ -16,7 +16,8 @@ export async function GET(req: NextRequest) {
     const isVerified = url.searchParams.get("isVerified");
     const role = url.searchParams.get("role");
 
-    const where: Prisma.EndUserWhereInput = {};
+    // Deleted accounts are anonymized and must not be verified or acted on.
+    const where: Prisma.EndUserWhereInput = { deletedAt: null };
     if (params.search) {
       where.OR = [
         { fullName: { contains: params.search, mode: "insensitive" } },

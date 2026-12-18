@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { Suspense, useMemo } from "react";
 import Link from "next/link";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useUser } from "@/lib/hooks/useAuth";
@@ -18,6 +18,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FaydaVerification } from "@/components/identity/FaydaVerification";
 import {
   ArrowRight,
   BadgeCheck,
@@ -315,8 +316,15 @@ export default function ProfilePage() {
           </SectionCard>
         </div>
 
-        {/* Profile completeness */}
-        <aside>
+        <aside className="space-y-6">
+          <SectionCard title="Identity verification">
+            {/* Reads ?fayda= from the URL, so it renders on the client. */}
+            <Suspense fallback={null}>
+              <FaydaVerification />
+            </Suspense>
+          </SectionCard>
+
+          {/* Profile completeness */}
           <SectionCard title="Profile strength">
             <div className="mb-4 space-y-2">
               <div className="flex items-baseline justify-between">

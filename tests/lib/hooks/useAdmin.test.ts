@@ -256,7 +256,7 @@ describe("useAdmin hooks", () => {
       const { result } = renderHookWithProviders(() => useVerifyUser());
 
       await expect(
-        result.current.mutateAsync({ userId: "missing", verified: true }),
+        result.current.mutateAsync({ userId: "missing", verified: true, reason: "Checked" }),
       ).rejects.toThrow("User not found");
     });
   });

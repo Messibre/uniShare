@@ -32,6 +32,19 @@ enum ItemStatus {
 
 }
 
+// Whether a listing is shown and takes new requests, set by its owner.
+// Date availability is separate (status above, and the rentals). REMOVED is
+// set by admins only.
+enum ListingStatus {
+  PUBLISHED
+  PAUSED
+  WITHDRAWN
+  REMOVED
+
+    @@schema("uniShare")
+
+}
+
 enum RentalStatus {
   PENDING
   CONFIRMED
@@ -150,8 +163,11 @@ model Item {
   ownerId     String?    // If ownerType = EndUser, this is the EndUserId; if PLATFORM, null
   owner       EndUser?      @relation(fields: [ownerId], references: [id])
   status      ItemStatus @default(AVAILABLE)
+  listingStatus ListingStatus @default(PUBLISHED)
   campusId    String?    // Pickup campus; null for generated items
   campus      Campus?    @relation(fields: [campusId], references: [id])
+  // Where to hand the item over. Shown to signed-in users only.
+  meetingPoint String?
   imageUrl    String?    // Simple URL field for now (stretch goal: file upload)
   pricePerDay Decimal    @db.Decimal(12, 2) // Rental price in ETB per day
   deposit     Decimal?   @db.Decimal(12, 2) // Refundable deposit amount (optional)

@@ -11,6 +11,7 @@ import {
 import prisma from "@/lib/prisma";
 import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { phoneSchema } from "@/lib/validations";
+import { campusIdSchema } from "@/lib/campuses";
 import { logger } from "@/lib/logger";
 import { deleteAccount } from "@/lib/account-deletion";
 
@@ -50,6 +51,7 @@ export async function GET(req: NextRequest) {
           phone: user.phone,
           role: user.role,
           isIdVerified: user.isIdVerified,
+          campusId: user.campusId,
         },
       },
       { status: 200 },
@@ -70,6 +72,8 @@ export async function PATCH(req: NextRequest) {
       fullName: z.string().min(2).optional(),
       email: z.string().email().optional(),
       phone: phoneSchema,
+      // null clears it; the campus is optional on a profile.
+      campusId: campusIdSchema.nullable().optional(),
     });
 
     const parsed = schema.safeParse(body);
@@ -102,6 +106,7 @@ export async function PATCH(req: NextRequest) {
         phone: true,
         role: true,
         isIdVerified: true,
+        campusId: true,
         createdAt: true,
       },
     });

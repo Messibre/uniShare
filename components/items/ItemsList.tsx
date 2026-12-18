@@ -7,6 +7,8 @@ import { Search, X } from "lucide-react";
 import { useBrowseItems, type ItemsPage } from "@/lib/hooks/useItems";
 import { ITEM_CATEGORIES } from "@/lib/utils/constants";
 import { formatMoney } from "@/lib/money";
+import { campusName } from "@/lib/campuses";
+import { CampusSelect } from "@/components/items/CampusSelect";
 import { Badge } from "@/components/ui/badge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import {
@@ -26,6 +28,7 @@ export function ItemsList({ initialData }: ItemsListProps) {
 
   const search = searchParams?.get("search") || "";
   const category = searchParams?.get("category") || "";
+  const campus = searchParams?.get("campus") || "";
 
   // Controlled search field, kept in sync with the URL so browser back/forward
   // and filter chips stay consistent with what's typed.
@@ -41,7 +44,7 @@ export function ItemsList({ initialData }: ItemsListProps) {
     setSearchInput(search);
   }, [search]);
 
-  const hasFilters = Boolean(search || category);
+  const hasFilters = Boolean(search || category || campus);
 
   // The server-rendered payload only describes the unfiltered first page.
   // Seeding it into every query key would mark filtered results as fresh and
@@ -51,6 +54,7 @@ export function ItemsList({ initialData }: ItemsListProps) {
       {
         search: search || undefined,
         category: category || undefined,
+        campus: campus || undefined,
         limit: 12,
       },
       { initialPage: hasFilters ? undefined : initialData },
@@ -209,6 +213,21 @@ export function ItemsList({ initialData }: ItemsListProps) {
         ))}
       </div>
 
+      <div className="flex items-center gap-2">
+        <label
+          htmlFor="campus-filter"
+          className="text-body-sm text-on-surface-variant"
+        >
+          Campus
+        </label>
+        <CampusSelect
+          id="campus-filter"
+          value={campus}
+          onChange={(value) => updateFilters({ campus: value || undefined })}
+          allLabel="All campuses"
+        />
+      </div>
+
       {/* Result summary + active filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-body-sm text-on-surface-variant" aria-live="polite">
@@ -229,6 +248,12 @@ export function ItemsList({ initialData }: ItemsListProps) {
                 <>
                   {" "}
                   in <span className="text-on-surface">{category}</span>
+                </>
+              )}
+              {campusName(campus) && (
+                <>
+                  {" "}
+                  at <span className="text-on-surface">{campusName(campus)}</span>
                 </>
               )}
             </>

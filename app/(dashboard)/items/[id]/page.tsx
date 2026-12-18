@@ -15,6 +15,7 @@ import { useItem } from "@/lib/hooks/useItems";
 import { useCreateRental } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { formatMoney, rentalPrice } from "@/lib/money";
+import { campusName } from "@/lib/campuses";
 import { ROUTES } from "@/lib/utils/constants";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -164,7 +165,10 @@ export default function ItemDetailPage() {
   }
 
   const isOwner = user?.id === item.ownerId;
-  const isAvailable = item.status === "AVAILABLE";
+  // A paused, withdrawn or removed listing reads as that, whatever its dates.
+  const shownStatus =
+    item.listingStatus === "PUBLISHED" ? item.status : item.listingStatus;
+  const isAvailable = shownStatus === "AVAILABLE";
   const hasDeposit = item.deposit !== undefined && item.deposit > 0;
 
   return (
@@ -193,7 +197,7 @@ export default function ItemDetailPage() {
                 : "border-outline/50 bg-on-surface-variant/10 text-on-surface-variant"
             } px-3 py-1 text-label-sm backdrop-blur-sm`}
           >
-            {isAvailable ? "Available" : item.status}
+            {isAvailable ? "Available" : shownStatus}
           </Badge>
         </div>
         {isOwner && (
@@ -263,6 +267,35 @@ export default function ItemDetailPage() {
           {item.description || "No description provided."}
         </p>
 
+        {campusName(item.campusId) && (
+          <div className="flex items-center justify-between rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
+            <span className="text-on-surface-variant">Pickup campus</span>
+            <span className="font-medium text-on-surface">
+              {campusName(item.campusId)}
+            </span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
+          <span className="shrink-0 text-on-surface-variant">Meeting point</span>
+          {item.meetingPoint ? (
+            <span className="text-right font-medium text-on-surface">
+              {item.meetingPoint}
+            </span>
+          ) : !isAuthenticated ? (
+            <Link
+              href={`/login?redirect=${encodeURIComponent(`/items/${id}`)}`}
+              className="text-right font-medium text-primary hover:underline"
+            >
+              Sign in to see the meeting point
+            </Link>
+          ) : (
+            <span className="text-right text-on-surface-variant">
+              Ask the owner
+            </span>
+          )}
+        </div>
+
         {hasDeposit && (
           <div className="flex items-center justify-between rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
             <span className="text-on-surface-variant">Refundable deposit</span>
@@ -279,7 +312,7 @@ export default function ItemDetailPage() {
               <p className="text-body-md text-on-surface-variant">
                 This item is currently{" "}
                 <span className="font-semibold capitalize text-on-surface">
-                  {item.status.toLowerCase()}
+                  {shownStatus.toLowerCase()}
                 </span>
               </p>
               <Button

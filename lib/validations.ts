@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseMoney } from "@/lib/money";
+import { campusIdSchema } from "@/lib/campuses";
 
 // Only images uploaded to our own Cloudinary account are accepted. The host
 // alone is not enough: anyone can serve images from their own account on
@@ -85,6 +86,12 @@ const amountSchema = z
   .refine((value) => parseMoney(value) !== null, "Use at most two decimals");
 
 // Item schemas
+const meetingPointSchema = z
+  .string()
+  .trim()
+  .min(3, "Say where to meet, like \"Main library entrance\"")
+  .max(120, "Keep the meeting point under 120 characters");
+
 export const createItemSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters").max(120),
   description: z.string().max(2000).optional(),
@@ -92,6 +99,9 @@ export const createItemSchema = z.object({
   pricePerDay: amountSchema.positive("Price must be greater than 0"),
   deposit: amountSchema.nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
+  // Omitted: the owner's campus. A platform item has no owner, so it must name one.
+  campusId: campusIdSchema.optional(),
+  meetingPoint: meetingPointSchema,
   ownerType: z.enum(["PLATFORM", "USER"]).default("USER"),
 });
 
@@ -102,7 +112,11 @@ export const updateItemSchema = z.object({
   pricePerDay: amountSchema.positive().optional(),
   deposit: amountSchema.nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
-  status: z.enum(["AVAILABLE", "MAINTENANCE", "REMOVED"]).optional(),
+  campusId: campusIdSchema.optional(),
+  meetingPoint: meetingPointSchema.optional(),
+  status: z.enum(["AVAILABLE", "MAINTENANCE"]).optional(),
+  // REMOVED is admin-only (DELETE /admin/items/[id]).
+  listingStatus: z.enum(["PUBLISHED", "PAUSED", "WITHDRAWN"]).optional(),
 });
 
 // Rental schemas

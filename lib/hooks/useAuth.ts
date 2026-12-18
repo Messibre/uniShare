@@ -9,6 +9,7 @@ interface User {
   phone?: string;
   role: "STUDENT" | "ADMIN";
   isIdVerified: boolean;
+  campusId?: string | null;
   createdAt: string;
 }
 

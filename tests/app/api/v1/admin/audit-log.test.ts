@@ -152,6 +152,7 @@ describe("admin audit log", () => {
           category: "Electronics",
           pricePerDay: 20,
           campusId: "aastu",
+          meetingPoint: "AASTU main gate",
         },
       }),
     );

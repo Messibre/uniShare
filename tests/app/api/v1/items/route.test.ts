@@ -106,6 +106,21 @@ describe("GET /api/items", () => {
     expect(call.where).not.toHaveProperty("campusId");
   });
 
+  it("leaves the meeting point out of the public list", async () => {
+    mockedFindMany.mockResolvedValue([]);
+    await GET(makeRequest("/api/items"));
+    const call = mockedFindMany.mock.calls[0][0] as any;
+    expect(call.omit).toEqual({ meetingPoint: true });
+  });
+
+  it("keeps the meeting point in the owner's own list", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1" } as any);
+    mockedFindMany.mockResolvedValue([]);
+    await GET(makeRequest("/api/items", { searchParams: { mine: "true" } }));
+    const call = mockedFindMany.mock.calls[0][0] as any;
+    expect(call.omit).toBeUndefined();
+  });
+
   it("returns the found items with 200", async () => {
     const items = [{ id: "i1" }, { id: "i2" }];
     mockedFindMany.mockResolvedValue(items as any);
@@ -267,6 +282,7 @@ describe("POST /api/items", () => {
     category: "Sports",
     pricePerDay: 30,
     campusId: "aastu",
+    meetingPoint: "Main library entrance",
   };
 
   it("returns 401 when the caller is not authenticated", async () => {
@@ -369,6 +385,35 @@ describe("POST /api/items", () => {
     );
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/campus/i);
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it("stores the meeting point, trimmed", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", isIdVerified: true } as any);
+    mockedCreate.mockResolvedValue({} as any);
+    await POST(
+      makeRequest("/api/items", {
+        method: "POST",
+        body: { ...validBody, meetingPoint: "  Main library entrance " },
+      }),
+    );
+    const call = mockedCreate.mock.calls[0][0] as any;
+    expect(call.data.meetingPoint).toBe("Main library entrance");
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["blank", "   "],
+    ["longer than 120 characters", "x".repeat(121)],
+  ])("refuses a listing whose meeting point is %s", async (_label, meetingPoint) => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", isIdVerified: true } as any);
+    const res = await POST(
+      makeRequest("/api/items", {
+        method: "POST",
+        body: { ...validBody, meetingPoint },
+      }),
+    );
+    expect(res.status).toBe(400);
     expect(mockedCreate).not.toHaveBeenCalled();
   });
 

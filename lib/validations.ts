@@ -79,6 +79,12 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 // Item schemas
+const meetingPointSchema = z
+  .string()
+  .trim()
+  .min(3, "Say where to meet, like \"Main library entrance\"")
+  .max(120, "Keep the meeting point under 120 characters");
+
 export const createItemSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters").max(120),
   description: z.string().max(2000).optional(),
@@ -88,6 +94,7 @@ export const createItemSchema = z.object({
   imageUrl: optionalImageUrlSchema,
   // Omitted: the owner's campus. A platform item has no owner, so it must name one.
   campusId: campusIdSchema.optional(),
+  meetingPoint: meetingPointSchema,
   ownerType: z.enum(["PLATFORM", "USER"]).default("USER"),
 });
 
@@ -99,6 +106,7 @@ export const updateItemSchema = z.object({
   deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
   campusId: campusIdSchema.optional(),
+  meetingPoint: meetingPointSchema.optional(),
   status: z.enum(["AVAILABLE", "MAINTENANCE", "REMOVED"]).optional(),
 });
 

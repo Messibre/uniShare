@@ -242,6 +242,7 @@ export function useCreatePlatformItem() {
       deposit?: number;
       imageUrl?: string;
       campusId: string;
+      meetingPoint: string;
     }) => {
       const response = await apiClient<{ item: any }>("/admin/items", {
         method: "POST",

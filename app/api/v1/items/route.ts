@@ -73,6 +73,7 @@ export async function POST(req: NextRequest) {
       pricePerDay,
       deposit,
       imageUrl,
+      meetingPoint,
       ownerType,
     } = parsed.data;
 
@@ -106,6 +107,7 @@ export async function POST(req: NextRequest) {
       deposit: deposit || 0,
       imageUrl,
       campusId,
+      meetingPoint,
       ownerType: ownerType as OwnerType,
       ownerId: ownerType === "PLATFORM" ? null : user.id,
       status: "AVAILABLE" as ItemStatus,

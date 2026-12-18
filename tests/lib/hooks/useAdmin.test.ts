@@ -320,6 +320,7 @@ describe("useAdmin hooks", () => {
         description: "High quality",
         imageUrl: "https://example.com/img.jpg",
         campusId: "aastu",
+        meetingPoint: "AASTU main gate",
       });
 
       expect(mockedApiClient).toHaveBeenCalledWith("/admin/items", {
@@ -332,6 +333,7 @@ describe("useAdmin hooks", () => {
           description: "High quality",
           imageUrl: "https://example.com/img.jpg",
           campusId: "aastu",
+        meetingPoint: "AASTU main gate",
         },
       });
     });
@@ -346,6 +348,7 @@ describe("useAdmin hooks", () => {
         category: "Electronics",
         pricePerDay: 250,
         campusId: "aastu",
+        meetingPoint: "AASTU main gate",
       });
 
       expect(created).toEqual(mockItem);
@@ -364,6 +367,7 @@ describe("useAdmin hooks", () => {
         category: "Electronics",
         pricePerDay: 250,
         campusId: "aastu",
+        meetingPoint: "AASTU main gate",
       });
 
       expect(invalidateSpy).toHaveBeenCalledWith({
@@ -385,6 +389,7 @@ describe("useAdmin hooks", () => {
           category: "",
           pricePerDay: 0,
           campusId: "",
+          meetingPoint: "",
         }),
       ).rejects.toThrow("Validation failed");
     });

@@ -137,6 +137,8 @@ export async function getItems(filters: GetItemsFilters = {}) {
         : [{ sortRank: "asc" }, { createdAt: "desc" }, { id: "desc" }],
       // One extra row tells us whether another page exists.
       take: limit + 1,
+      // The meeting point is for signed-in users (and the owner's own list).
+      omit: ownerId ? undefined : { meetingPoint: true },
     }),
     cursor ? null : prisma.item.count({ where, take: TOTAL_CAP + 1 }),
     cursor ? null : prisma.item.count({ where: { ...where, isSynthetic: false } }),

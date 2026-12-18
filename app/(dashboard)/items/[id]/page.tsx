@@ -273,6 +273,26 @@ export default function ItemDetailPage() {
           </div>
         )}
 
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
+          <span className="shrink-0 text-on-surface-variant">Meeting point</span>
+          {item.meetingPoint ? (
+            <span className="text-right font-medium text-on-surface">
+              {item.meetingPoint}
+            </span>
+          ) : !isAuthenticated ? (
+            <Link
+              href={`/login?redirect=${encodeURIComponent(`/items/${id}`)}`}
+              className="text-right font-medium text-primary hover:underline"
+            >
+              Sign in to see the meeting point
+            </Link>
+          ) : (
+            <span className="text-right text-on-surface-variant">
+              Ask the owner
+            </span>
+          )}
+        </div>
+
         {hasDeposit && (
           <div className="flex items-center justify-between rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
             <span className="text-on-surface-variant">Refundable deposit</span>

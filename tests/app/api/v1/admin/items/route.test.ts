@@ -27,6 +27,7 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
     deposit: 1000,
     imageUrl: "https://res.cloudinary.com/demo/image/upload/camera.jpg",
     campusId: "aau-sidist-kilo",
+    meetingPoint: "Platform desk, Sidist Kilo library",
   };
 
   const createdItem = {
@@ -70,6 +71,7 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
         deposit: validItemData.deposit,
         imageUrl: validItemData.imageUrl,
         campusId: "aau-sidist-kilo",
+        meetingPoint: "Platform desk, Sidist Kilo library",
         ownerType: "PLATFORM",
         ownerId: null,
         status: "AVAILABLE",
@@ -91,6 +93,7 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
       category: "Other",
       pricePerDay: 50,
       campusId: "aastu",
+      meetingPoint: "AASTU main gate",
     };
 
     const req = new NextRequest("http://localhost:3000/api/admin/items", {
@@ -110,6 +113,7 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
         deposit: 0,
         imageUrl: undefined,
         campusId: "aastu",
+        meetingPoint: "AASTU main gate",
         ownerType: "PLATFORM",
         ownerId: null,
         status: "AVAILABLE",

@@ -30,6 +30,11 @@ const createItemSchema = z.object({
   description: z.string().optional(),
   category: z.string().min(1, "Please select a category"),
   campusId: z.string().min(1, "Please select the pickup campus"),
+  meetingPoint: z
+    .string()
+    .trim()
+    .min(3, "Say where to meet, like \"Main library entrance\"")
+    .max(120, "Keep the meeting point under 120 characters"),
   pricePerDay: z.string().min(1, "Price is required"),
   deposit: z.string().optional(),
   imageUrl: z.string().optional(),
@@ -54,6 +59,7 @@ export default function CreateItemPage() {
       description: "",
       category: "",
       campusId: user?.campusId ?? "",
+      meetingPoint: "",
       pricePerDay: "",
       deposit: "",
       imageUrl: "",
@@ -69,6 +75,7 @@ export default function CreateItemPage() {
         description: data.description,
         category: data.category,
         campusId: data.campusId,
+        meetingPoint: data.meetingPoint,
         pricePerDay: parseFloat(data.pricePerDay),
         deposit: data.deposit ? parseFloat(data.deposit) : 0,
         imageUrl: data.imageUrl || undefined,
@@ -157,6 +164,21 @@ export default function CreateItemPage() {
           {errors.campusId && (
             <p className="text-label-sm text-error">
               {errors.campusId.message}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="meetingPoint">Meeting point</Label>
+          <Input
+            id="meetingPoint"
+            placeholder="e.g., Main library entrance"
+            maxLength={120}
+            {...register("meetingPoint")}
+          />
+          {errors.meetingPoint && (
+            <p className="text-label-sm text-error">
+              {errors.meetingPoint.message}
             </p>
           )}
         </div>

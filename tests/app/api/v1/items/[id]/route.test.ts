@@ -92,6 +92,35 @@ describe("GET /api/items/[id]", () => {
     });
   });
 
+  describe("meeting point", () => {
+    const item = {
+      id: "item_1",
+      ownerId: "owner_1",
+      status: "AVAILABLE",
+      meetingPoint: "Library main entrance",
+      owner: {},
+      rentals: [],
+    };
+
+    it("is hidden from a signed-out visitor", async () => {
+      mockedFindUnique.mockResolvedValue(item as any);
+      mockedGetCurrentUser.mockResolvedValue(null);
+      const res = await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
+      const body = await res.json();
+      expect(res.status).toBe(200);
+      expect(body.item).not.toHaveProperty("meetingPoint");
+      expect(body.item.id).toBe("item_1");
+    });
+
+    it("is shown to a signed-in user", async () => {
+      mockedFindUnique.mockResolvedValue(item as any);
+      mockedGetCurrentUser.mockResolvedValue({ id: "u9", role: "STUDENT" } as any);
+      const res = await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
+      const body = await res.json();
+      expect(body.item.meetingPoint).toBe("Library main entrance");
+    });
+  });
+
   it("returns 404 when the item doesn't exist", async () => {
     mockedFindUnique.mockResolvedValue(null);
     const res = await GET(
@@ -190,6 +219,23 @@ describe("PATCH /api/items/[id]", () => {
       ctx({ id: "item_1" }),
     );
     expect(res.status).toBe(200);
+  });
+
+  it("lets the owner change the meeting point, trimmed", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
+    mockedFindUnique.mockResolvedValue({ ownerId: "u1", ownerType: "USER" } as any);
+    mockedUpdate.mockResolvedValue({ id: "item_1" } as any);
+    const res = await PATCH(
+      makeRequest("/api/items/item_1", {
+        method: "PATCH",
+        body: { meetingPoint: "  Cafeteria, block 3  " },
+      }),
+      ctx({ id: "item_1" }),
+    );
+    expect(res.status).toBe(200);
+    expect((mockedUpdate.mock.calls[0][0] as any).data.meetingPoint).toBe(
+      "Cafeteria, block 3",
+    );
   });
 
   it("allows an ADMIN to edit an item they don't own", async () => {

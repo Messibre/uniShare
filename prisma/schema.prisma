@@ -140,6 +140,8 @@ model Item {
   status      ItemStatus @default(AVAILABLE)
   campusId    String?    // Pickup campus; null for generated items
   campus      Campus?    @relation(fields: [campusId], references: [id])
+  // Where to hand the item over. Shown to signed-in users only.
+  meetingPoint String?
   imageUrl    String?    // Simple URL field for now (stretch goal: file upload)
   pricePerDay Float      // Rental price in ETB per day
   deposit     Float?     // Refundable deposit amount (optional)

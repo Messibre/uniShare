@@ -56,8 +56,8 @@ export async function GET(
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
+    const viewer = await getCurrentUser(req);
     if (item.status === "REMOVED") {
-      const viewer = await getCurrentUser(req);
       const canSee =
         viewer && (viewer.id === item.ownerId || viewer.role === "ADMIN");
       if (!canSee) {
@@ -65,7 +65,12 @@ export async function GET(
       }
     }
 
-    return NextResponse.json({ item }, { status: 200 });
+    // Only signed-in users see where to meet.
+    const { meetingPoint: _meetingPoint, ...publicItem } = item;
+    return NextResponse.json(
+      { item: viewer ? item : publicItem },
+      { status: 200 },
+    );
   } catch (error) {
     const guarded = guardErrorResponse(error);
     if (guarded) return guarded;

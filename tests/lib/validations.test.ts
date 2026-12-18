@@ -124,6 +124,7 @@ describe("createItemSchema", () => {
     name: "Bicycle",
     category: "Sports",
     pricePerDay: 50,
+    meetingPoint: "Main library entrance",
   };
 
   it("accepts a minimal valid payload (optional fields omitted)", () => {

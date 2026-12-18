@@ -84,4 +84,24 @@ describe("item page booking panel", () => {
       screen.getByText("Addis Ababa Science and Technology University"),
     ).toBeInTheDocument();
   });
+
+  it("shows the meeting point to a signed-in user", async () => {
+    signIn(true);
+    mockedApiClient.mockResolvedValue({
+      item: { ...item, meetingPoint: "Library main entrance" },
+    });
+    renderWithProviders(<ItemDetailPage />);
+
+    expect(await screen.findByText("Library main entrance")).toBeInTheDocument();
+  });
+
+  it("asks a signed-out visitor to sign in to see the meeting point", async () => {
+    useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
+    mockedApiClient.mockResolvedValue({ item });
+    renderWithProviders(<ItemDetailPage />);
+
+    expect(
+      await screen.findByText(/sign in to see the meeting point/i),
+    ).toBeInTheDocument();
+  });
 });

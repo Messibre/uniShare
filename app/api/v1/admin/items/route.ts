@@ -71,6 +71,7 @@ export async function POST(req: NextRequest) {
       deposit,
       imageUrl,
       campusId,
+      meetingPoint,
     } = parsed.data;
     if (!campusId) {
       return NextResponse.json(
@@ -89,6 +90,7 @@ export async function POST(req: NextRequest) {
           deposit: deposit || 0,
           imageUrl,
           campusId,
+          meetingPoint,
           ownerType: "PLATFORM",
           ownerId: null,
           status: "AVAILABLE",

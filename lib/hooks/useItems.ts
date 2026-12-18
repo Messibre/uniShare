@@ -18,6 +18,8 @@ interface Item {
   isSynthetic?: boolean;
   isDemo?: boolean;
   campusId: string | null;
+  // Present only for signed-in viewers.
+  meetingPoint?: string | null;
   status: "AVAILABLE" | "RENTED" | "MAINTENANCE" | "REMOVED";
   ownerType: "PLATFORM" | "EndUser";
   ownerId: string | null;
@@ -59,6 +61,7 @@ interface CreateItemData {
   deposit?: number;
   imageUrl?: string;
   campusId?: string;
+  meetingPoint?: string;
 }
 
 interface UpdateItemData extends Partial<CreateItemData> {

@@ -32,6 +32,11 @@ const editItemSchema = z.object({
   description: z.string().optional(),
   category: z.string().min(1, "Please select a category"),
   campusId: z.string(),
+  meetingPoint: z
+    .string()
+    .trim()
+    .min(3, "Say where to meet, like \"Main library entrance\"")
+    .max(120, "Keep the meeting point under 120 characters"),
   pricePerDay: z.string().min(1, "Price is required"),
   deposit: z.string().optional(),
   imageUrl: z.string().optional(),
@@ -60,6 +65,7 @@ export default function EditItemPage() {
       description: "",
       category: "",
       campusId: "",
+      meetingPoint: "",
       pricePerDay: "",
       deposit: "",
       imageUrl: "",
@@ -76,6 +82,7 @@ export default function EditItemPage() {
       setValue("description", item.description || "");
       setValue("category", item.category);
       setValue("campusId", item.campusId ?? "");
+      setValue("meetingPoint", item.meetingPoint ?? "");
       setValue("pricePerDay", String(item.pricePerDay));
       setValue("deposit", item.deposit ? String(item.deposit) : "");
       setValue("imageUrl", item.imageUrl || "");
@@ -93,6 +100,7 @@ export default function EditItemPage() {
           description: data.description,
           category: data.category,
           campusId: data.campusId || undefined,
+          meetingPoint: data.meetingPoint,
           pricePerDay: parseFloat(data.pricePerDay),
           deposit: data.deposit ? parseFloat(data.deposit) : 0,
           imageUrl: data.imageUrl || undefined,
@@ -237,6 +245,21 @@ export default function EditItemPage() {
               />
             )}
           />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="meetingPoint">Meeting point</Label>
+          <Input
+            id="meetingPoint"
+            placeholder="e.g., Main library entrance"
+            maxLength={120}
+            {...register("meetingPoint")}
+          />
+          {errors.meetingPoint && (
+            <p className="text-label-sm text-error">
+              {errors.meetingPoint.message}
+            </p>
+          )}
         </div>
 
         {/* Description */}

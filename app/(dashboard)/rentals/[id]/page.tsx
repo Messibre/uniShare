@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useRental, useUpdateRentalStatus } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { formatDate } from "@/lib/utils/format";
+import { formatDate, formatDateTime } from "@/lib/utils/format";
 import { ROUTES } from "@/lib/utils/constants";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -212,6 +212,9 @@ export default function RentalDetailPage() {
           <div className="grid grid-cols-2 gap-4 border-t border-outline/60 pt-4">
             <Field label="Start date">{formatDate(rental.startDate)}</Field>
             <Field label="End date">{formatDate(rental.endDate)}</Field>
+            {rental.returnedAt && (
+              <Field label="Returned">{formatDateTime(rental.returnedAt)}</Field>
+            )}
             <Field label="Renter">
               <span className="block truncate">
                 {rental.renter?.fullName || "Unknown"}

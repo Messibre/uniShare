@@ -27,6 +27,8 @@ function rental(overrides: Partial<Record<string, any>> = {}) {
     renterId: "renter_1",
     ownerId: "owner_1",
     status: "PENDING",
+    startDate: new Date("2026-01-10T00:00:00.000Z"),
+    endDate: new Date("2026-01-12T00:00:00.000Z"),
     deletedAt: null,
     itemId: "item_1",
     item: { id: "item_1" },
@@ -244,13 +246,14 @@ describe("PATCH /api/rentals/[id]/status", () => {
     expect(res.status).toBe(200);
   });
 
-  it("allows RETURNED from ACTIVE and stamps a new endDate", async () => {
+  it("records the return time on RETURNED and keeps the agreed endDate", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "owner_1",
       role: "STUDENT",
     } as any);
     setUp(rental({ status: "ACTIVE" }));
 
+    const before = Date.now();
     await PATCH(
       makeRequest("/api/rentals/rental_1/status", {
         method: "PATCH",
@@ -261,7 +264,64 @@ describe("PATCH /api/rentals/[id]/status", () => {
 
     const call = mockedRentalUpdateMany.mock.calls[0][0] as any;
     expect(call.data.status).toBe("RETURNED");
-    expect(call.data.endDate).toBeInstanceOf(Date);
+    expect(call.data.returnedAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(call.data).not.toHaveProperty("endDate");
+  });
+
+  it("refuses pickup (ACTIVE) before the rental's start day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-09T23:59:00.000Z"));
+    try {
+      mockedRequireAuth.mockResolvedValue({
+        id: "owner_1",
+        role: "STUDENT",
+      } as any);
+      setUp(rental({ status: "CONFIRMED" }));
+
+      const res = await PATCH(
+        makeRequest("/api/rentals/rental_1/status", {
+          method: "PATCH",
+          body: { status: "ACTIVE" },
+        }),
+        ctx({ id: "rental_1" }),
+      );
+
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/before its start date/i);
+      expect(mockedRentalUpdateMany).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("allows pickup (ACTIVE) from the start of the start day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // The start date's time of day does not matter, only its day.
+    vi.setSystemTime(new Date("2026-01-10T00:00:00.000Z"));
+    try {
+      mockedRequireAuth.mockResolvedValue({
+        id: "owner_1",
+        role: "STUDENT",
+      } as any);
+      setUp(
+        rental({
+          status: "CONFIRMED",
+          startDate: new Date("2026-01-10T09:00:00.000Z"),
+        }),
+      );
+
+      const res = await PATCH(
+        makeRequest("/api/rentals/rental_1/status", {
+          method: "PATCH",
+          body: { status: "ACTIVE" },
+        }),
+        ctx({ id: "rental_1" }),
+      );
+
+      expect(res.status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("allows RETURNED from OVERDUE as well", async () => {

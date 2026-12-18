@@ -176,6 +176,7 @@ model Rental {
   owner        EndUser         @relation("OwnerRentals", fields: [ownerId], references: [id])
   startDate    DateTime
   endDate      DateTime
+  returnedAt   DateTime?    // When the item actually came back; endDate stays the agreed date
   totalPrice   Float        // Rental fee + deposit, computed at creation
   status       RentalStatus @default(PENDING)
   deletedAt    DateTime?

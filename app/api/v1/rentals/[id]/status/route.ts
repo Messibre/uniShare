@@ -85,6 +85,19 @@ export async function PATCH(
       );
     }
 
+    // Pickup can't happen before the rental's first day. Start dates are
+    // stored as UTC midnight of the chosen day.
+    if (newStatus === "ACTIVE") {
+      const startDay = new Date(rental.startDate);
+      startDay.setUTCHours(0, 0, 0, 0);
+      if (Date.now() < startDay.getTime()) {
+        return NextResponse.json(
+          { error: "The item can't be picked up before its start date" },
+          { status: 400 },
+        );
+      }
+    }
+
     if (newStatus === "CONFIRMED") {
       const paid = await prisma.payment.findFirst({
         where: { rentalId: rental.id, status: "SUCCESS" },
@@ -129,7 +142,7 @@ export async function PATCH(
         where: { id, status: rental.status },
         data: {
           status: newStatus,
-          ...(newStatus === "RETURNED" ? { endDate: new Date() } : {}),
+          ...(newStatus === "RETURNED" ? { returnedAt: new Date() } : {}),
         },
       });
       if (count === 0) return null;

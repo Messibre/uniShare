@@ -253,8 +253,12 @@ describe("return condition (H5)", () => {
     expect(row()).toMatchObject({ status: "RETURN_PENDING", returnedAt: returned });
   });
 
-  it("decides a full deposit refund once both sides say OK, and the rental is ready to complete", async () => {
+  it("decides a full deposit refund once both sides say OK, and completes the rental", async () => {
     fake.state.rentals.push(back());
+    fake.state.ledger.push(
+      { rentalId: "r1", paymentId: "pay_1", type: "RENT_RECEIVED", amount: 200, party: "BORROWER", partyUserId: "renter_a", idempotencyKey: "RENT_RECEIVED:pay_1" },
+      { rentalId: "r1", paymentId: "pay_1", type: "DEPOSIT_RECEIVED", amount: 500, party: "BORROWER", partyUserId: "renter_a", idempotencyKey: "DEPOSIT_RECEIVED:pay_1" },
+    );
     expect(await confirmCondition({ rentalId: "r1", user: renter, verdict: "OK", now: soon })).toMatchObject({ ok: true });
     expect(row().depositOutcome).toBeUndefined();
     expect(isReadyForCompletion(row() as any)).toBe(false);
@@ -264,15 +268,22 @@ describe("return condition (H5)", () => {
       await confirmCondition({ rentalId: "r1", user: owner, verdict: "OK", photoUrl, now: soon }),
     ).toMatchObject({ ok: true });
     expect(row()).toMatchObject({
-      status: "RETURN_PENDING",
+      status: "COMPLETED",
       renterCondition: "OK",
       ownerCondition: "OK",
       ownerConditionPhotoUrl: photoUrl,
       depositOutcome: "FULL_REFUND",
       depositToLender: 0,
     });
-    expect(isReadyForCompletion(row() as any)).toBe(true);
     expect(fake.state.disputes).toEqual([]);
+    expect(fake.state.ledger.map((e) => [e.type, e.amount])).toEqual([
+      ["RENT_RECEIVED", 200],
+      ["DEPOSIT_RECEIVED", 500],
+      ["COMMISSION", 20],
+      ["LENDER_EARNING", 180],
+      ["DEPOSIT_RELEASED", 500],
+    ]);
+    expect(fake.state.refunds).toEqual([expect.objectContaining({ amount: 500, reason: "DEPOSIT", status: "OWED" })]);
   });
 
   it("sends a reported problem to an admin, keeping the note", async () => {

@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import type { DisputeKind, DisputeResolution, Prisma } from "@/lib/generated/prisma";
 import { recordAdminChange } from "@/lib/admin-audit";
 import { moneyEquals, parseMoney, toMoney, type Money } from "@/lib/money";
+import { settleCompletion } from "@/lib/settlement/settle";
 import { fail, type Failure } from "./actions";
 import { DISPUTE_TITLES, RESOLUTIONS, RESOLUTION_LABELS } from "./outcomes";
 import type { Actor, RentalStatus } from "./transitions";
@@ -45,17 +46,17 @@ export async function openDispute(
 
 type DepositSource = {
   item: { deposit: Money | null };
-  payments: readonly { type: string; status: string; amount: Money }[];
+  payments: readonly { status: string; depositAmount: Money | null }[];
 };
 
 /**
- * The deposit the renter paid: the DEPOSIT payment once payments record the
- * deposit on its own, else the listing's deposit (checkout charged it inside
- * the one RENTAL_FEE payment).
+ * The deposit the renter paid: the depositAmount of the payment that
+ * confirmed the booking (F1), else, for a payment from before the parts were
+ * stored, the listing's deposit.
  */
 export function depositPaid(rental: DepositSource): number {
-  const payment = rental.payments.find((p) => p.type === "DEPOSIT" && p.status === "SUCCESS");
-  return toMoney(payment?.amount ?? rental.item.deposit ?? 0);
+  const payment = rental.payments.find((p) => p.status === "SUCCESS");
+  return toMoney(payment?.depositAmount ?? rental.item.deposit ?? 0);
 }
 
 type DepositOutcome = "FULL_REFUND" | "PARTIAL_REFUND" | "NO_REFUND";
@@ -82,9 +83,9 @@ function lenderShare(outcome: DepositOutcome, deposit: number, amount: unknown):
 
 /**
  * An admin decides an open dispute, with a reason. A deposit decision is
- * recorded on the rental (depositOutcome, depositToLender) and the rental
- * waits in RETURN_PENDING to be completed and settled; no money moves here.
- * Audited in the same transaction.
+ * recorded on the rental (depositOutcome, depositToLender), and the rental
+ * is completed and its money settled in the same transaction. Audited there
+ * too.
  */
 export async function resolveDispute({
   disputeId,
@@ -165,6 +166,7 @@ export async function resolveDispute({
       before: { status: rental.status, disputeId: dispute.id, kind: dispute.kind },
       after: { status: to, resolution, depositToLender: lender, reason },
     });
+    if (deposit) await settleCompletion(tx, rental.id);
     return true;
   });
   return moved ? { ok: true } : fail(409, "This dispute was already decided.");

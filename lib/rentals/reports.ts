@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { fail, finish, readRental, type ActionResult, type Failure, type Rental, type User } from "./actions";
 import { CONFLICT_MESSAGES, findConflict } from "./availability";
 import { escalateSilentReturn } from "./deadlines";
+import { settleCompletion } from "@/lib/settlement/settle";
 import { openDispute } from "./disputes";
 import {
   actorFor,
@@ -146,7 +147,7 @@ export async function reportNoShow({
 
 /**
  * One side's verdict on the returned item (H5). Both OK decides a full
- * deposit refund; a problem opens a dispute. Past the 24 hours the return
+ * deposit refund and completes the rental; a problem opens a dispute. Past the 24 hours the return
  * goes to an admin instead, whatever the job did: silence is never consent.
  */
 export async function confirmCondition({
@@ -234,6 +235,7 @@ export async function confirmCondition({
           note: "Both sides confirmed the condition: the full deposit is refunded",
         },
       });
+      await settleCompletion(tx, rental.id);
     }
     return true;
   });

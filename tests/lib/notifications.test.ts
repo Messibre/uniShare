@@ -3,54 +3,59 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // An in-memory stand-in for the tables notify touches. notifications keeps
 // dedupeKey unique the way the database does.
 type Row = { userId: string; type: string; rentalId: string | null; dedupeKey: string };
-const db = {
-  notifications: [] as Row[],
-  rental: null as null | {
-    id: string;
-    renterId: string;
-    ownerId: string;
-    item: { ownerType: "PLATFORM" | "USER" };
-  },
-  logs: [] as { rentalId: string; newStatus: string }[],
-  admins: [] as { id: string }[],
-  holds: [] as { id: string; renterId: string }[],
-};
+const { db, tx } = vi.hoisted(() => {
+  const db = {
+    notifications: [] as Row[],
+    rental: null as null | {
+      id: string;
+      renterId: string;
+      ownerId: string;
+      item: { ownerType: "PLATFORM" | "USER" };
+    },
+    logs: [] as { rentalId: string; newStatus: string }[],
+    admins: [] as { id: string }[],
+    holds: [] as { id: string; renterId: string }[],
+  };
 
-const tx = {
-  notification: {
-    createMany: vi.fn(async ({ data, skipDuplicates }: { data: Row[]; skipDuplicates: boolean }) => {
-      let count = 0;
-      for (const row of data) {
-        if (db.notifications.some((n) => n.dedupeKey === row.dedupeKey)) {
-          if (!skipDuplicates) throw new Error("unique violation");
-          continue;
+  const tx = {
+    notification: {
+      createMany: vi.fn(async ({ data, skipDuplicates }: { data: Row[]; skipDuplicates: boolean }) => {
+        let count = 0;
+        for (const row of data) {
+          if (db.notifications.some((n) => n.dedupeKey === row.dedupeKey)) {
+            if (!skipDuplicates) throw new Error("unique violation");
+            continue;
+          }
+          db.notifications.push({ ...row, rentalId: row.rentalId ?? null });
+          count += 1;
         }
-        db.notifications.push({ ...row, rentalId: row.rentalId ?? null });
-        count += 1;
-      }
-      return { count };
-    }),
-  },
-  rental: {
-    findUnique: vi.fn(async () => db.rental),
-    findMany: vi.fn(async () => db.holds),
-  },
-  rentalStatusLog: {
-    count: vi.fn(
-      async ({ where }: { where: { rentalId: string; newStatus: string } }) =>
-        db.logs.filter((l) => l.rentalId === where.rentalId && l.newStatus === where.newStatus)
-          .length,
-    ),
-  },
-  endUser: { findMany: vi.fn(async () => db.admins) },
-};
+        return { count };
+      }),
+    },
+    rental: {
+      findUnique: vi.fn(async () => db.rental),
+      findMany: vi.fn(async (_args: unknown) => db.holds),
+    },
+    rentalStatusLog: {
+      count: vi.fn(
+        async ({ where }: { where: { rentalId: string; newStatus: string } }) =>
+          db.logs.filter((l) => l.rentalId === where.rentalId && l.newStatus === where.newStatus)
+            .length,
+      ),
+    },
+    endUser: { findMany: vi.fn(async () => db.admins) },
+  };
+  return { db, tx };
+});
 
 vi.mock("@/lib/prisma", () => ({ default: tx }));
 
 import {
   notificationsForTransition,
   notify,
+  notifyExpiringHolds,
   notifyTransition,
+  HOLD_REMINDER_MS,
 } from "@/lib/notifications";
 
 const userRental = {
@@ -187,3 +192,30 @@ describe("notify", () => {
   });
 });
 
+describe("notifyExpiringHolds", () => {
+  const now = new Date("2026-12-21T10:00:00Z");
+
+  it("looks for unpaid holds that end within two hours", async () => {
+    await notifyExpiringHolds({ now });
+    const { where } = tx.rental.findMany.mock.calls[0][0] as any;
+    expect(where).toMatchObject({
+      status: "AWAITING_PAYMENT",
+      deletedAt: null,
+      holdExpiresAt: { gt: now, lte: new Date(now.getTime() + HOLD_REMINDER_MS) },
+    });
+    expect(HOLD_REMINDER_MS).toBe(2 * 60 * 60 * 1000);
+  });
+
+  it("reminds each renter once, however often the job runs", async () => {
+    db.holds = [
+      { id: "r1", renterId: "renter" },
+      { id: "r2", renterId: "other" },
+    ];
+    expect(await notifyExpiringHolds({ now })).toBe(2);
+    expect(await notifyExpiringHolds({ now })).toBe(0);
+    expect(db.notifications).toEqual([
+      expect.objectContaining({ userId: "renter", type: "HOLD_EXPIRING", rentalId: "r1" }),
+      expect.objectContaining({ userId: "other", type: "HOLD_EXPIRING", rentalId: "r2" }),
+    ]);
+  });
+});

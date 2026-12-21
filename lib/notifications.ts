@@ -2,6 +2,7 @@
 // only (N1). Every notice is written through notify, inside the caller's
 // transaction, so it exists exactly when the change it reports does.
 
+import prisma from "@/lib/prisma";
 import type { NotificationType, Prisma } from "@/lib/generated/prisma";
 import type { RentalStatus } from "@/lib/rentals/transitions";
 
@@ -112,4 +113,36 @@ async function resolve(
     select: { id: true },
   });
   return admins.map((a) => a.id);
+}
+
+/** Renters hear this long before their hold ends. */
+export const HOLD_REMINDER_MS = 2 * 60 * 60 * 1000;
+const HOLD_BATCH = 500;
+
+/**
+ * Reminds renters whose unpaid hold ends within two hours. Safe to run as
+ * often as the cron likes: each hold is reminded once. Returns how many
+ * reminders were stored.
+ */
+export async function notifyExpiringHolds({ now = new Date() }: { now?: Date } = {}) {
+  const holds = await prisma.rental.findMany({
+    where: {
+      status: "AWAITING_PAYMENT",
+      deletedAt: null,
+      holdExpiresAt: { gt: now, lte: new Date(now.getTime() + HOLD_REMINDER_MS) },
+      payments: { none: { status: "SUCCESS" } },
+    },
+    select: { id: true, renterId: true },
+    orderBy: { holdExpiresAt: "asc" },
+    take: HOLD_BATCH,
+  });
+  return notify(
+    prisma,
+    holds.map((hold) => ({
+      userId: hold.renterId,
+      type: "HOLD_EXPIRING" as const,
+      rentalId: hold.id,
+      dedupeKey: `${hold.id}:HOLD_EXPIRING:${hold.renterId}`,
+    })),
+  );
 }

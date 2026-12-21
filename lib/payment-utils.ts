@@ -6,7 +6,7 @@ import {
   processorFee,
   type VerifyPaymentResponse,
 } from "@/lib/chapa";
-import { sendPaymentConfirmationEmail } from "@/lib/email";
+import { sendPaymentConfirmationEmail, sendPaymentRefundOwedEmail } from "@/lib/email";
 import { ledgerKey, recordEntries, type LedgerEntryInput } from "@/lib/ledger";
 import { logger } from "@/lib/logger";
 import { rentAndDeposit, toMoney } from "@/lib/money";
@@ -168,8 +168,12 @@ async function flagMismatch(
   }
 }
 
-/** Payment email (N1). Sent after the transaction commits; a failure is logged and changes nothing. */
-async function emailBorrower(paymentId: string) {
+/**
+ * Payment email (N1): a confirmation, or word that a late payment is owed
+ * back. Sent once, by the call that settled the payment, after its
+ * transaction commits; a failure is logged and changes nothing.
+ */
+async function emailBorrower(paymentId: string, outcome: "confirmed" | "refund_owed") {
   try {
     const payment = await prisma.payment.findUnique({
       where: { id: paymentId },
@@ -177,14 +181,26 @@ async function emailBorrower(paymentId: string) {
     });
     const rental = payment?.rental;
     if (!payment || !rental?.renter) return;
+    const to = { email: rental.renter.email, fullName: rental.renter.fullName };
+    if (outcome === "refund_owed") {
+      await sendPaymentRefundOwedEmail({
+        ...to,
+        rentalId: rental.id,
+        itemName: rental.item.name,
+        amount: payment.amount,
+      });
+      return;
+    }
+    const parts = partsOf({ ...payment, rental });
     await sendPaymentConfirmationEmail({
-      email: rental.renter.email,
-      fullName: rental.renter.fullName,
+      ...to,
       rentalId: rental.id,
       itemName: rental.item.name,
       startDate: rental.startDate,
       endDate: rental.endDate,
       amount: payment.amount,
+      rent: parts?.rent,
+      deposit: parts?.deposit,
     });
   } catch (error) {
     logger.error(
@@ -220,9 +236,8 @@ export async function finalizePayment(txRef: string): Promise<FinalizeResult> {
       settle(tx, payment.id, verification),
     );
     if (settled.outcome === "already") return { state: settled.state, rentalId };
-    if (settled.outcome === "refund_owed") return { state: "needs_refund", rentalId };
-    await emailBorrower(payment.id);
-    return { state: "success", rentalId };
+    await emailBorrower(payment.id, settled.outcome);
+    return { state: settled.outcome === "confirmed" ? "success" : "needs_refund", rentalId };
   }
 
   if (verification.status === "failed" || verification.status === "cancelled") {

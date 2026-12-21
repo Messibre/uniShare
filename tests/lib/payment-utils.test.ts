@@ -17,11 +17,12 @@ vi.mock("@/lib/email", () => ({
 
 import { fake } from "@/tests/lib/rentals/fake-instance";
 import { verifyChapaPayment, type VerifyPaymentResponse } from "@/lib/chapa";
-import { sendPaymentConfirmationEmail } from "@/lib/email";
+import { sendPaymentConfirmationEmail, sendPaymentRefundOwedEmail } from "@/lib/email";
 import { finalizePayment } from "@/lib/payment-utils";
 
 const mockedVerify = vi.mocked(verifyChapaPayment);
 const mockedConfirmEmail = vi.mocked(sendPaymentConfirmationEmail);
+const mockedRefundEmail = vi.mocked(sendPaymentRefundOwedEmail);
 
 const HOUR = 60 * 60 * 1000;
 
@@ -303,5 +304,54 @@ describe("a success for an amount we did not charge", () => {
     // Chapa's figure is not trusted enough to book what is owed; an admin does.
     expect(fake.state.ledger).toHaveLength(0);
     expect(mockedConfirmEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("payment email (N1)", () => {
+  it("sends the rent and deposit with the confirmation", async () => {
+    seed();
+    chapaSays();
+
+    await finalizePayment("tx_1");
+
+    expect(mockedConfirmEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "renter@example.com", amount: 300, rent: 200, deposit: 100 }),
+    );
+  });
+
+  it("keeps the booking and the ledger when the email cannot be sent", async () => {
+    seed();
+    chapaSays();
+    mockedConfirmEmail.mockRejectedValueOnce(new Error("Resend down"));
+
+    expect(await finalizePayment("tx_1")).toEqual({ state: "success", rentalId: "rental_1" });
+
+    expect(rental().status).toBe("CONFIRMED");
+    expect(payment().status).toBe("SUCCESS");
+    expect(fake.state.ledger).toHaveLength(2);
+  });
+
+  it("tells the borrower once that a late payment is owed back", async () => {
+    seed({ rental: { status: "EXPIRED" } });
+    chapaSays();
+
+    await finalizePayment("tx_1");
+    await finalizePayment("tx_1");
+
+    expect(mockedRefundEmail).toHaveBeenCalledTimes(1);
+    expect(mockedRefundEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "renter@example.com", rentalId: "rental_1", itemName: "Camera", amount: 300 }),
+    );
+    expect(mockedConfirmEmail).not.toHaveBeenCalled();
+  });
+
+  it("keeps the refund owed when that email cannot be sent", async () => {
+    seed({ rental: { status: "EXPIRED" } });
+    chapaSays();
+    mockedRefundEmail.mockRejectedValueOnce(new Error("Resend down"));
+
+    expect(await finalizePayment("tx_1")).toEqual({ state: "needs_refund", rentalId: "rental_1" });
+    expect(payment().status).toBe("NEEDS_REFUND");
+    expect(ledger().map((e) => e.type)).toEqual(["REFUND_OWED"]);
   });
 });

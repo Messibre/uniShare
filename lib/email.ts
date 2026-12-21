@@ -1,6 +1,6 @@
 import { Resend } from "resend";
 import { logger } from "./logger";
-import { formatMoney, type Money } from "./money";
+import { formatMoney, toMoney, type Money } from "./money";
 
 let resendClient: Resend | null = null;
 
@@ -53,6 +53,8 @@ export async function sendPaymentConfirmationEmail({
   startDate,
   endDate,
   amount,
+  rent,
+  deposit,
 }: {
   email: string;
   fullName: string;
@@ -61,6 +63,9 @@ export async function sendPaymentConfirmationEmail({
   startDate: Date;
   endDate: Date;
   amount: Money;
+  /** The two parts of amount (F1), when known. */
+  rent?: Money;
+  deposit?: Money;
 }) {
   const subject = `UniShare - Rental Confirmed: ${itemName}`;
 
@@ -95,6 +100,8 @@ export async function sendPaymentConfirmationEmail({
           <h3>Rental Details</h3>
           <p><strong>Item:</strong> ${itemName}</p>
           <p><strong>Dates:</strong> ${startFormatted} → ${endFormatted}</p>
+          ${rent != null ? `<p><strong>Rent:</strong> ${formatMoney(rent)}</p>` : ""}
+          ${deposit != null && toMoney(deposit) > 0 ? `<p><strong>Refundable deposit:</strong> ${formatMoney(deposit)}</p>` : ""}
           <p><strong>Total Paid:</strong> ${formatMoney(amount)}</p>
           <p><strong>Rental ID:</strong> ${rentalId}</p>
         </div>
@@ -124,6 +131,58 @@ export async function sendPaymentConfirmationEmail({
     subject,
     html,
   });
+}
+
+/**
+ * A payment arrived after the hold ended, or for a rental that could no
+ * longer use it: nothing is booked and the whole amount is owed back (F5).
+ */
+export async function sendPaymentRefundOwedEmail({
+  email,
+  fullName,
+  rentalId,
+  itemName,
+  amount,
+}: {
+  email: string;
+  fullName: string;
+  rentalId: string;
+  itemName: string;
+  amount: Money;
+}) {
+  const subject = `UniShare - Payment received, not booked: ${itemName}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <style>
+          body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
+          .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
+        </style>
+      </head>
+      <body>
+        <h1>Payment received, rental not booked</h1>
+        <p>Hi ${fullName},</p>
+        <p>We received your payment for <strong>${itemName}</strong>, but the time to pay had ended or the request was no longer open, so the rental is not booked.</p>
+
+        <div class="card">
+          <p><strong>Amount received:</strong> ${formatMoney(amount)}</p>
+          <p><strong>Rental ID:</strong> ${rentalId}</p>
+        </div>
+
+        <p>We owe you a full refund of ${formatMoney(amount)}. An admin sends refunds by hand, and we will email you when it is sent.</p>
+
+        <p>
+          <a href="${process.env.APP_BASE_URL}/rentals/${rentalId}" style="background: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
+            View the rental
+          </a>
+        </p>
+      </body>
+    </html>
+  `;
+
+  await sendEmail({ to: email, subject, html });
 }
 
 export async function sendPaymentFailedEmail({

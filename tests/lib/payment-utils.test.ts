@@ -216,3 +216,92 @@ describe("outcomes that take no money", () => {
     expect(await finalizePayment("tx_unknown")).toEqual({ state: "not_found" });
   });
 });
+
+describe("money that arrives when the booking can no longer use it", () => {
+  const refundOwed = { type: "REFUND_OWED", amount: 300, party: "BORROWER", partyUserId: "renter_1", paymentId: "pay_1" };
+
+  it("books nothing and owes a full refund when the hold ran out before the payment", async () => {
+    seed({ rental: { holdExpiresAt: new Date(Date.now() - 60_000) } });
+    chapaSays();
+
+    expect(await finalizePayment("tx_1")).toEqual({ state: "needs_refund", rentalId: "rental_1" });
+
+    expect(rental().status).toBe("AWAITING_PAYMENT");
+    expect(fake.state.items[0].status).toBe("AVAILABLE");
+    expect(payment().status).toBe("NEEDS_REFUND");
+    expect(ledger()).toEqual([refundOwed]);
+    expect(mockedConfirmEmail).not.toHaveBeenCalled();
+  });
+
+  it.each(["CANCELLED", "EXPIRED", "WITHDRAWN"])(
+    "books nothing and owes a full refund when the rental is already %s",
+    async (status) => {
+      seed({ rental: { status } });
+      chapaSays();
+
+      expect(await finalizePayment("tx_1")).toEqual({ state: "needs_refund", rentalId: "rental_1" });
+
+      expect(rental().status).toBe(status);
+      expect(payment().status).toBe("NEEDS_REFUND");
+      expect(ledger()).toEqual([refundOwed]);
+    },
+  );
+
+  it("still records Chapa's fee on a payment it must refund", async () => {
+    seed({ rental: { status: "CANCELLED" } });
+    chapaSays({ charge: "10.50" });
+
+    await finalizePayment("tx_1");
+
+    expect(ledger().map((e) => e.type).sort()).toEqual(["PROCESSOR_FEE", "REFUND_OWED"]);
+  });
+
+  it("owes a refund for the second of two payments for the same rental", async () => {
+    seed();
+    fake.state.payments.push({ ...payment(), id: "pay_2", txRef: "tx_2", metadata: null });
+    chapaSays();
+
+    expect(await finalizePayment("tx_1")).toEqual({ state: "success", rentalId: "rental_1" });
+    expect(await finalizePayment("tx_2")).toEqual({ state: "needs_refund", rentalId: "rental_1" });
+
+    expect(payment("pay_1").status).toBe("SUCCESS");
+    expect(payment("pay_2").status).toBe("NEEDS_REFUND");
+    expect(ledger()).toEqual([
+      expect.objectContaining({ type: "RENT_RECEIVED", paymentId: "pay_1" }),
+      expect.objectContaining({ type: "DEPOSIT_RECEIVED", paymentId: "pay_1" }),
+      { ...refundOwed, paymentId: "pay_2" },
+    ]);
+    expect(mockedConfirmEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers needs_refund again without asking Chapa once the payment is flagged", async () => {
+    seed({ payment: { status: "NEEDS_REFUND" } });
+
+    expect(await finalizePayment("tx_1")).toEqual({ state: "needs_refund", rentalId: "rental_1" });
+    expect(mockedVerify).not.toHaveBeenCalled();
+  });
+});
+
+describe("a success for an amount we did not charge", () => {
+  it.each<[string, Partial<VerifyPaymentResponse>]>([
+    ["a different amount", { amount: "250.00" }],
+    ["a different currency", { currency: "USD" }],
+  ])("never confirms on %s and flags the payment for an admin", async (_label, over) => {
+    seed();
+    chapaSays(over);
+
+    expect(await finalizePayment("tx_1")).toEqual({ state: "needs_refund", rentalId: "rental_1" });
+
+    expect(rental().status).toBe("AWAITING_PAYMENT");
+    expect(payment().status).toBe("NEEDS_REFUND");
+    expect(payment().metadata).toMatchObject({
+      checkout_url: "https://checkout.chapa.co/abc",
+      review_reason: "amount_mismatch",
+      verified_amount: over.amount ?? "300.00",
+      verified_currency: over.currency ?? "ETB",
+    });
+    // Chapa's figure is not trusted enough to book what is owed; an admin does.
+    expect(fake.state.ledger).toHaveLength(0);
+    expect(mockedConfirmEmail).not.toHaveBeenCalled();
+  });
+});

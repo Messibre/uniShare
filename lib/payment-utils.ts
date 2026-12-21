@@ -10,6 +10,7 @@ import { sendPaymentConfirmationEmail } from "@/lib/email";
 import { ledgerKey, recordEntries, type LedgerEntryInput } from "@/lib/ledger";
 import { logger } from "@/lib/logger";
 import { rentAndDeposit, toMoney } from "@/lib/money";
+import { isPastDeadline } from "@/lib/rentals/transitions";
 import { transitionRental } from "@/lib/rentals/write";
 
 export type FinalizeResult = {
@@ -20,6 +21,8 @@ export type FinalizeResult = {
 type Settlement =
   // This call claimed the payment and confirmed the booking.
   | { outcome: "confirmed" }
+  // This call claimed the payment, but the booking could not use it.
+  | { outcome: "refund_owed" }
   // Another call settled it first; this is its state.
   | { outcome: "already"; state: "success" | "needs_refund" };
 
@@ -87,8 +90,11 @@ async function settle(
     idempotencyKey: ledgerKey(payment.id, type),
   });
 
+  // A hold past its end blocks nothing and may already be someone else's
+  // dates, even before the expiry job marks it EXPIRED.
   const confirmed =
     rental.status === "AWAITING_PAYMENT" &&
+    !isPastDeadline(rental) &&
     (await transitionRental(tx, {
       rental,
       to: "CONFIRMED",
@@ -101,17 +107,19 @@ async function settle(
   if (fee !== null) entries.push(entry("PROCESSOR_FEE", fee, { role: "PLATFORM" }));
 
   if (!confirmed) {
-    // The rental was cancelled, or another payment already confirmed it.
+    // The hold ran out, the rental was cancelled, or another payment
+    // confirmed it first. No booking; the whole payment goes back (C1).
     await tx.payment.updateMany({
       where: { id: payment.id, status: "SUCCESS" },
       data: { status: "NEEDS_REFUND" },
     });
+    entries.push(entry("REFUND_OWED", toMoney(payment.amount)));
     await recordEntries(tx, entries);
     logger.error(
       { type: "payment_needs_refund", paymentId: payment.id, rentalId: rental.id },
-      "Payment received for a rental that can no longer use it; refund needed",
+      "Payment received for a rental that can no longer use it; refund owed",
     );
-    return { outcome: "already", state: "needs_refund" };
+    return { outcome: "refund_owed" };
   }
 
   const parts = partsOf(payment);
@@ -128,6 +136,36 @@ async function settle(
   }
   await recordEntries(tx, entries);
   return { outcome: "confirmed" };
+}
+
+/**
+ * Chapa took money, but not the amount or currency we charged. Never
+ * confirm: flag the payment for an admin, who works out what is owed. No
+ * ledger entry, since the provider's figure is the thing in doubt.
+ */
+async function flagMismatch(
+  payment: { id: string; txRef: string; metadata: unknown },
+  verification: VerifyPaymentResponse,
+) {
+  const { count } = await prisma.payment.updateMany({
+    where: { id: payment.id, status: { in: ["PENDING", "FAILED"] } },
+    data: {
+      status: "NEEDS_REFUND",
+      metadata: {
+        ...((payment.metadata as Record<string, unknown> | null) ?? {}),
+        review_reason: "amount_mismatch",
+        verified_amount: verification.amount,
+        verified_currency: verification.currency,
+        flagged_at: new Date().toISOString(),
+      },
+    },
+  });
+  if (count > 0) {
+    logger.error(
+      { type: "payment_amount_mismatch", paymentId: payment.id, txRef: payment.txRef },
+      "Chapa verified a different amount or currency; payment flagged for an admin",
+    );
+  }
 }
 
 /** Payment email (N1). Sent after the transaction commits; a failure is logged and changes nothing. */
@@ -175,13 +213,14 @@ export async function finalizePayment(txRef: string): Promise<FinalizeResult> {
 
   if (verification.status === "success") {
     if (!isPaymentValid(verification, payment.amount, "ETB")) {
-      logger.error({ txRef }, "Chapa verification amount/currency mismatch");
-      return { state: "failed", rentalId };
+      await flagMismatch(payment, verification);
+      return { state: "needs_refund", rentalId };
     }
     const settled = await prisma.$transaction((tx: Tx) =>
       settle(tx, payment.id, verification),
     );
     if (settled.outcome === "already") return { state: settled.state, rentalId };
+    if (settled.outcome === "refund_owed") return { state: "needs_refund", rentalId };
     await emailBorrower(payment.id);
     return { state: "success", rentalId };
   }

@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { parseMoney, toMoney } from "@/lib/money";
 import { isCampusId } from "@/lib/campuses";
-import type { ListingStatus } from "@/lib/generated/prisma";
+import type { ListingStatus, Prisma } from "@/lib/generated/prisma";
 
 /**
  * Whether a listing takes new rental requests. It says nothing about dates:
@@ -10,6 +10,18 @@ import type { ListingStatus } from "@/lib/generated/prisma";
  */
 export function isListingRequestable(item: { listingStatus: ListingStatus }) {
   return item.listingStatus === "PUBLISHED";
+}
+
+/**
+ * Takes a listing off the site after its item was lost (H6): nobody can hand
+ * it over again. The owner relists it if it comes back. A removed listing
+ * stays removed.
+ */
+export async function withdrawLostListing(tx: Prisma.TransactionClient, itemId: string) {
+  await tx.item.updateMany({
+    where: { id: itemId, listingStatus: { in: ["PUBLISHED", "PAUSED"] } },
+    data: { listingStatus: "WITHDRAWN" },
+  });
 }
 
 export type GetItemsFilters = {

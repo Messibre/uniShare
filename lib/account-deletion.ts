@@ -50,6 +50,7 @@ export async function anonymizeAccount(
   // The Fayda ID number is personal data too.
   await tx.identityVerification.deleteMany({ where: { EndUserId: userId } });
   await tx.passwordResetToken.deleteMany({ where: { email: user.email } });
+  await tx.payoutAccount.deleteMany({ where: { userId } });
   // Nobody can hand over or answer for these items any more.
   await tx.item.updateMany({
     where: { ownerId: userId, status: { not: "REMOVED" } },

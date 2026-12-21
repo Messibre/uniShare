@@ -56,6 +56,14 @@ describe("deleteAccount()", () => {
     });
   });
 
+  it("deletes the payout account details", async () => {
+    await deleteAccount("u1");
+
+    expect(prismaMock.payoutAccount.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "u1" },
+    });
+  });
+
   it("does nothing for an unknown user", async () => {
     vi.mocked(prismaMock.endUser.findUnique).mockResolvedValue(null);
     expect(await deleteAccount("nope")).toBe(false);

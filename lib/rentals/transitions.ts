@@ -70,7 +70,8 @@ export const TRANSITIONS: Table = {
     DISPUTED: ["RENTER", "OWNER", "SYSTEM"],
   },
   DISPUTED: {
-    RETURN_PENDING: ["ADMIN"],
+    ACTIVE: ["ADMIN"], // the handover happened after all
+    RETURN_PENDING: ["ADMIN"], // the deposit is decided
     COMPLETED: ["ADMIN"],
     CANCELLED: ["ADMIN"],
   },

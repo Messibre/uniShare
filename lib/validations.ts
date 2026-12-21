@@ -158,9 +158,18 @@ export const rentalReportSchema = z.discriminatedUnion("type", [
       message: "Say what is wrong with the item",
       path: ["note"],
     }),
+  z.object({ type: z.literal("MISSING_ITEM"), note: reportNoteSchema }),
 ]);
 
 export type RentalReport = z.infer<typeof rentalReportSchema>;
+
+// An admin's decision on a dispute (lib/rentals/disputes.ts).
+export const resolveDisputeSchema = z.object({
+  resolution: z.enum(["FULL_REFUND", "PARTIAL_REFUND", "NO_REFUND", "HANDED_OVER", "CANCELLED"]),
+  // ETB, for PARTIAL_REFUND only. Checked against the deposit there.
+  depositToLender: z.union([z.number(), z.string()]).optional(),
+  reason: z.string().trim().min(1, "Give a reason").max(1000, "Keep it under 1000 characters"),
+});
 
 // Chapa Payment Schemas
 export const initializePaymentSchema = z.object({

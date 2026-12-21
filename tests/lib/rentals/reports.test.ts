@@ -7,7 +7,12 @@ vi.mock("@/lib/prisma", async () => {
 
 import { fake } from "./fake-instance";
 import { changeRentalStatus } from "@/lib/rentals/actions";
-import { confirmCondition, objectToHandover, reportNoShow } from "@/lib/rentals/reports";
+import {
+  confirmCondition,
+  objectToHandover,
+  reportMissingItem,
+  reportNoShow,
+} from "@/lib/rentals/reports";
 import { isReadyForCompletion } from "@/lib/rentals/transitions";
 
 const HOUR = 3600_000;
@@ -325,5 +330,23 @@ describe("return condition (H5)", () => {
     expect(
       await confirmCondition({ rentalId: "r1", user: { id: "admin_9", role: "ADMIN" }, verdict: "OK", now: soon }),
     ).toMatchObject({ status: 403 });
+  });
+});
+
+describe("missing item (H6)", () => {
+  it("lets the owner send an overdue rental to an admin", async () => {
+    fake.state.rentals.push(rental("r1", { status: "OVERDUE", handoverAt: START }));
+    const result = await reportMissingItem({ rentalId: "r1", user: owner, note: "No reply for 3 days" });
+    expect(result.ok).toBe(true);
+    expect(row().status).toBe("DISPUTED");
+    expect(fake.state.disputes).toEqual([
+      expect.objectContaining({ kind: "MISSING_ITEM", openedById: "owner_1", notes: "No reply for 3 days" }),
+    ]);
+  });
+
+  it("is for the owner of an overdue rental only", async () => {
+    fake.state.rentals.push(rental("r1", { status: "OVERDUE" }), rental("r2", { status: "ACTIVE" }));
+    expect(await reportMissingItem({ rentalId: "r1", user: renter, note: "x" })).toMatchObject({ status: 403 });
+    expect(await reportMissingItem({ rentalId: "r2", user: owner, note: "x" })).toMatchObject({ status: 409 });
   });
 });

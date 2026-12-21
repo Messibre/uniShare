@@ -239,3 +239,26 @@ export async function confirmCondition({
   });
   return finish(rentalId, moved);
 }
+
+/** The owner reports that an overdue item was never returned (H6). */
+export async function reportMissingItem({
+  rentalId,
+  user,
+  note,
+}: {
+  rentalId: string;
+  user: User;
+  note: string;
+}): Promise<ActionResult> {
+  const found = await loadAs(rentalId, user);
+  if ("ok" in found) return found;
+  const { rental, actor } = found;
+  if (actor !== "OWNER") return fail(403, "Only the owner can report the item as not returned");
+  if (rental.status !== "OVERDUE") {
+    return fail(409, "An item can be reported missing once its rental is overdue.");
+  }
+  const moved = await prisma.$transaction((tx) =>
+    openDispute(tx, { rental, kind: "MISSING_ITEM", actor, actorId: user.id, notes: note }),
+  );
+  return finish(rentalId, moved);
+}

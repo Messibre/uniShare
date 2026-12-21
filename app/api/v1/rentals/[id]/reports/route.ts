@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { rentalReportSchema, type RentalReport } from "@/lib/validations";
-import { confirmCondition, objectToHandover, reportNoShow } from "@/lib/rentals/reports";
+import {
+  confirmCondition,
+  objectToHandover,
+  reportMissingItem,
+  reportNoShow,
+} from "@/lib/rentals/reports";
 import type { ActionResult, User } from "@/lib/rentals/actions";
 import { logger } from "@/lib/logger";
 
@@ -24,6 +29,8 @@ function file(rentalId: string, user: User, report: RentalReport): Promise<Actio
         note: report.note,
         photoUrl: report.photoUrl,
       });
+    case "MISSING_ITEM":
+      return reportMissingItem({ rentalId, user, note: report.note });
   }
 }
 

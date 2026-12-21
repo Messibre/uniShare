@@ -107,4 +107,12 @@ describe("POST /api/v1/rentals/[id]/reports", () => {
     expect(res.status).toBe(200);
     expect(fake.state.rentals[0]).toMatchObject({ renterCondition: "OK", renterConditionPhotoUrl: photoUrl });
   });
+
+  it("lets the owner report an overdue item as not returned", async () => {
+    signIn("owner_1");
+    seed({ status: "OVERDUE" });
+    const res = await post({ type: "MISSING_ITEM", note: "No answer since Monday" });
+    expect(res.status).toBe(200);
+    expect(fake.state.disputes[0]).toMatchObject({ kind: "MISSING_ITEM" });
+  });
 });

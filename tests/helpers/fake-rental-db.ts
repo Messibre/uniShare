@@ -54,6 +54,7 @@ export function createFakeRentalDb() {
     blocks: [] as Row[],
     logs: [] as Row[],
     disputes: [] as Row[],
+    audit: [] as Row[],
   };
   /** Set to skip the item lock, to show the constraint alone holds. */
   const options = { skipItemLock: false };
@@ -151,6 +152,11 @@ export function createFakeRentalDb() {
           const row = state.disputes.find((d) => matches(d, where));
           return row ? { ...row } : null;
         },
+        async findUnique({ where }: any) {
+          await tick();
+          const row = state.disputes.find((d) => d.id === where.id);
+          return row ? { ...row } : null;
+        },
         async count({ where }: any) {
           await tick();
           return state.disputes.filter((d) => matches(d, where)).length;
@@ -164,6 +170,15 @@ export function createFakeRentalDb() {
             remember(() => Object.assign(row, before));
           }
           return { count: hit.length };
+        },
+      },
+      adminAuditLog: {
+        async create({ data }: any) {
+          await tick();
+          const row = { id: `audit_${state.audit.length + 1}`, ...data };
+          state.audit.push(row);
+          remember(() => state.audit.splice(state.audit.indexOf(row), 1));
+          return row;
         },
       },
       availabilityBlock: {
@@ -208,6 +223,7 @@ export function createFakeRentalDb() {
     state.blocks.length = 0;
     state.logs.length = 0;
     state.disputes.length = 0;
+    state.audit.length = 0;
     options.skipItemLock = false;
     locks.clear();
   }

@@ -228,6 +228,49 @@ export function canObjectToHandover(rental: Handover, now: Clock = Date.now()) {
   );
 }
 
+/** Both sides confirm the returned item's condition within this long (H5). */
+export const CONDITION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function conditionDueBy(returnedAt: Date | string) {
+  return new Date(ms(returnedAt) + CONDITION_WINDOW_MS);
+}
+
+type AfterReturn = {
+  status: RentalStatus;
+  returnedAt?: Date | string | null;
+  depositOutcome?: string | null;
+  renterCondition?: string | null;
+  ownerCondition?: string | null;
+};
+
+/**
+ * True while `actor` still owes a verdict on the returned item: within 24
+ * hours of the return, before the deposit outcome is decided. A side may
+ * still answer once the other side's problem report opened a dispute, as
+ * evidence for the admin.
+ */
+export function owesCondition(rental: AfterReturn, actor: Actor | null, now: Clock = Date.now()) {
+  if (actor !== "RENTER" && actor !== "OWNER") return false;
+  const answered = actor === "RENTER" ? rental.renterCondition : rental.ownerCondition;
+  return (
+    (rental.status === "RETURN_PENDING" || rental.status === "DISPUTED") &&
+    !!rental.returnedAt &&
+    !rental.depositOutcome &&
+    !answered &&
+    ms(now) < ms(conditionDueBy(rental.returnedAt))
+  );
+}
+
+/**
+ * True when the rental only waits to be completed: the item is back and the
+ * deposit outcome is decided, by both sides saying OK or by an admin.
+ * Completion (commission, refunds, payouts) reads depositOutcome and
+ * depositToLender.
+ */
+export function isReadyForCompletion(rental: Pick<AfterReturn, "status" | "depositOutcome">) {
+  return rental.status === "RETURN_PENDING" && !!rental.depositOutcome;
+}
+
 /** Each side sees the other's phone number only once the booking is paid (H3). */
 export function sharesPhoneNumbers(status: RentalStatus) {
   return (PAID_STATUSES as readonly RentalStatus[]).includes(status);

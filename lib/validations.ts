@@ -147,6 +147,17 @@ export const rentalReportSchema = z.discriminatedUnion("type", [
     newStartDate: z.iso.datetime("Invalid start date").optional(),
     note: reportNoteSchema.optional(),
   }),
+  z
+    .object({
+      type: z.literal("CONDITION"),
+      verdict: z.enum(["OK", "PROBLEM"]),
+      note: reportNoteSchema.optional(),
+      photoUrl: optionalImageUrlSchema,
+    })
+    .refine((r) => r.verdict === "OK" || r.note, {
+      message: "Say what is wrong with the item",
+      path: ["note"],
+    }),
 ]);
 
 export type RentalReport = z.infer<typeof rentalReportSchema>;

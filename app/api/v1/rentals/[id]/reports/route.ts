@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { rentalReportSchema, type RentalReport } from "@/lib/validations";
-import { objectToHandover, reportNoShow } from "@/lib/rentals/reports";
+import { confirmCondition, objectToHandover, reportNoShow } from "@/lib/rentals/reports";
 import type { ActionResult, User } from "@/lib/rentals/actions";
 import { logger } from "@/lib/logger";
 
@@ -15,6 +15,14 @@ function file(rentalId: string, user: User, report: RentalReport): Promise<Actio
         user,
         note: report.note,
         newStartDate: report.newStartDate ? new Date(report.newStartDate) : undefined,
+      });
+    case "CONDITION":
+      return confirmCondition({
+        rentalId,
+        user,
+        verdict: report.verdict,
+        note: report.note,
+        photoUrl: report.photoUrl,
       });
   }
 }

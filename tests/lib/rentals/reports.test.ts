@@ -7,7 +7,8 @@ vi.mock("@/lib/prisma", async () => {
 
 import { fake } from "./fake-instance";
 import { changeRentalStatus } from "@/lib/rentals/actions";
-import { objectToHandover, reportNoShow } from "@/lib/rentals/reports";
+import { confirmCondition, objectToHandover, reportNoShow } from "@/lib/rentals/reports";
+import { isReadyForCompletion } from "@/lib/rentals/transitions";
 
 const HOUR = 3600_000;
 const START = new Date("2026-12-20T00:00:00Z");
@@ -231,5 +232,98 @@ describe("no-show (C4)", () => {
     ]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.find((r) => !r.ok)).toMatchObject({ status: 409 });
+  });
+});
+
+describe("return condition (H5)", () => {
+  const returned = new Date("2026-12-22T10:00:00Z");
+  const soon = new Date(returned.getTime() + 2 * HOUR);
+  const back = (overrides: Record<string, any> = {}) =>
+    rental("r1", { status: "RETURN_PENDING", handoverAt: START, returnedAt: returned, ...overrides });
+
+  it("records the return from either side with the time", async () => {
+    fake.state.rentals.push(rental("r1", { status: "ACTIVE", handoverAt: START }));
+    const result = await changeRentalStatus({ rentalId: "r1", user: renter, to: "RETURN_PENDING", now: returned });
+    expect(result.ok).toBe(true);
+    expect(row()).toMatchObject({ status: "RETURN_PENDING", returnedAt: returned });
+  });
+
+  it("decides a full deposit refund once both sides say OK, and the rental is ready to complete", async () => {
+    fake.state.rentals.push(back());
+    expect(await confirmCondition({ rentalId: "r1", user: renter, verdict: "OK", now: soon })).toMatchObject({ ok: true });
+    expect(row().depositOutcome).toBeUndefined();
+    expect(isReadyForCompletion(row() as any)).toBe(false);
+
+    const photoUrl = "https://res.cloudinary.com/demo/image/upload/v1/back.jpg";
+    expect(
+      await confirmCondition({ rentalId: "r1", user: owner, verdict: "OK", photoUrl, now: soon }),
+    ).toMatchObject({ ok: true });
+    expect(row()).toMatchObject({
+      status: "RETURN_PENDING",
+      renterCondition: "OK",
+      ownerCondition: "OK",
+      ownerConditionPhotoUrl: photoUrl,
+      depositOutcome: "FULL_REFUND",
+      depositToLender: 0,
+    });
+    expect(isReadyForCompletion(row() as any)).toBe(true);
+    expect(fake.state.disputes).toEqual([]);
+  });
+
+  it("sends a reported problem to an admin, keeping the note", async () => {
+    fake.state.rentals.push(back({ renterCondition: "OK" }));
+    const result = await confirmCondition({
+      rentalId: "r1",
+      user: owner,
+      verdict: "PROBLEM",
+      note: "Strap torn",
+      now: soon,
+    });
+    expect(result.ok).toBe(true);
+    expect(row()).toMatchObject({ status: "DISPUTED", ownerCondition: "PROBLEM", ownerConditionNote: "Strap torn" });
+    expect(row().depositOutcome).toBeUndefined();
+    expect(fake.state.disputes).toEqual([
+      expect.objectContaining({ kind: "RETURN_CONDITION", openedById: "owner_1", notes: "Strap torn" }),
+    ]);
+  });
+
+  it("still takes the other side's verdict as evidence once disputed", async () => {
+    fake.state.rentals.push(back({ status: "DISPUTED", ownerCondition: "PROBLEM", ownerConditionNote: "Strap torn" }));
+    const result = await confirmCondition({ rentalId: "r1", user: renter, verdict: "OK", now: soon });
+    expect(result.ok).toBe(true);
+    expect(row()).toMatchObject({ status: "DISPUTED", renterCondition: "OK" });
+    expect(row().depositOutcome).toBeUndefined();
+  });
+
+  it("takes each side's answer once", async () => {
+    fake.state.rentals.push(back({ renterCondition: "OK" }));
+    expect(await confirmCondition({ rentalId: "r1", user: renter, verdict: "PROBLEM", note: "x", now: soon })).toMatchObject({
+      ok: false,
+      status: 409,
+    });
+    expect(row().renterCondition).toBe("OK");
+  });
+
+  it("treats silence past 24 hours as a dispute, never as consent", async () => {
+    fake.state.rentals.push(back({ renterCondition: "OK" }));
+    const late = new Date(returned.getTime() + 24 * HOUR);
+    const result = await confirmCondition({ rentalId: "r1", user: owner, verdict: "OK", now: late });
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(row().status).toBe("DISPUTED");
+    expect(row().ownerCondition).toBeUndefined();
+    expect(fake.state.disputes).toEqual([
+      expect.objectContaining({ kind: "RETURN_CONDITION", openedById: null }),
+    ]);
+  });
+
+  it("refuses before the return, after the outcome, and from a non-party admin", async () => {
+    fake.state.rentals.push(rental("r1", { status: "ACTIVE" }));
+    expect(await confirmCondition({ rentalId: "r1", user: renter, verdict: "OK", now: soon })).toMatchObject({ status: 409 });
+    fake.reset();
+    fake.state.rentals.push(back({ depositOutcome: "FULL_REFUND" }));
+    expect(await confirmCondition({ rentalId: "r1", user: renter, verdict: "OK", now: soon })).toMatchObject({ status: 409 });
+    expect(
+      await confirmCondition({ rentalId: "r1", user: { id: "admin_9", role: "ADMIN" }, verdict: "OK", now: soon }),
+    ).toMatchObject({ status: 403 });
   });
 });

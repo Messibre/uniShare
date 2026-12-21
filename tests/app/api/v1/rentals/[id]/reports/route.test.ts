@@ -94,4 +94,17 @@ describe("POST /api/v1/rentals/[id]/reports", () => {
     expect((await res.json()).rental.startDate).toBe("2026-12-26T00:00:00.000Z");
     expect((await post({ type: "NO_SHOW", newStartDate: "tomorrow" })).status).toBe(400);
   });
+
+  it("takes a condition verdict with an uploaded photo, and needs a note for a problem", async () => {
+    signIn("renter_1");
+    seed({ status: "RETURN_PENDING", returnedAt: new Date("2026-12-20T10:00:00Z") });
+    expect((await post({ type: "CONDITION", verdict: "PROBLEM" })).status).toBe(400);
+    expect(
+      (await post({ type: "CONDITION", verdict: "OK", photoUrl: "https://evil.example/x.jpg" })).status,
+    ).toBe(400);
+    const photoUrl = "https://res.cloudinary.com/demo/image/upload/v1/back.jpg";
+    const res = await post({ type: "CONDITION", verdict: "OK", photoUrl });
+    expect(res.status).toBe(200);
+    expect(fake.state.rentals[0]).toMatchObject({ renterCondition: "OK", renterConditionPhotoUrl: photoUrl });
+  });
 });

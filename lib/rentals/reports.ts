@@ -5,11 +5,14 @@
 import prisma from "@/lib/prisma";
 import { fail, finish, readRental, type ActionResult, type Failure, type Rental, type User } from "./actions";
 import { CONFLICT_MESSAGES, findConflict } from "./availability";
+import { escalateSilentReturn } from "./deadlines";
 import { openDispute } from "./disputes";
 import {
   actorFor,
   canObjectToHandover,
+  conditionDueBy,
   hasStarted,
+  owesCondition,
   startOfUtcDay,
   type Actor,
 } from "./transitions";
@@ -139,4 +142,100 @@ export async function reportNoShow({
     if (isOverlapViolation(error)) return fail(409, CONFLICT_MESSAGES.booked);
     throw error;
   }
+}
+
+/**
+ * One side's verdict on the returned item (H5). Both OK decides a full
+ * deposit refund; a problem opens a dispute. Past the 24 hours the return
+ * goes to an admin instead, whatever the job did: silence is never consent.
+ */
+export async function confirmCondition({
+  rentalId,
+  user,
+  verdict,
+  note,
+  photoUrl,
+  now = new Date(),
+}: {
+  rentalId: string;
+  user: User;
+  verdict: "OK" | "PROBLEM";
+  note?: string;
+  photoUrl?: string;
+  now?: Date;
+}): Promise<ActionResult> {
+  const found = await loadAs(rentalId, user);
+  if ("ok" in found) return found;
+  const { rental, actor } = found;
+  if (actor !== "RENTER" && actor !== "OWNER") {
+    return fail(403, "Only the renter or the owner can confirm the condition");
+  }
+  const late = !!rental.returnedAt && now >= conditionDueBy(rental.returnedAt);
+  if (late && rental.status === "RETURN_PENDING" && !rental.depositOutcome) {
+    await escalateSilentReturn(rental);
+    return fail(409, "The 24 hours to confirm the condition have passed. An admin will review the return.");
+  }
+  if (!owesCondition(rental, actor, now)) {
+    return fail(409, "There is no return waiting for your confirmation.");
+  }
+
+  const mine =
+    actor === "RENTER"
+      ? { renterCondition: verdict, renterConditionNote: note, renterConditionPhotoUrl: photoUrl }
+      : { ownerCondition: verdict, ownerConditionNote: note, ownerConditionPhotoUrl: photoUrl };
+  const unanswered = actor === "RENTER" ? { renterCondition: null } : { ownerCondition: null };
+
+  const moved = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.rental.updateMany({
+      where: { id: rental.id, status: rental.status, depositOutcome: null, ...unanswered },
+      data: mine,
+    });
+    if (count === 0) return false;
+
+    if (verdict === "PROBLEM" && rental.status === "RETURN_PENDING") {
+      return openDispute(tx, {
+        rental,
+        kind: "RETURN_CONDITION",
+        actor,
+        actorId: user.id,
+        notes: note ?? "Problem reported",
+      });
+    }
+    await tx.rentalStatusLog.create({
+      data: {
+        rentalId: rental.id,
+        oldStatus: rental.status,
+        newStatus: rental.status,
+        actorId: user.id,
+        note:
+          `${actor === "RENTER" ? "Renter" : "Owner"} confirmed the condition: ${verdict === "OK" ? "OK" : "problem"}` +
+          (note ? `. ${note}` : ""),
+      },
+    });
+    // The second OK decides the deposit. The row lock taken by the update
+    // above makes a concurrent first OK visible here.
+    const settled = await tx.rental.updateMany({
+      where: {
+        id: rental.id,
+        status: "RETURN_PENDING",
+        depositOutcome: null,
+        renterCondition: "OK",
+        ownerCondition: "OK",
+      },
+      data: { depositOutcome: "FULL_REFUND", depositToLender: 0 },
+    });
+    if (settled.count > 0) {
+      await tx.rentalStatusLog.create({
+        data: {
+          rentalId: rental.id,
+          oldStatus: "RETURN_PENDING",
+          newStatus: "RETURN_PENDING",
+          actorId: null,
+          note: "Both sides confirmed the condition: the full deposit is refunded",
+        },
+      });
+    }
+    return true;
+  });
+  return finish(rentalId, moved);
 }

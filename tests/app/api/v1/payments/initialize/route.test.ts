@@ -53,7 +53,7 @@ const pendingRental = {
   createdAt: new Date("2098-12-30T00:00:00.000Z"),
   holdExpiresAt: new Date("2099-01-09T00:00:00.000Z"),
   startDate: new Date("2099-01-10T00:00:00.000Z"),
-  item: { name: "Camera", status: "AVAILABLE" },
+  item: { name: "Camera", status: "AVAILABLE", listingStatus: "PUBLISHED" },
 };
 
 describe("POST /api/payments/initialize", () => {
@@ -179,6 +179,23 @@ describe("POST /api/payments/initialize", () => {
             method: "POST",
             body: { rentalId: "rental_1" },
           }),
+        );
+        expect(res.status).toBe(409);
+        expect(mockedPaymentCreate).not.toHaveBeenCalled();
+        expect(mockedInitChapa).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["PAUSED", "WITHDRAWN", "REMOVED"])(
+      "returns 409 and starts no checkout when the listing is now %s",
+      async (listingStatus) => {
+        mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+        mockedRentalFindUnique.mockResolvedValue({
+          ...pendingRental,
+          item: { ...pendingRental.item, listingStatus },
+        } as any);
+        const res = await POST(
+          makeRequest("/api/payments/initialize", { method: "POST", body: { rentalId: "rental_1" } }),
         );
         expect(res.status).toBe(409);
         expect(mockedPaymentCreate).not.toHaveBeenCalled();

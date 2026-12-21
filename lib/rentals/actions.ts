@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { expireRental } from "@/lib/rental-expiry";
+import { isListingRequestable } from "@/lib/items";
 import { CONFLICT_MESSAGES, findConflict } from "./availability";
 import {
   actorFor,
@@ -109,7 +110,12 @@ async function approve(
   if (rental.startDate <= now) {
     return fail(409, "The start date has passed. The renter needs to request new dates.");
   }
-  if (rental.item.status === "MAINTENANCE" || rental.item.status === "REMOVED") {
+  // A hold on a paused listing could not be paid for (payments/initialize).
+  if (
+    !isListingRequestable(rental.item) ||
+    rental.item.status === "MAINTENANCE" ||
+    rental.item.status === "REMOVED"
+  ) {
     return fail(409, "This item is no longer available to rent.");
   }
   try {

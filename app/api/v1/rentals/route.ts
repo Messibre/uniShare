@@ -7,6 +7,7 @@ import { RentalStatus } from "@/lib/generated/prisma";
 import { logger } from "@/lib/logger";
 import { rentalPrice } from "@/lib/money";
 import { CONFLICT_MESSAGES, findConflict } from "@/lib/rentals/availability";
+import { isListingRequestable } from "@/lib/items";
 
 /**
  * A rental request (B1). It holds no dates: the owner approves first, and
@@ -60,7 +61,8 @@ export async function POST(req: NextRequest) {
     }
 
     // RENTED means some dates are booked, not these: the dates are checked below.
-    if (item.status !== "AVAILABLE" && item.status !== "RENTED") {
+    // A paused, withdrawn or removed listing takes no new requests.
+    if (!isListingRequestable(item) || (item.status !== "AVAILABLE" && item.status !== "RENTED")) {
       return NextResponse.json(
         { error: "Item is not available for rent" },
         { status: 400 },

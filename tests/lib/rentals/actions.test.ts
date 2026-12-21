@@ -38,7 +38,7 @@ const approve = (rentalId: string, user = owner) =>
 
 beforeEach(() => {
   fake.reset();
-  fake.state.items.push({ id: "item_1", status: "AVAILABLE", ownerType: "USER" });
+  fake.state.items.push({ id: "item_1", status: "AVAILABLE", listingStatus: "PUBLISHED", ownerType: "USER" });
 });
 
 describe("approving a request", () => {
@@ -154,6 +154,16 @@ describe("approving a request", () => {
     fake.state.items[0].status = "MAINTENANCE";
     expect(await approve("r2")).toMatchObject({ ok: false, status: 409 });
   });
+
+  it.each(["PAUSED", "WITHDRAWN", "REMOVED"])(
+    "holds nothing while the listing is %s, since the hold could not be paid",
+    async (listingStatus) => {
+      fake.state.rentals.push(rental("r1"));
+      fake.state.items[0].listingStatus = listingStatus;
+      expect(await approve("r1")).toMatchObject({ ok: false, status: 409 });
+      expect(fake.state.rentals[0].status).toBe("REQUESTED");
+    },
+  );
 
   it("only the owner approves; any admin does for a platform item (B4)", async () => {
     fake.state.rentals.push(rental("r1"));

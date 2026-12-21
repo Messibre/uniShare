@@ -30,6 +30,7 @@ const availableItem = {
   id: "item_1",
   ownerId: "owner_1",
   status: "AVAILABLE",
+  listingStatus: "PUBLISHED",
   pricePerDay: 50,
   deposit: 20,
   owner: { id: "owner_1" },
@@ -200,6 +201,22 @@ describe("POST /api/rentals", () => {
     );
     expect(res.status).toBe(404);
   });
+
+  it.each(["PAUSED", "WITHDRAWN", "REMOVED"])(
+    "returns 400 and records nothing when the listing is %s",
+    async (listingStatus) => {
+      mockedRequireAuth.mockResolvedValue({ id: "u1", isIdVerified: true } as any);
+      mockedItemFindUnique.mockResolvedValue({ ...availableItem, listingStatus } as any);
+      const res = await POST(
+        makeRequest("/api/rentals", {
+          method: "POST",
+          body: { itemId: "item_1", startDate: futureStart, endDate: futureEnd },
+        }),
+      );
+      expect(res.status).toBe(400);
+      expect(mockedRentalCreate).not.toHaveBeenCalled();
+    },
+  );
 
   it("returns 400 when the item is in maintenance", async () => {
     mockedRequireAuth.mockResolvedValue({

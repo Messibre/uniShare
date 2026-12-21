@@ -8,6 +8,7 @@ import { logger } from "@/lib/logger";
 import { newTxRef } from "@/lib/payment-ref";
 import { chapaPhone } from "@/lib/payment-contact";
 import { isPastDeadline } from "@/lib/rentals/transitions";
+import { isListingRequestable } from "@/lib/items";
 
 export async function POST(req: NextRequest) {
   try {
@@ -71,8 +72,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // The hold keeps the dates, but the owner may have withdrawn the item.
-    if (rental.item.status === "REMOVED" || rental.item.status === "MAINTENANCE") {
+    // The hold keeps the dates, but the owner may have paused or withdrawn the listing.
+    if (
+      !isListingRequestable(rental.item) ||
+      rental.item.status === "REMOVED" ||
+      rental.item.status === "MAINTENANCE"
+    ) {
       return NextResponse.json(
         { error: "This item is no longer available. Cancel this request and pick another item." },
         { status: 409 },

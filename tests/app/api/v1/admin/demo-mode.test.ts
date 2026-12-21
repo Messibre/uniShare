@@ -35,6 +35,7 @@ const SIGNED_IN_ELSEWHERE = [
   "rentals/[id]",
   "rentals/[id]/status",
   "payments/initialize",
+  "payouts/account",
 ].map((route) => path.resolve(`app/api/v1/${route}/route.ts`));
 
 async function adminMutations() {
@@ -78,6 +79,7 @@ function writesMade() {
     "create",
     "update",
     "updateMany",
+    "upsert",
     "delete",
     "deleteMany",
   ]);

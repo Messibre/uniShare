@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
             item: { select: { id: true, name: true, ownerType: true, deposit: true } },
             renter: party,
             owner: party,
-            payments: { select: { type: true, status: true, amount: true } },
+            payments: { select: { status: true, depositAmount: true } },
           },
         },
       },

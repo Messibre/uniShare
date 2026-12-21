@@ -3,7 +3,8 @@
 // rentals_no_overlap like Postgres, rolls a failed transaction back, and
 // honours the item row lock. Payments and ledger entries follow Postgres too:
 // unique txRef and idempotencyKey, ON CONFLICT DO NOTHING for skipDuplicates.
-// Only the query shapes lib/rentals, lib/payment-utils and lib/ledger use
+// Refunds are unique per payment and payout lines per rental. Only the query
+// shapes lib/rentals, lib/payment-utils, lib/ledger and lib/settlement use
 // are understood.
 import { BLOCKING_STATUSES } from "@/lib/rentals/transitions";
 
@@ -60,6 +61,10 @@ export function createFakeRentalDb() {
     users: [] as Row[],
     disputes: [] as Row[],
     audit: [] as Row[],
+    refunds: [] as Row[],
+    payouts: [] as Row[],
+    payoutLines: [] as Row[],
+    payoutAccounts: [] as Row[],
   };
   /** Set to skip the item lock, to show the constraint alone holds. */
   const options = { skipItemLock: false };
@@ -78,6 +83,7 @@ export function createFakeRentalDb() {
           if (include?.disputes) {
             found.disputes = state.disputes.filter((d) => d.rentalId === row.id).map((d) => ({ ...d }));
           }
+          if (include?.renter) found.renter = state.users.find((u) => u.id === row.renterId) ?? null;
           return found;
         },
         async findFirst({ where, select }: any) {
@@ -140,6 +146,12 @@ export function createFakeRentalDb() {
         },
       },
       payment: {
+        async findFirst({ where, orderBy }: any) {
+          await tick();
+          const rows = state.payments.filter((p) => matches(p, where));
+          if (orderBy?.createdAt === "asc") rows.sort((a, b) => a.createdAt - b.createdAt);
+          return rows[0] ? { ...rows[0] } : null;
+        },
         async findUnique({ where, include }: any) {
           await tick();
           const row = state.payments.find((p) =>
@@ -217,9 +229,109 @@ export function createFakeRentalDb() {
           }
           return { count };
         },
+        // `rental: { payoutLine: { is: null } }` is the one relation filter used.
+        async findMany({ where = {} }: any) {
+          await tick();
+          const { rental, ...rest } = where;
+          const unpaid = (e: Row) =>
+            rental?.payoutLine?.is !== null || !state.payoutLines.some((l) => l.rentalId === e.rentalId);
+          return state.ledger.filter((e) => matches(e, rest) && unpaid(e)).map((e) => ({ ...e }));
+        },
+      },
+      refund: {
+        async createMany({ data, skipDuplicates }: any) {
+          await tick();
+          let count = 0;
+          for (const input of [].concat(data) as Row[]) {
+            if (state.refunds.some((r) => r.paymentId === input.paymentId)) {
+              if (skipDuplicates) continue;
+              throw new Error("Unique constraint failed on the fields: (`paymentId`)");
+            }
+            const row = {
+              id: `refund_${state.refunds.length + 1}`,
+              status: "OWED",
+              reference: null,
+              sentById: null,
+              sentAt: null,
+              createdAt: new Date(),
+              ...input,
+            };
+            state.refunds.push(row);
+            remember(() => state.refunds.splice(state.refunds.indexOf(row), 1));
+            count += 1;
+          }
+          return { count };
+        },
+        async findUnique({ where }: any) {
+          await tick();
+          const row = state.refunds.find((r) => r.id === where.id);
+          return row ? { ...row } : null;
+        },
         async findMany({ where }: any) {
           await tick();
-          return state.ledger.filter((e) => matches(e, where)).map((e) => ({ ...e }));
+          return state.refunds.filter((r) => matches(r, where)).map((r) => ({ ...r }));
+        },
+        async updateMany({ where, data }: any) {
+          await tick();
+          const hit = state.refunds.filter((r) => matches(r, where));
+          for (const row of hit) {
+            const before = { ...row };
+            Object.assign(row, data);
+            remember(() => Object.assign(row, before));
+          }
+          return { count: hit.length };
+        },
+      },
+      payout: {
+        async create({ data }: any) {
+          await tick();
+          const { lines, ...fields } = data;
+          const row = {
+            id: `payout_${state.payouts.length + 1}`,
+            status: "OWED",
+            reference: null,
+            sentById: null,
+            sentAt: null,
+            createdAt: new Date(),
+            ...fields,
+          };
+          for (const line of lines?.create ?? []) {
+            if (state.payoutLines.some((l) => l.rentalId === line.rentalId)) {
+              throw new Error("Unique constraint failed on the fields: (`rentalId`)");
+            }
+          }
+          state.payouts.push(row);
+          remember(() => state.payouts.splice(state.payouts.indexOf(row), 1));
+          for (const line of lines?.create ?? []) {
+            const added = { ...line, payoutId: row.id };
+            state.payoutLines.push(added);
+            remember(() => state.payoutLines.splice(state.payoutLines.indexOf(added), 1));
+          }
+          return { ...row };
+        },
+        async findUnique({ where, include }: any) {
+          await tick();
+          const row = state.payouts.find((p) => p.id === where.id);
+          if (!row) return null;
+          return include?.lines
+            ? { ...row, lines: state.payoutLines.filter((l) => l.payoutId === row.id).map((l) => ({ ...l })) }
+            : { ...row };
+        },
+        async updateMany({ where, data }: any) {
+          await tick();
+          const hit = state.payouts.filter((p) => matches(p, where));
+          for (const row of hit) {
+            const before = { ...row };
+            Object.assign(row, data);
+            remember(() => Object.assign(row, before));
+          }
+          return { count: hit.length };
+        },
+      },
+      payoutAccount: {
+        async findMany({ where }: any) {
+          await tick();
+          return state.payoutAccounts.filter((a) => matches(a, where)).map((a) => ({ ...a }));
         },
       },
       adminAuditLog: {
@@ -277,6 +389,10 @@ export function createFakeRentalDb() {
     state.users.length = 0;
     state.disputes.length = 0;
     state.audit.length = 0;
+    state.refunds.length = 0;
+    state.payouts.length = 0;
+    state.payoutLines.length = 0;
+    state.payoutAccounts.length = 0;
     options.skipItemLock = false;
     locks.clear();
   }

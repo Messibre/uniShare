@@ -77,7 +77,7 @@ const BALANCES = [
   "owedToBorrower", // refunds owed and not yet sent
   "owedToLender", // lender money owed and not yet paid out
   "platformCost", // processor fees the platform paid (F4)
-  "platformRevenue", // commission earned (F2)
+  "platformRevenue", // commission earned (F2), and platform items' rent (F3)
 ] as const;
 
 export type Balances = Record<(typeof BALANCES)[number], number>;
@@ -100,6 +100,10 @@ const EFFECTS: Record<LedgerEntryType, Partial<Record<Balance, 1 | -1>>> = {
   COMMISSION: { rentHeld: -1, platformRevenue: 1 },
   LENDER_EARNING: { rentHeld: -1, owedToLender: 1 },
   PAYOUT_SENT: { owedToLender: -1 },
+  // A platform item has no lender to pay: its rent and any deposit it keeps
+  // are revenue, with no commission entry (F3).
+  PLATFORM_RENT: { rentHeld: -1, platformRevenue: 1 },
+  PLATFORM_DEPOSIT: { depositHeld: -1, platformRevenue: 1 },
 };
 
 /** Sums entries into balances, exactly, in ETB. */

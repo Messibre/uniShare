@@ -185,6 +185,74 @@ export async function sendPaymentRefundOwedEmail({
   await sendEmail({ to: email, subject, html });
 }
 
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+/** Text typed by a person (a name, a reference), made safe inside HTML. */
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+}
+
+/**
+ * An admin sent a refund by hand and marked it sent (N1, F5): the amount
+ * and the transfer's reference, so the borrower can find it.
+ */
+export async function sendRefundSentEmail({
+  email,
+  fullName,
+  rentalId,
+  itemName,
+  amount,
+  reference,
+}: {
+  email: string;
+  fullName: string;
+  rentalId: string;
+  itemName: string;
+  amount: Money;
+  reference: string;
+}) {
+  const subject = `UniShare - Refund sent: ${itemName}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <style>
+          body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
+          .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
+        </style>
+      </head>
+      <body>
+        <h1>Refund sent</h1>
+        <p>Hi ${escapeHtml(fullName)},</p>
+        <p>We sent your refund for <strong>${escapeHtml(itemName)}</strong>.</p>
+
+        <div class="card">
+          <p><strong>Amount:</strong> ${formatMoney(amount)}</p>
+          <p><strong>Transfer reference:</strong> ${escapeHtml(reference)}</p>
+          <p><strong>Rental ID:</strong> ${rentalId}</p>
+        </div>
+
+        <p>It can take a day or two to show in your account. If it has not arrived by then, reply with the reference above.</p>
+
+        <p>
+          <a href="${process.env.APP_BASE_URL}/rentals/${rentalId}" style="background: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
+            View the rental
+          </a>
+        </p>
+      </body>
+    </html>
+  `;
+
+  await sendEmail({ to: email, subject, html });
+}
+
 export async function sendPaymentFailedEmail({
   email,
   fullName,

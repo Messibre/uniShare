@@ -231,6 +231,9 @@ describe("money that arrives when the booking can no longer use it", () => {
     expect(fake.state.items[0].status).toBe("AVAILABLE");
     expect(payment().status).toBe("NEEDS_REFUND");
     expect(ledger()).toEqual([refundOwed]);
+    expect(fake.state.refunds).toEqual([
+      expect.objectContaining({ rentalId: "rental_1", paymentId: "pay_1", amount: 300, reason: "LATE_PAYMENT", status: "OWED" }),
+    ]);
     expect(mockedConfirmEmail).not.toHaveBeenCalled();
   });
 
@@ -272,6 +275,7 @@ describe("money that arrives when the booking can no longer use it", () => {
       expect.objectContaining({ type: "DEPOSIT_RECEIVED", paymentId: "pay_1" }),
       { ...refundOwed, paymentId: "pay_2" },
     ]);
+    expect(fake.state.refunds).toEqual([expect.objectContaining({ paymentId: "pay_2", reason: "LATE_PAYMENT" })]);
     expect(mockedConfirmEmail).toHaveBeenCalledTimes(1);
   });
 
@@ -284,10 +288,10 @@ describe("money that arrives when the booking can no longer use it", () => {
 });
 
 describe("a success for an amount we did not charge", () => {
-  it.each<[string, Partial<VerifyPaymentResponse>]>([
-    ["a different amount", { amount: "250.00" }],
-    ["a different currency", { currency: "USD" }],
-  ])("never confirms on %s and flags the payment for an admin", async (_label, over) => {
+  it.each<[string, Partial<VerifyPaymentResponse>, number]>([
+    ["a different amount", { amount: "250.00" }, 250],
+    ["a different currency", { currency: "USD" }, 300],
+  ])("never confirms on %s and flags the payment for an admin", async (_label, over, owed) => {
     seed();
     chapaSays(over);
 
@@ -301,8 +305,12 @@ describe("a success for an amount we did not charge", () => {
       verified_amount: over.amount ?? "300.00",
       verified_currency: over.currency ?? "ETB",
     });
-    // Chapa's figure is not trusted enough to book what is owed; an admin does.
+    // Chapa's figure is not trusted enough to book what is owed: the refund
+    // is queued for an admin to check, and booked when it is sent.
     expect(fake.state.ledger).toHaveLength(0);
+    expect(fake.state.refunds).toEqual([
+      expect.objectContaining({ paymentId: "pay_1", amount: owed, reason: "AMOUNT_MISMATCH", status: "OWED" }),
+    ]);
     expect(mockedConfirmEmail).not.toHaveBeenCalled();
   });
 });

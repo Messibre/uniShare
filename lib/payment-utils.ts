@@ -9,9 +9,10 @@ import {
 import { sendPaymentConfirmationEmail, sendPaymentRefundOwedEmail } from "@/lib/email";
 import { ledgerKey, recordEntries, type LedgerEntryInput } from "@/lib/ledger";
 import { logger } from "@/lib/logger";
-import { rentAndDeposit, toMoney } from "@/lib/money";
+import { parseMoney, rentAndDeposit, toMoney } from "@/lib/money";
 import { isPastDeadline } from "@/lib/rentals/transitions";
 import { transitionRental } from "@/lib/rentals/write";
+import { queueRefund } from "@/lib/settlement/settle";
 
 export type FinalizeResult = {
   state: "success" | "failed" | "pending" | "needs_refund" | "not_found";
@@ -115,6 +116,12 @@ async function settle(
     });
     entries.push(entry("REFUND_OWED", toMoney(payment.amount)));
     await recordEntries(tx, entries);
+    await queueRefund(tx, {
+      rentalId: rental.id,
+      paymentId: payment.id,
+      amount: payment.amount,
+      reason: "LATE_PAYMENT",
+    });
     logger.error(
       { type: "payment_needs_refund", paymentId: payment.id, rentalId: rental.id },
       "Payment received for a rental that can no longer use it; refund owed",
@@ -140,25 +147,44 @@ async function settle(
 
 /**
  * Chapa took money, but not the amount or currency we charged. Never
- * confirm: flag the payment for an admin, who works out what is owed. No
- * ledger entry, since the provider's figure is the thing in doubt.
+ * confirm: flag the payment and queue a refund of what Chapa says it took in
+ * ETB (else what we charged) for an admin to check. No ledger entry until
+ * the admin sends it, since the provider's figure is the thing in doubt.
  */
 async function flagMismatch(
-  payment: { id: string; txRef: string; metadata: unknown },
+  payment: {
+    id: string;
+    rentalId: string;
+    txRef: string;
+    amount: Prisma.Decimal;
+    metadata: unknown;
+  },
   verification: VerifyPaymentResponse,
 ) {
-  const { count } = await prisma.payment.updateMany({
-    where: { id: payment.id, status: { in: ["PENDING", "FAILED"] } },
-    data: {
-      status: "NEEDS_REFUND",
-      metadata: {
-        ...((payment.metadata as Record<string, unknown> | null) ?? {}),
-        review_reason: "amount_mismatch",
-        verified_amount: verification.amount,
-        verified_currency: verification.currency,
-        flagged_at: new Date().toISOString(),
+  const received = verification.currency === "ETB" ? parseMoney(verification.amount) : null;
+  const count = await prisma.$transaction(async (tx: Tx) => {
+    const flagged = await tx.payment.updateMany({
+      where: { id: payment.id, status: { in: ["PENDING", "FAILED"] } },
+      data: {
+        status: "NEEDS_REFUND",
+        metadata: {
+          ...((payment.metadata as Record<string, unknown> | null) ?? {}),
+          review_reason: "amount_mismatch",
+          verified_amount: verification.amount,
+          verified_currency: verification.currency,
+          flagged_at: new Date().toISOString(),
+        },
       },
-    },
+    });
+    if (flagged.count > 0) {
+      await queueRefund(tx, {
+        rentalId: payment.rentalId,
+        paymentId: payment.id,
+        amount: received && received > 0 ? received : payment.amount,
+        reason: "AMOUNT_MISMATCH",
+      });
+    }
+    return flagged.count;
   });
   if (count > 0) {
     logger.error(

@@ -7,7 +7,6 @@ vi.mock("@/lib/prisma", async () => {
 
 import { fake } from "./fake-instance";
 import { resolveDispute } from "@/lib/rentals/disputes";
-import { isReadyForCompletion } from "@/lib/rentals/transitions";
 import { makeRequest } from "@/tests/test/helpers";
 
 const NOW = new Date("2026-12-24T09:00:00Z");
@@ -51,11 +50,15 @@ beforeEach(() => {
 });
 
 describe("resolving a dispute", () => {
-  it("decides a full refund: the rental waits for completion, the decision is audited", async () => {
+  it("decides a full refund: the rental completes and settles, the decision is audited", async () => {
     seed("RETURN_CONDITION");
+    fake.state.ledger.push(
+      { rentalId: "r1", paymentId: "pay_1", type: "RENT_RECEIVED", amount: 200, party: "BORROWER", partyUserId: "renter_a", idempotencyKey: "RENT_RECEIVED:pay_1" },
+      { rentalId: "r1", paymentId: "pay_1", type: "DEPOSIT_RECEIVED", amount: 500, party: "BORROWER", partyUserId: "renter_a", idempotencyKey: "DEPOSIT_RECEIVED:pay_1" },
+    );
     expect(await resolve({ resolution: "FULL_REFUND" })).toEqual({ ok: true });
-    expect(rental()).toMatchObject({ status: "RETURN_PENDING", depositOutcome: "FULL_REFUND", depositToLender: 0 });
-    expect(isReadyForCompletion(rental() as any)).toBe(true);
+    expect(rental()).toMatchObject({ status: "COMPLETED", depositOutcome: "FULL_REFUND", depositToLender: 0 });
+    expect(fake.state.refunds).toEqual([expect.objectContaining({ paymentId: "pay_1", amount: 500, reason: "DEPOSIT" })]);
     expect(dispute()).toMatchObject({
       status: "RESOLVED",
       resolution: "FULL_REFUND",
@@ -72,7 +75,10 @@ describe("resolving a dispute", () => {
         targetId: "r1",
       }),
     ]);
-    expect(fake.state.logs.at(-1)).toMatchObject({ oldStatus: "DISPUTED", newStatus: "RETURN_PENDING", actorId: "admin_9" });
+    expect(fake.state.logs.slice(-2)).toMatchObject([
+      { oldStatus: "DISPUTED", newStatus: "RETURN_PENDING", actorId: "admin_9" },
+      { oldStatus: "RETURN_PENDING", newStatus: "COMPLETED", actorId: null },
+    ]);
   });
 
   it("gives part of the deposit to the lender, never all of it or more", async () => {
@@ -91,13 +97,16 @@ describe("resolving a dispute", () => {
   it("gives a missing item's deposit to the lender (H6)", async () => {
     seed("MISSING_ITEM", { returnedAt: null });
     expect(await resolve({ resolution: "NO_REFUND" })).toEqual({ ok: true });
-    expect(rental()).toMatchObject({ status: "RETURN_PENDING", depositOutcome: "NO_REFUND", depositToLender: 500 });
+    expect(rental()).toMatchObject({ status: "COMPLETED", depositOutcome: "NO_REFUND", depositToLender: 500 });
     expect(dispute().depositToLender).toBe(500);
   });
 
-  it("reads the deposit from the deposit payment when there is one", async () => {
+  it("reads the deposit from the successful payment when it records one", async () => {
     seed("MISSING_ITEM", {
-      payments: [{ type: "DEPOSIT", status: "SUCCESS", amount: 300 }],
+      payments: [
+        { type: "RENTAL_FEE", status: "NEEDS_REFUND", amount: 900, rentAmount: 400, depositAmount: 500 },
+        { type: "RENTAL_FEE", status: "SUCCESS", amount: 700, rentAmount: 400, depositAmount: 300 },
+      ],
     });
     await resolve({ resolution: "NO_REFUND" });
     expect(rental().depositToLender).toBe(300);

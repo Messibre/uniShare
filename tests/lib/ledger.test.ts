@@ -105,6 +105,16 @@ describe("balances", () => {
     });
   });
 
+  it("counts a platform item's rent and kept deposit as platform revenue (F3)", () => {
+    const b = balancesOf([
+      { type: "RENT_RECEIVED", amount: 200 },
+      { type: "DEPOSIT_RECEIVED", amount: 100 },
+      { type: "PLATFORM_RENT", amount: 200 },
+      { type: "PLATFORM_DEPOSIT", amount: 100 },
+    ]);
+    expect(b).toMatchObject({ rentHeld: 0, depositHeld: 0, owedToLender: 0, platformRevenue: 300 });
+  });
+
   it("lets a negative entry correct an earlier one", () => {
     const b = balancesOf([
       { type: "REFUND_OWED", amount: 300 },

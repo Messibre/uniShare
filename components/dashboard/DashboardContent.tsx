@@ -11,11 +11,14 @@ import {
   CheckCircle2,
   TrendingUp,
   ArrowRight,
+  Banknote,
+  HandCoins,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useRentals, type Rental } from "@/lib/hooks/useRentals";
 import { ownerStats as countOwner, renterStats as countRenter } from "@/lib/rentals/dashboard";
 import { useItems } from "@/lib/hooks/useItems";
+import { useEarnings } from "@/lib/hooks/usePayouts";
 import { getInitials } from "@/lib/utils/format";
 import { addMoney, formatMoney } from "@/lib/money";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -31,6 +34,7 @@ export function DashboardContent() {
   const { data: bookedData } = useRentals({ as: "renter", limit: 50 });
   const { data: incomingData } = useRentals({ as: "owner", limit: 50 });
   const { data: itemsData } = useItems({ mine: true, limit: 50 });
+  const { data: earnings } = useEarnings();
 
   const booked = useMemo(() => bookedData?.rentals ?? [], [bookedData]);
   const incoming = useMemo(() => incomingData?.rentals ?? [], [incomingData]);
@@ -205,6 +209,34 @@ export function DashboardContent() {
               icon={TrendingUp}
             />
           </div>
+
+          {earnings && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <StatCard
+                  label="Owed to you"
+                  value={formatMoney(earnings.earnings.owed)}
+                  hint="Completed rentals, after the 10% commission"
+                  icon={HandCoins}
+                />
+                <StatCard
+                  label="Paid to you"
+                  value={formatMoney(earnings.earnings.paid)}
+                  hint="Sent in the weekly payouts"
+                  icon={Banknote}
+                />
+              </div>
+              {!earnings.hasAccount && earnings.earnings.owed > 0 && (
+                <p className="text-body-sm text-on-surface-variant">
+                  Add a payout account in{" "}
+                  <Link href={ROUTES.SETTINGS} className="font-medium text-primary hover:underline">
+                    Settings
+                  </Link>{" "}
+                  so we can send you what you are owed.
+                </p>
+              )}
+            </div>
+          )}
 
           {incoming.length > 0 && (
             <>

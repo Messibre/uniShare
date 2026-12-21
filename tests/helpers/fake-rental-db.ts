@@ -83,6 +83,7 @@ export function createFakeRentalDb() {
           if (include?.disputes) {
             found.disputes = state.disputes.filter((d) => d.rentalId === row.id).map((d) => ({ ...d }));
           }
+          if (include?.renter) found.renter = state.users.find((u) => u.id === row.renterId) ?? null;
           return found;
         },
         async findFirst({ where, select }: any) {

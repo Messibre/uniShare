@@ -7,6 +7,8 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@/lib/generated/prisma";
 import { recordAdminChange } from "@/lib/admin-audit";
+import { sendRefundSentEmail } from "@/lib/email";
+import { logger } from "@/lib/logger";
 import { ledgerKey, recordEntries } from "@/lib/ledger";
 import { addMoney, toMoney } from "@/lib/money";
 import { fail, type Failure } from "@/lib/rentals/actions";
@@ -199,7 +201,10 @@ export async function markRefundSent({
   if (typeof ref !== "string") return ref;
   const refund = await prisma.refund.findUnique({ where: { id: refundId } });
   if (!refund) return fail(404, "Refund not found");
-  const rental = await prisma.rental.findUnique({ where: { id: refund.rentalId } });
+  const rental = await prisma.rental.findUnique({
+    where: { id: refund.rentalId },
+    include: { item: true, renter: true },
+  });
   if (!rental) return fail(404, "Rental not found");
 
   const marked = await prisma.$transaction(async (tx) => {
@@ -230,5 +235,20 @@ export async function markRefundSent({
     });
     return true;
   });
-  return marked ? { ok: true } : fail(409, "This refund was already marked sent.");
+  if (!marked) return fail(409, "This refund was already marked sent.");
+
+  // N1: refund sent. After the commit, so a failed email changes nothing.
+  try {
+    await sendRefundSentEmail({
+      email: rental.renter.email,
+      fullName: rental.renter.fullName,
+      rentalId: rental.id,
+      itemName: rental.item.name,
+      amount: toMoney(refund.amount),
+      reference: ref,
+    });
+  } catch (error) {
+    logger.error({ err: error, refundId: refund.id }, "Refund email failed; the refund is recorded as sent");
+  }
+  return { ok: true };
 }

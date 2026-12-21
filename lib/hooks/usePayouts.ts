@@ -15,6 +15,19 @@ export const payoutKeys = {
   account: ["payouts", "account"] as const,
 };
 
+export interface Earnings {
+  earnings: { owed: number; paid: number };
+  hasAccount: boolean;
+}
+
+/** What the user earned as a lender: owed and paid out. */
+export function useEarnings() {
+  return useQuery({
+    queryKey: payoutKeys.all,
+    queryFn: () => apiClient<Earnings>("/payouts"),
+  });
+}
+
 export function usePayoutAccount() {
   return useQuery({
     queryKey: payoutKeys.account,

@@ -4,9 +4,11 @@ vi.mock("@/lib/prisma", async () => {
   const { fake } = await import("../rentals/fake-instance");
   return { default: fake.db };
 });
+vi.mock("@/lib/email", () => ({ sendRefundSentEmail: vi.fn() }));
 
 import { fake } from "../rentals/fake-instance";
 import { balancesOf } from "@/lib/ledger";
+import { sendRefundSentEmail } from "@/lib/email";
 import { buildPayoutBatch, markPayoutSent, markRefundSent, weekStart } from "@/lib/settlement/send";
 import { makeRequest } from "@/tests/test/helpers";
 
@@ -114,6 +116,9 @@ describe("marking a payout sent (F5)", () => {
 
 describe("marking a refund sent (F5)", () => {
   function refund(reason: string, owedInLedger: boolean) {
+    vi.mocked(sendRefundSentEmail).mockReset();
+    fake.state.users.push({ id: "renter_a", email: "rahel@aau.edu.et", fullName: "Rahel" });
+    fake.state.items.push({ id: "item_1", name: "Camera" });
     fake.state.rentals.push({ id: "r9", itemId: "item_1", renterId: "renter_a", ownerId: "owner_1", status: "CANCELLED" });
     fake.state.refunds.push({ id: "rf1", rentalId: "r9", paymentId: "pay_9", amount: 700, reason, status: "OWED" });
     if (owedInLedger) {
@@ -153,6 +158,26 @@ describe("marking a refund sent (F5)", () => {
     await send();
     expect(fake.state.ledger.filter((e) => e.rentalId === "r9").map((e) => e.type)).toEqual(["REFUND_OWED", "REFUND_SENT"]);
     expect(owedToRenter()).toBe(0);
+  });
+
+  it("emails the renter the amount and the reference (N1)", async () => {
+    refund("CANCELLED", true);
+    await send();
+    expect(sendRefundSentEmail).toHaveBeenCalledWith({
+      email: "rahel@aau.edu.et",
+      fullName: "Rahel",
+      rentalId: "r9",
+      itemName: "Camera",
+      amount: 700,
+      reference: "TB-55",
+    });
+  });
+
+  it("keeps the refund sent when the email fails", async () => {
+    refund("CANCELLED", true);
+    vi.mocked(sendRefundSentEmail).mockRejectedValue(new Error("Resend down"));
+    expect(await send()).toEqual({ ok: true });
+    expect(fake.state.refunds[0].status).toBe("SENT");
   });
 
   it("marks it once, and needs a reference", async () => {

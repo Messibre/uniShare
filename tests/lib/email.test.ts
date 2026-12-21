@@ -112,6 +112,29 @@ describe("email helpers", () => {
       expect(call.html).toMatch(/refund/i);
     });
 
+    it("tells the borrower a refund was sent, with the reference, escaped", async () => {
+      vi.resetModules();
+      vi.stubEnv("NODE_ENV", "production");
+      const { sendRefundSentEmail } = await import("@/lib/email");
+
+      await sendRefundSentEmail({
+        email: "renter@example.com",
+        fullName: "Renter Name",
+        rentalId: "rental_42",
+        itemName: "Tent",
+        amount: 349.5,
+        reference: "TB<55>",
+      });
+
+      expect(sendMock).toHaveBeenCalledTimes(1);
+      const call = sendMock.mock.calls[0][0];
+      expect(call.to).toBe("renter@example.com");
+      expect(call.subject).toMatch(/refund sent/i);
+      expect(call.html).toContain("349.50 ETB");
+      expect(call.html).toContain("TB&lt;55&gt;");
+      expect(call.html).not.toContain("TB<55>");
+    });
+
     it("calls Resend.emails.send with the failure email content, including reason", async () => {
       vi.resetModules();
       vi.stubEnv("NODE_ENV", "production");

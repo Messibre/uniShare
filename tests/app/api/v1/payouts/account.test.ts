@@ -61,3 +61,23 @@ describe("payout account (F7)", () => {
     expect(maskAccountNumber("+251911234567")).toBe("••••4567");
   });
 });
+
+describe("GET /api/v1/payouts: a lender's earnings", () => {
+  it("totals what is owed and what was paid out", async () => {
+    const { GET: earnings } = await import("@/app/api/v1/payouts/route");
+    prismaMock.ledgerEntry.findMany.mockResolvedValue([
+      { type: "LENDER_EARNING", amount: 180 },
+      { type: "DEPOSIT_TO_LENDER", amount: 50 },
+      { type: "LENDER_EARNING", amount: 90 },
+      { type: "PAYOUT_SENT", amount: 230 },
+    ]);
+    prismaMock.payoutAccount.findUnique.mockResolvedValue(null);
+
+    const res = await earnings(makeRequest("/api/v1/payouts"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ earnings: { owed: 90, paid: 230 }, hasAccount: false });
+    expect(prismaMock.ledgerEntry.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { party: "LENDER", partyUserId: "owner_1" } }),
+    );
+  });
+});

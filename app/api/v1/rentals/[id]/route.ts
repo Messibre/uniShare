@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth-guard";
 import { recordAdminChange } from "@/lib/admin-audit";
 import { logger } from "@/lib/logger";
+import { sharesPhoneNumbers } from "@/lib/rentals/transitions";
 
 export async function GET(
   req: NextRequest,
@@ -36,6 +37,7 @@ export async function GET(
             id: true,
             fullName: true,
             email: true,
+            phone: true,
           },
         },
         owner: {
@@ -43,12 +45,27 @@ export async function GET(
             id: true,
             fullName: true,
             email: true,
+            phone: true,
           },
         },
         statusLogs: {
           orderBy: { createdAt: "asc" },
         },
         payments: true,
+        disputes: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            kind: true,
+            status: true,
+            notes: true,
+            resolution: true,
+            depositToLender: true,
+            reason: true,
+            createdAt: true,
+            resolvedAt: true,
+          },
+        },
       },
     });
     if (!rental || rental.deletedAt !== null) {
@@ -66,7 +83,16 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ rental }, { status: 200 });
+    // Phone numbers only once the booking is paid (H3).
+    const phones = sharesPhoneNumbers(rental.status);
+    const withPhone = <T extends { phone: string | null }>(party: T) => ({
+      ...party,
+      phone: phones ? party.phone : null,
+    });
+    return NextResponse.json(
+      { rental: { ...rental, renter: withPhone(rental.renter), owner: withPhone(rental.owner) } },
+      { status: 200 },
+    );
   } catch (error: any) {
     if (error.message === "Unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

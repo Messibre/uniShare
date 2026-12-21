@@ -22,6 +22,7 @@ const ACTION_LABELS: Record<string, string> = {
   ITEM_BLOCK_DATES: "Blocked dates for an item",
   ITEM_UNBLOCK_DATES: "Unblocked dates for an item",
   RENTAL_DELETE: "Deleted a rental",
+  DISPUTE_RESOLVE: "Decided a dispute",
 };
 
 function targetName(entry: {

@@ -97,13 +97,13 @@ describe("rental page status actions", () => {
     signIn("renter_1");
     renderWithProviders(<RentalDetailPage />);
     expect(await screen.findByRole("button", { name: /^cancel$/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /activate/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /confirm handover/i })).not.toBeInTheDocument();
   });
 
   it("shows an admin the owner's actions too", async () => {
     signIn("admin_1", "ADMIN");
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByRole("button", { name: /activate/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /confirm handover/i })).toBeInTheDocument();
   });
 });
 

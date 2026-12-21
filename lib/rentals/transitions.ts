@@ -54,6 +54,7 @@ export const TRANSITIONS: Table = {
   CONFIRMED: {
     ACTIVE: ["OWNER", "ADMIN"], // handover
     CANCELLED: ["RENTER", "OWNER", "ADMIN"], // before handover: full refund (C1)
+    DISPUTED: ["RENTER", "OWNER"], // a second no-show (C4)
   },
   ACTIVE: {
     RETURN_PENDING: ["RENTER", "OWNER", "ADMIN"],
@@ -69,7 +70,8 @@ export const TRANSITIONS: Table = {
     DISPUTED: ["RENTER", "OWNER", "SYSTEM"],
   },
   DISPUTED: {
-    RETURN_PENDING: ["ADMIN"],
+    ACTIVE: ["ADMIN"], // the handover happened after all
+    RETURN_PENDING: ["ADMIN"], // the deposit is decided
     COMPLETED: ["ADMIN"],
     CANCELLED: ["ADMIN"],
   },
@@ -90,8 +92,8 @@ export function canTransition(from: RentalStatus, to: RentalStatus, actor: Actor
  */
 export const USER_ACTIONS = {
   AWAITING_PAYMENT: "Approve",
-  ACTIVE: "Activate (Pickup)",
-  RETURN_PENDING: "Return",
+  ACTIVE: "Confirm handover",
+  RETURN_PENDING: "Record return",
   DECLINED: "Decline",
   WITHDRAWN: "Withdraw request",
   CANCELLED: "Cancel",
@@ -192,6 +194,88 @@ export const ITEM_COMMITTED_STATUSES = [
   "OVERDUE",
   "DISPUTED",
 ] as const satisfies readonly RentalStatus[];
+
+/** Midnight UTC of the day `t` falls on. Rental dates are stored that way. */
+export function startOfUtcDay(t: Date | string | number) {
+  const day = new Date(t);
+  day.setUTCHours(0, 0, 0, 0);
+  return day;
+}
+
+/** True from the rental's first day: the handover and no-show reports wait for it. */
+export function hasStarted(rental: { startDate: Date | string }, now: Clock = Date.now()) {
+  return ms(now) >= startOfUtcDay(rental.startDate).getTime();
+}
+
+/** The renter may object to a handover for this long after it (H1). */
+export const HANDOVER_OBJECTION_MS = 24 * 60 * 60 * 1000;
+
+type Handover = {
+  status: RentalStatus;
+  handoverAt?: Date | string | null;
+  disputes?: readonly { kind: string }[];
+};
+
+/**
+ * True while the renter may object to the handover (H1): within 24 hours of
+ * it, and only once. After an admin decides an objection the handover stands.
+ */
+export function canObjectToHandover(rental: Handover, now: Clock = Date.now()) {
+  return (
+    rental.status === "ACTIVE" &&
+    !!rental.handoverAt &&
+    ms(now) < ms(rental.handoverAt) + HANDOVER_OBJECTION_MS &&
+    !rental.disputes?.some((d) => d.kind === "HANDOVER")
+  );
+}
+
+/** Both sides confirm the returned item's condition within this long (H5). */
+export const CONDITION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function conditionDueBy(returnedAt: Date | string) {
+  return new Date(ms(returnedAt) + CONDITION_WINDOW_MS);
+}
+
+type AfterReturn = {
+  status: RentalStatus;
+  returnedAt?: Date | string | null;
+  depositOutcome?: string | null;
+  renterCondition?: string | null;
+  ownerCondition?: string | null;
+};
+
+/**
+ * True while `actor` still owes a verdict on the returned item: within 24
+ * hours of the return, before the deposit outcome is decided. A side may
+ * still answer once the other side's problem report opened a dispute, as
+ * evidence for the admin.
+ */
+export function owesCondition(rental: AfterReturn, actor: Actor | null, now: Clock = Date.now()) {
+  if (actor !== "RENTER" && actor !== "OWNER") return false;
+  const answered = actor === "RENTER" ? rental.renterCondition : rental.ownerCondition;
+  return (
+    (rental.status === "RETURN_PENDING" || rental.status === "DISPUTED") &&
+    !!rental.returnedAt &&
+    !rental.depositOutcome &&
+    !answered &&
+    ms(now) < ms(conditionDueBy(rental.returnedAt))
+  );
+}
+
+/**
+ * True when the rental only waits to be completed: the item is back and the
+ * deposit outcome is decided, by both sides saying OK or by an admin.
+ * Completion (commission, refunds, payouts) reads depositOutcome and
+ * depositToLender.
+ */
+export function isReadyForCompletion(rental: Pick<AfterReturn, "status" | "depositOutcome">) {
+  return rental.status === "RETURN_PENDING" && !!rental.depositOutcome;
+}
+
+/** Each side sees the other's phone number only once the booking is paid (H3). */
+export function sharesPhoneNumbers(status: RentalStatus) {
+  return (PAID_STATUSES as readonly RentalStatus[]).includes(status);
+}
 
 /** States that mean the renter paid and the money was not refunded. */
 export const PAID_STATUSES = [

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { AlertTriangle, ChevronRight, CircleCheck } from "lucide-react";
 import { useAdminAttention } from "@/lib/hooks/useAdmin";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,9 +31,18 @@ export function AdminAttentionQueue({
       label: `${plural(data.unverifiedUsers, "user", "users")} not verified yet`,
       open: () => onOpen("users", "pending"),
     },
+    data.overdueRentals > 0 && {
+      label: `${plural(data.overdueRentals, "rental", "rentals")} overdue`,
+      open: () => onOpen("rentals", "OVERDUE"),
+    },
   ].filter((link) => link !== false);
   const quiet =
-    links.length === 0 && data.needsRefund === 0 && data.failedPayments24h === 0;
+    links.length === 0 &&
+    data.openDisputes === 0 &&
+    data.needsRefund === 0 &&
+    data.failedPayments24h === 0;
+  const rowClass =
+    "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-body-md text-on-surface hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-primary";
 
   return (
     <section
@@ -57,12 +67,26 @@ export function AdminAttentionQueue({
         </p>
       ) : (
         <ul className="space-y-2">
+          {data.openDisputes > 0 && (
+            <li>
+              <Link href="/admin/disputes" className={rowClass}>
+                <span>
+                  {plural(data.openDisputes, "dispute", "disputes")} waiting for
+                  a decision
+                </span>
+                <ChevronRight
+                  className="h-4 w-4 text-on-surface-variant"
+                  aria-hidden="true"
+                />
+              </Link>
+            </li>
+          )}
           {links.map((link) => (
             <li key={link.label}>
               <button
                 type="button"
                 onClick={link.open}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-body-md text-on-surface hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-primary"
+                className={rowClass}
               >
                 <span>{link.label}</span>
                 <ChevronRight

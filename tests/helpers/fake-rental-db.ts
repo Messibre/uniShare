@@ -13,7 +13,8 @@ type Where = Record<string, any>;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function matchValue(value: any, cond: any): boolean {
-  if (cond === null || typeof cond !== "object" || cond instanceof Date) {
+  if (cond === null) return value === null || value === undefined;
+  if (typeof cond !== "object" || cond instanceof Date) {
     return value instanceof Date && cond instanceof Date
       ? value.getTime() === cond.getTime()
       : value === cond;
@@ -57,6 +58,8 @@ export function createFakeRentalDb() {
     payments: [] as Row[],
     ledger: [] as Row[],
     users: [] as Row[],
+    disputes: [] as Row[],
+    audit: [] as Row[],
   };
   /** Set to skip the item lock, to show the constraint alone holds. */
   const options = { skipItemLock: false };
@@ -71,7 +74,11 @@ export function createFakeRentalDb() {
           await tick();
           const row = state.rentals.find((r) => r.id === where.id);
           if (!row) return null;
-          return include?.item ? withItem(row) : { ...row };
+          const found: Row = include?.item ? withItem(row) : { ...row };
+          if (include?.disputes) {
+            found.disputes = state.disputes.filter((d) => d.rentalId === row.id).map((d) => ({ ...d }));
+          }
+          return found;
         },
         async findFirst({ where, select }: any) {
           await tick();
@@ -156,6 +163,44 @@ export function createFakeRentalDb() {
           return { count: hit.length };
         },
       },
+      dispute: {
+        async create({ data }: any) {
+          await tick();
+          const row = {
+            id: `dispute_${state.disputes.length + 1}`,
+            status: "OPEN",
+            createdAt: new Date(),
+            ...data,
+          };
+          state.disputes.push(row);
+          remember(() => state.disputes.splice(state.disputes.indexOf(row), 1));
+          return { ...row };
+        },
+        async findFirst({ where }: any) {
+          await tick();
+          const row = state.disputes.find((d) => matches(d, where));
+          return row ? { ...row } : null;
+        },
+        async findUnique({ where }: any) {
+          await tick();
+          const row = state.disputes.find((d) => d.id === where.id);
+          return row ? { ...row } : null;
+        },
+        async count({ where }: any) {
+          await tick();
+          return state.disputes.filter((d) => matches(d, where)).length;
+        },
+        async updateMany({ where, data }: any) {
+          await tick();
+          const hit = state.disputes.filter((d) => matches(d, where));
+          for (const row of hit) {
+            const before = { ...row };
+            Object.assign(row, data);
+            remember(() => Object.assign(row, before));
+          }
+          return { count: hit.length };
+        },
+      },
       ledgerEntry: {
         async createMany({ data, skipDuplicates }: any) {
           await tick();
@@ -175,6 +220,15 @@ export function createFakeRentalDb() {
         async findMany({ where }: any) {
           await tick();
           return state.ledger.filter((e) => matches(e, where)).map((e) => ({ ...e }));
+        },
+      },
+      adminAuditLog: {
+        async create({ data }: any) {
+          await tick();
+          const row = { id: `audit_${state.audit.length + 1}`, ...data };
+          state.audit.push(row);
+          remember(() => state.audit.splice(state.audit.indexOf(row), 1));
+          return row;
         },
       },
       availabilityBlock: {
@@ -221,6 +275,8 @@ export function createFakeRentalDb() {
     state.payments.length = 0;
     state.ledger.length = 0;
     state.users.length = 0;
+    state.disputes.length = 0;
+    state.audit.length = 0;
     options.skipItemLock = false;
     locks.clear();
   }

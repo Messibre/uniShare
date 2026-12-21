@@ -23,6 +23,8 @@ const busy = {
     },
   ],
   failedPayments24h: 2,
+  openDisputes: 2,
+  overdueRentals: 1,
 };
 
 const quiet = {
@@ -31,6 +33,8 @@ const quiet = {
   needsRefund: 0,
   refunds: [],
   failedPayments24h: 0,
+  openDisputes: 0,
+  overdueRentals: 0,
 };
 
 function serve(attention: typeof busy) {
@@ -87,6 +91,10 @@ describe("Needs-attention queue", () => {
     expect(
       screen.getByText("2 payments failed in the last 24 hours"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /2 disputes waiting for a decision/ }),
+    ).toHaveAttribute("href", "/admin/disputes");
+    expect(screen.getByText("1 rental overdue")).toBeInTheDocument();
   });
 
   it("opens the matching list, already filtered", async () => {
@@ -104,6 +112,11 @@ describe("Needs-attention queue", () => {
     await user.click(screen.getByText("7 users not verified yet"));
     await waitFor(() =>
       expect(lastParams("/admin/users")).toMatchObject({ isVerified: false }),
+    );
+
+    await user.click(screen.getByText("1 rental overdue"));
+    await waitFor(() =>
+      expect(lastParams("/admin/rentals")).toMatchObject({ status: "OVERDUE" }),
     );
   });
 

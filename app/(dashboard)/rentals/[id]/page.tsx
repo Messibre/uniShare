@@ -29,6 +29,7 @@ import {
   type UserAction,
 } from "@/lib/rentals/transitions";
 import { RentalPaymentPanel } from "@/components/rentals/RentalPaymentPanel";
+import { RentalReportPanel } from "@/components/rentals/RentalReportPanel";
 import { ArrowLeft, Package } from "lucide-react";
 import { toast } from "sonner";
 
@@ -69,6 +70,39 @@ const CONFIRM: Partial<Record<UserAction, { title: string; body: string; keep: s
     keep: "Keep request",
   },
 };
+
+/** A side of the rental. The phone number arrives only once paid (H3). */
+function Party({
+  label,
+  person,
+  isOther,
+}: {
+  label: string;
+  person?: { fullName: string; email: string; phone?: string | null };
+  isOther: boolean;
+}) {
+  return (
+    <Field label={label}>
+      <span className="block truncate">{person?.fullName || "Unknown"}</span>
+      {person?.email && (
+        <span className="block truncate text-label-sm font-normal text-on-surface-variant">
+          {person.email}
+        </span>
+      )}
+      {person?.phone ? (
+        <span className="block truncate text-label-sm font-normal text-on-surface-variant">
+          {person.phone}
+        </span>
+      ) : (
+        isOther && (
+          <span className="block text-label-sm font-normal text-on-surface-variant">
+            Phone number shows once the booking is paid
+          </span>
+        )
+      )}
+    </Field>
+  );
+}
 
 function Field({
   label,
@@ -209,22 +243,21 @@ export default function RentalDetailPage() {
           <div className="grid grid-cols-2 gap-4 border-t border-outline/60 pt-4">
             <Field label="Start date">{formatDate(rental.startDate)}</Field>
             <Field label="End date">{formatDate(rental.endDate)}</Field>
+            {rental.handoverAt && (
+              <Field label="Handed over">{formatDateTime(rental.handoverAt)}</Field>
+            )}
             {rental.returnedAt && (
               <Field label="Returned">{formatDateTime(rental.returnedAt)}</Field>
             )}
-            <Field label="Renter">
-              <span className="block truncate">
-                {rental.renter?.fullName || "Unknown"}
-              </span>
-              {rental.renter?.email && (
-                <span className="block truncate text-label-sm font-normal text-on-surface-variant">
-                  {rental.renter.email}
-                </span>
-              )}
-            </Field>
+            <Party label="Renter" person={rental.renter} isOther={isOwner} />
+            {rental.owner && (
+              <Party label="Owner" person={rental.owner} isOther={isRenter} />
+            )}
           </div>
 
           <RentalPaymentPanel rental={rental} isRenter={isRenter} />
+
+          <RentalReportPanel rental={rental} actor={actor} />
 
           {availableActions.length > 0 && (
             <div className="mt-auto flex flex-wrap gap-3 border-t border-outline/60 pt-4">

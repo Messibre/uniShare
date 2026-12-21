@@ -26,7 +26,7 @@ export type TransitionInput = {
   actorId?: string | null;
   note?: string;
   /** Columns that change with this move. */
-  data?: { holdExpiresAt?: Date | null; returnedAt?: Date };
+  data?: Omit<Prisma.RentalUpdateManyMutationInput, "status">;
 };
 
 const committed = (s: RentalStatus) =>

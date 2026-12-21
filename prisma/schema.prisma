@@ -65,6 +65,51 @@ enum RentalStatus {
 
 }
 
+enum ConditionVerdict {
+  OK
+  PROBLEM
+
+  @@schema("uniShare")
+}
+
+// FULL_REFUND: depositToLender is 0. NO_REFUND: it is the whole deposit.
+enum DepositOutcome {
+  FULL_REFUND
+  PARTIAL_REFUND
+  NO_REFUND
+
+  @@schema("uniShare")
+}
+
+enum DisputeKind {
+  HANDOVER         // the renter objected to the handover
+  NO_SHOW          // a second no-show, after the one reschedule
+  RETURN_CONDITION // a side reported a problem, or stayed silent for 24 hours
+  MISSING_ITEM     // the item was never returned
+
+  @@schema("uniShare")
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
+
+  @@schema("uniShare")
+}
+
+// The first three decide the deposit and send the rental back to
+// RETURN_PENDING. HANDED_OVER makes it ACTIVE; CANCELLED cancels it with a
+// full refund (C1).
+enum DisputeResolution {
+  FULL_REFUND
+  PARTIAL_REFUND
+  NO_REFUND
+  HANDED_OVER
+  CANCELLED
+
+  @@schema("uniShare")
+}
+
 enum PaymentType {
   RENTAL_FEE
   DEPOSIT
@@ -222,6 +267,22 @@ model Rental {
   // Set on approval. A hold past this time blocks nothing, even before the
   // expiry job moves it to EXPIRED.
   holdExpiresAt DateTime?
+  // The lender confirmed the handover (H1). The renter may object for 24 hours.
+  handoverAt   DateTime?
+  // The one reschedule after a no-show (C4). A second no-show goes to an admin.
+  rescheduledAt DateTime?
+  // Each side's verdict on the returned item (H5), due within 24 hours of
+  // returnedAt. Null until that side answers.
+  renterCondition         ConditionVerdict?
+  renterConditionNote     String?
+  renterConditionPhotoUrl String?
+  ownerCondition          ConditionVerdict?
+  ownerConditionNote      String?
+  ownerConditionPhotoUrl  String?
+  // What happens to the deposit, once decided: both sides said OK, or an
+  // admin resolved a dispute. Settling it (refund, payout) is not done here.
+  depositOutcome  DepositOutcome?
+  depositToLender Decimal?  @db.Decimal(12, 2)
   deletedAt    DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
@@ -231,6 +292,7 @@ model Rental {
   payments     Payment[]
   notifications Notification[]
   ledgerEntries LedgerEntry[]
+  disputes     Dispute[]
 
   @@index([itemId, status], map: "rentals_item_status_idx")
   @@index([renterId, createdAt(sort: Desc)], map: "rentals_renter_idx")
@@ -240,6 +302,31 @@ model Rental {
   @@map("rentals")
     @@schema("uniShare")
 
+}
+
+// A rental an admin has to decide. Opened in the same transaction that moves
+// the rental to DISPUTED, so a rental has at most one OPEN dispute. User ids
+// have no relation fields, like AvailabilityBlock.createdById.
+model Dispute {
+  id              String             @id @default(cuid())
+  rentalId        String
+  rental          Rental             @relation(fields: [rentalId], references: [id])
+  kind            DisputeKind
+  status          DisputeStatus      @default(OPEN)
+  // Null when the system opened it (24 hours of silence after a return).
+  openedById      String?
+  notes           String
+  resolution      DisputeResolution?
+  depositToLender Decimal?           @db.Decimal(12, 2)
+  reason          String?
+  resolvedById    String?
+  resolvedAt      DateTime?
+  createdAt       DateTime           @default(now())
+
+  @@index([status, createdAt], map: "disputes_status_idx")
+  @@index([rentalId], map: "disputes_rental_idx")
+  @@map("disputes")
+  @@schema("uniShare")
 }
 
 model RentalStatusLog {
@@ -379,6 +466,7 @@ enum AdminAction {
   ITEM_BLOCK_DATES
   ITEM_UNBLOCK_DATES
   RENTAL_DELETE
+  DISPUTE_RESOLVE
 
   @@schema("uniShare")
 }

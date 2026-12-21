@@ -22,9 +22,9 @@ export type GetItemsFilters = {
   limit?: string | number | null;
   // An unknown campus is ignored, so a stale link still shows items.
   campus?: string | null;
-  // When set, scope results to a single owner and return items of every
-  // status (a user's own listings include RENTED/MAINTENANCE, not just
-  // AVAILABLE). Left unset for the public catalog, which stays AVAILABLE-only.
+  // When set, scope results to a single owner and return listings of every
+  // listingStatus. Left unset for the public catalog: published listings
+  // only, booked or not, since dates decide availability.
   ownerId?: string | null;
 };
 
@@ -98,7 +98,7 @@ export async function getItems(filters: GetItemsFilters = {}) {
 
   const where: any = ownerId
     ? { ownerId }
-    : { status: "AVAILABLE", listingStatus: "PUBLISHED" };
+    : { listingStatus: "PUBLISHED" };
 
   if (search) {
     where.OR = [
@@ -143,7 +143,7 @@ export async function getItems(filters: GetItemsFilters = {}) {
           },
         },
       },
-      // Matches items_browse_idx: curated (lower sortRank) first, then newest.
+      // Matches items_published_idx: curated (lower sortRank) first, then newest.
       // id breaks createdAt ties, which a bulk seed produces.
       orderBy: ownerId
         ? [{ createdAt: "desc" }, { id: "desc" }]

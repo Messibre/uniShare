@@ -126,15 +126,8 @@ export async function DELETE(
         { status: 403 },
       );
     }
+    // A deleted rental blocks no dates, so the item needs no change.
     await prisma.$transaction(async (tx) => {
-      // If confirmed, free the item
-      if (rental.status === "CONFIRMED") {
-        await tx.item.update({
-          where: { id: rental.itemId },
-          data: { status: "AVAILABLE" },
-        });
-      }
-
       // Soft delete – set deletedAt
       const deletedAt = new Date();
       await tx.rental.update({

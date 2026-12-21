@@ -57,7 +57,6 @@ const pendingRental = {
   // 2 days x 100 + 100 deposit = 300, the stored total.
   item: {
     name: "Camera",
-    status: "AVAILABLE",
     listingStatus: "PUBLISHED",
     pricePerDay: 100,
     deposit: 100,
@@ -174,26 +173,6 @@ describe("POST /api/payments/initialize", () => {
   });
 
   describe("rechecks the rental before taking money", () => {
-    it.each(["REMOVED", "MAINTENANCE"])(
-      "returns 409 and starts no checkout when the item is now %s",
-      async (status) => {
-        mockedRequireAuth.mockResolvedValue(verifiedUser as any);
-        mockedRentalFindUnique.mockResolvedValue({
-          ...pendingRental,
-          item: { ...pendingRental.item, status },
-        } as any);
-        const res = await POST(
-          makeRequest("/api/payments/initialize", {
-            method: "POST",
-            body: { rentalId: "rental_1" },
-          }),
-        );
-        expect(res.status).toBe(409);
-        expect(mockedPaymentCreate).not.toHaveBeenCalled();
-        expect(mockedInitChapa).not.toHaveBeenCalled();
-      },
-    );
-
     it.each(["PAUSED", "WITHDRAWN", "REMOVED"])(
       "returns 409 and starts no checkout when the listing is now %s",
       async (listingStatus) => {

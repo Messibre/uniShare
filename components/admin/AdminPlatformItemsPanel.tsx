@@ -84,7 +84,7 @@ export function AdminPlatformItemsPanel() {
                     {item.category}
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline">{item.status}</Badge>
+                    <Badge variant="outline">{item.listingStatus}</Badge>
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-on-surface">
                     {formatMoney(item.pricePerDay)}

@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   fake.reset();
-  fake.state.items.push({ id: "item_1", status: "AVAILABLE", listingStatus: "PUBLISHED", ownerType: "USER" });
+  fake.state.items.push({ id: "item_1", listingStatus: "PUBLISHED", ownerType: "USER" });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -116,10 +116,11 @@ describe("PATCH /api/v1/rentals/[id]/status", () => {
 
   it("keeps a removed listing removed when its rental comes back", async () => {
     signIn("owner_1");
-    fake.state.items[0].status = "REMOVED";
+    fake.state.items[0].listingStatus = "REMOVED";
+    const before = { ...fake.state.items[0] };
     seed({ status: "ACTIVE", startDate: new Date("2026-12-10") });
     expect((await patch({ status: "RETURN_PENDING" })).status).toBe(200);
-    expect(fake.state.items[0].status).toBe("REMOVED");
+    expect(fake.state.items[0]).toEqual(before);
   });
 
   it("returns 409 when another request moved the rental first", async () => {

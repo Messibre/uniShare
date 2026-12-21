@@ -42,12 +42,9 @@ export function DashboardContent() {
 
   const ownerStats = useMemo(() => {
     const listed = ownedItems.length;
-    const available = ownedItems.filter(
-      (i) => i.status === "AVAILABLE",
-    ).length;
-    const dailyIncome = addMoney(
-      ...ownedItems.filter((i) => i.status === "AVAILABLE").map((i) => i.pricePerDay),
-    );
+    const published = ownedItems.filter((i) => i.listingStatus === "PUBLISHED");
+    const available = published.length;
+    const dailyIncome = addMoney(...published.map((i) => i.pricePerDay));
     return { listed, available, dailyIncome };
   }, [ownedItems]);
 
@@ -251,7 +248,7 @@ export function DashboardContent() {
                   name={item.name}
                   category={item.category}
                   pricePerDay={item.pricePerDay}
-                  status={item.status}
+                  listingStatus={item.listingStatus}
                   imageUrl={item.imageUrl}
                 />
               ))}

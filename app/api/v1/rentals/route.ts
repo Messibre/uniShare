@@ -61,9 +61,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
-    // RENTED means some dates are booked, not these: the dates are checked below.
-    // A paused, withdrawn or removed listing takes no new requests.
-    if (!isListingRequestable(item) || (item.status !== "AVAILABLE" && item.status !== "RENTED")) {
+    // A paused, withdrawn or removed listing takes no new requests. Whether
+    // these dates are free is checked below.
+    if (!isListingRequestable(item)) {
       return NextResponse.json(
         { error: "Item is not available for rent" },
         { status: 400 },

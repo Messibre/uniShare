@@ -49,19 +49,14 @@ const editItemSchema = z.object({
     .optional()
     .refine((v) => !v || parseMoney(v) !== null, AMOUNT_ERROR),
   imageUrl: z.string().optional(),
-  status: z.string(),
   listingStatus: z.string(),
 });
 
-// What an owner can set. REMOVED is an admin's call; RENTED is the rentals'.
+// What an owner can set. REMOVED is an admin's call.
 const LISTING_OPTIONS = [
   { value: "PUBLISHED", label: "Published" },
   { value: "PAUSED", label: "Paused (hidden, no new requests)" },
   { value: "WITHDRAWN", label: "Withdrawn" },
-];
-const AVAILABILITY_OPTIONS = [
-  { value: "AVAILABLE", label: "Available" },
-  { value: "MAINTENANCE", label: "Maintenance" },
 ];
 
 type EditItemFormData = z.infer<typeof editItemSchema>;
@@ -90,7 +85,6 @@ export default function EditItemPage() {
       pricePerDay: "",
       deposit: "",
       imageUrl: "",
-      status: "AVAILABLE",
       listingStatus: "PUBLISHED",
     },
   });
@@ -108,7 +102,6 @@ export default function EditItemPage() {
       setValue("pricePerDay", String(item.pricePerDay));
       setValue("deposit", item.deposit ? String(item.deposit) : "");
       setValue("imageUrl", item.imageUrl || "");
-      setValue("status", item.status);
       setValue("listingStatus", item.listingStatus);
     }
   }, [item, setValue]);
@@ -127,12 +120,8 @@ export default function EditItemPage() {
           pricePerDay: parseMoney(data.pricePerDay) as number,
           deposit: data.deposit ? (parseMoney(data.deposit) as number) : 0,
           imageUrl: data.imageUrl || undefined,
-          // Sent only when changed: a status change is refused while a
-          // rental is confirmed or active.
-          status:
-            data.status !== item?.status
-              ? (data.status as "AVAILABLE" | "MAINTENANCE")
-              : undefined,
+          // Sent only when changed: withdrawing is refused while a rental is
+          // confirmed or active.
           listingStatus:
             data.listingStatus !== item?.listingStatus
               ? (data.listingStatus as "PUBLISHED" | "PAUSED" | "WITHDRAWN")
@@ -273,35 +262,6 @@ export default function EditItemPage() {
             />
           )}
         </div>
-
-        {/* Availability: RENTED is set by rentals, so it is shown, not chosen */}
-        {(item.status === "AVAILABLE" || item.status === "MAINTENANCE") && (
-          <div className="space-y-1.5">
-            <Label htmlFor="status">Availability</Label>
-            <Controller
-              name="status"
-              control={control}
-              render={({ field }) => (
-                <Select
-                  items={AVAILABILITY_OPTIONS}
-                  onValueChange={field.onChange}
-                  value={field.value || null}
-                >
-                  <SelectTrigger id="status">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {AVAILABILITY_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </div>
-        )}
 
         {/* Campus */}
         <div className="space-y-1.5">

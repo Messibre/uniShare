@@ -324,12 +324,12 @@ export function ItemsList({ initialData }: ItemsListProps) {
                 <div className="absolute right-2 top-2">
                   <Badge
                     className={`${
-                      item.status === "AVAILABLE"
+                      item.listingStatus === "PUBLISHED"
                         ? "border-primary-container/20 bg-primary-container/15 text-primary-container"
                         : "border-outline/50 bg-on-surface-variant/10 text-on-surface-variant"
                     } backdrop-blur-sm`}
                   >
-                    {item.status === "AVAILABLE" ? "Available" : item.status}
+                    {item.listingStatus === "PUBLISHED" ? "Available" : item.listingStatus}
                   </Badge>
                 </div>
               </div>

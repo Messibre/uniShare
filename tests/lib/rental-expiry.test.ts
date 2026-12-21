@@ -34,7 +34,7 @@ const statuses = () => Object.fromEntries(fake.state.rentals.map((r) => [r.id, r
 
 beforeEach(() => {
   fake.reset();
-  fake.state.items.push({ id: "item_1", status: "AVAILABLE" });
+  fake.state.items.push({ id: "item_1", listingStatus: "PUBLISHED" });
   fake.state.rentals.push(
     rental("unanswered", { createdAt: ago(24) }),
     rental("fresh-request", { createdAt: ago(23.9) }),

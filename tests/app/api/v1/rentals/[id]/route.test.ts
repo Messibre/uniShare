@@ -224,7 +224,7 @@ describe("DELETE /api/rentals/[id]", () => {
     expect(res.status).toBe(403);
   });
 
-  it("frees the item back to AVAILABLE when deleting a CONFIRMED rental", async () => {
+  it("never writes the item when deleting a CONFIRMED rental: the dates free themselves", async () => {
     mockedRequireAdmin.mockResolvedValue({
       id: "admin_1",
       role: "ADMIN",
@@ -242,9 +242,10 @@ describe("DELETE /api/rentals/[id]", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(mockedItemUpdate).toHaveBeenCalledWith({
-      where: { id: "item_1" },
-      data: { status: "AVAILABLE" },
+    expect(mockedItemUpdate).not.toHaveBeenCalled();
+    expect(mockedRentalUpdate).toHaveBeenCalledWith({
+      where: { id: "rental_1" },
+      data: { deletedAt: expect.any(Date) },
     });
   });
 

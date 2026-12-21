@@ -3,7 +3,7 @@ import { Package, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/money";
-import { getItemStatusColor } from "@/lib/utils/status";
+import { getListingStatusColor } from "@/lib/utils/status";
 import { SafeImage } from "@/components/shared/SafeImage";
 
 interface OwnedItemCardProps {
@@ -11,7 +11,7 @@ interface OwnedItemCardProps {
   name: string;
   category: string;
   pricePerDay: number;
-  status: string;
+  listingStatus: string;
   imageUrl?: string;
 }
 
@@ -20,7 +20,7 @@ export function OwnedItemCard({
   name,
   category,
   pricePerDay,
-  status,
+  listingStatus,
   imageUrl,
 }: OwnedItemCardProps) {
   return (
@@ -46,9 +46,9 @@ export function OwnedItemCard({
               {name}
             </h3>
             <Badge
-              className={`shrink-0 border text-label-sm font-medium ${getItemStatusColor(status)}`}
+              className={`shrink-0 border text-label-sm font-medium ${getListingStatusColor(listingStatus)}`}
             >
-              {status}
+              {listingStatus}
             </Badge>
           </div>
           <p className="mt-0.5 truncate text-label-sm text-on-surface-variant">

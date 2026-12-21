@@ -9,11 +9,10 @@ import { generateMetadata } from "@/app/(dashboard)/items/[id]/layout";
 beforeEach(() => vi.mocked(prismaMock.item.findMany).mockResolvedValue([]));
 
 describe("sitemap", () => {
-  it("lists only available, published, curated items", async () => {
+  it("lists only published, curated items", async () => {
     await sitemap();
     const where = vi.mocked(prismaMock.item.findMany).mock.calls[0][0]!.where;
     expect(where).toEqual({
-      status: "AVAILABLE",
       listingStatus: "PUBLISHED",
       isSynthetic: false,
     });

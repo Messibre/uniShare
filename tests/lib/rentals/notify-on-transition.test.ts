@@ -52,7 +52,6 @@ beforeEach(() => {
     id: "item_1",
     ownerId: owner.id,
     ownerType: "USER",
-    status: "AVAILABLE",
     listingStatus: "PUBLISHED",
     pricePerDay: 50,
     deposit: 20,

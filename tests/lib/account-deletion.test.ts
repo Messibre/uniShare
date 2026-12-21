@@ -36,8 +36,8 @@ describe("deleteAccount()", () => {
     await deleteAccount("u1");
 
     expect(prismaMock.item.updateMany).toHaveBeenCalledWith({
-      where: { ownerId: "u1", status: { not: "REMOVED" } },
-      data: { status: "REMOVED" },
+      where: { ownerId: "u1", listingStatus: { not: "REMOVED" } },
+      data: { listingStatus: "REMOVED" },
     });
   });
 

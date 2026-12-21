@@ -187,14 +187,6 @@ export const BLOCKING_STATUSES = [
   "DISPUTED",
 ] as const satisfies readonly RentalStatus[];
 
-/** States in which the item is promised or out, so the listing shows RENTED. */
-export const ITEM_COMMITTED_STATUSES = [
-  "CONFIRMED",
-  "ACTIVE",
-  "OVERDUE",
-  "DISPUTED",
-] as const satisfies readonly RentalStatus[];
-
 /** Midnight UTC of the day `t` falls on. Rental dates are stored that way. */
 export function startOfUtcDay(t: Date | string | number) {
   const day = new Date(t);

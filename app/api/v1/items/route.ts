@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { verificationRequired } from "@/lib/verification";
 import { createItemSchema } from "@/lib/validations";
-import { OwnerType, ItemStatus } from "@/lib/generated/prisma";
+import { OwnerType } from "@/lib/generated/prisma";
 import { getItems, InvalidCursorError } from "@/lib/items";
 import { logger } from "@/lib/logger";
 
@@ -107,7 +107,6 @@ export async function POST(req: NextRequest) {
       meetingPoint,
       ownerType: ownerType as OwnerType,
       ownerId: ownerType === "PLATFORM" ? null : user.id,
-      status: "AVAILABLE" as ItemStatus,
     };
 
     const item = await prisma.item.create({

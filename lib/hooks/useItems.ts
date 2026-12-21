@@ -22,7 +22,6 @@ interface Item {
   campusId: string | null;
   // Present only for signed-in viewers.
   meetingPoint?: string | null;
-  status: "AVAILABLE" | "RENTED" | "MAINTENANCE" | "REMOVED";
   listingStatus: ListingStatus;
   ownerType: "PLATFORM" | "EndUser";
   ownerId: string | null;
@@ -68,7 +67,6 @@ interface CreateItemData {
 }
 
 interface UpdateItemData extends Partial<CreateItemData> {
-  status?: "AVAILABLE" | "MAINTENANCE";
   listingStatus?: Exclude<ListingStatus, "REMOVED">;
 }
 

@@ -33,7 +33,6 @@ const mockItem = {
   deposit: 1000,
   imageUrl: "https://example.com/img.jpg",
   campusId: null,
-  status: "AVAILABLE" as const,
   listingStatus: "PUBLISHED" as const,
   ownerType: "EndUser" as const,
   ownerId: "user-1",
@@ -307,12 +306,12 @@ describe("useItems hooks", () => {
 
       await result.current.mutateAsync({
         id: "item-1",
-        data: { pricePerDay: 300, status: "MAINTENANCE" },
+        data: { pricePerDay: 300, listingStatus: "PAUSED" },
       });
 
       expect(mockedApiClient).toHaveBeenCalledWith("/items/item-1", {
         method: "PATCH",
-        body: { pricePerDay: 300, status: "MAINTENANCE" },
+        body: { pricePerDay: 300, listingStatus: "PAUSED" },
       });
     });
 

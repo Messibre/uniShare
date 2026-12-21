@@ -223,14 +223,14 @@ describe("updateItemSchema", () => {
     expect(updateItemSchema.safeParse({}).success).toBe(true);
   });
 
-  it("accepts a valid status enum value", () => {
+  it("accepts a listing status an owner may set", () => {
     expect(
-      updateItemSchema.safeParse({ status: "MAINTENANCE" }).success,
+      updateItemSchema.safeParse({ listingStatus: "PAUSED" }).success,
     ).toBe(true);
   });
 
-  it("rejects an invalid status enum value", () => {
-    const result = updateItemSchema.safeParse({ status: "DELETED" });
+  it("rejects an invalid listing status", () => {
+    const result = updateItemSchema.safeParse({ listingStatus: "DELETED" });
     expect(result.success).toBe(false);
   });
 

@@ -29,7 +29,6 @@ const futureEnd = "2028-08-12T00:00:00.000Z";
 const availableItem = {
   id: "item_1",
   ownerId: "owner_1",
-  status: "AVAILABLE",
   listingStatus: "PUBLISHED",
   pricePerDay: 50,
   deposit: 20,
@@ -76,20 +75,6 @@ describe("POST /api/rentals", () => {
     );
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "Item is not available on these dates" });
-  });
-
-  it("accepts a request for a listing that is RENTED on other dates", async () => {
-    mockedRequireAuth.mockResolvedValue({ id: "renter_1", isIdVerified: true } as any);
-    mockedItemFindUnique.mockResolvedValue({ ...availableItem, status: "RENTED" } as any);
-    mockedRentalFindFirst.mockResolvedValue(null);
-    mockedRentalCreate.mockResolvedValue({ id: "rental_new" } as any);
-    const res = await POST(
-      makeRequest("/api/rentals", {
-        method: "POST",
-        body: { itemId: "item_1", startDate: futureStart, endDate: futureEnd },
-      }),
-    );
-    expect(res.status).toBe(201);
   });
 
   it("returns the open request instead of a second one for the same dates", async () => {
@@ -222,23 +207,6 @@ describe("POST /api/rentals", () => {
       expect(mockedRentalCreate).not.toHaveBeenCalled();
     },
   );
-
-  it("returns 400 when the item is in maintenance", async () => {
-    mockedRequireAuth.mockResolvedValue({
-      id: "u1",
-      isIdVerified: true,
-    } as any);
-    mockedItemFindUnique.mockResolvedValue({
-      ...availableItem,
-      status: "MAINTENANCE",
-    } as any);
-    const res = await POST(
-      makeRequest("/api/rentals", { method: "POST", body: validBody }),
-    );
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toMatch(/not available/i);
-  });
 
   it("returns 400 when the renter is also the item's owner", async () => {
     mockedRequireAuth.mockResolvedValue({

@@ -84,6 +84,7 @@ Accepted as written in the spec's MVP policy (section 13.2):
 | # | Decision | Status |
 |---|---|---|
 | N1 | Email only for payment events (payment received, refund sent). Everything else is in-app. | Decided |
+| N2 | The read-only demo admin may mark their own notifications read. It changes nothing on the platform; every other write stays refused. | Decided |
 
 ## Data design
 
@@ -93,3 +94,4 @@ Database design is the engineering team's call, not the spec's (section 15 is a 
 - Separate tables where lifecycles differ: payments, refunds, disputes, ledger entries, payouts.
 - A Postgres exclusion constraint stops overlapping holds and bookings for the same item (B8).
 - The actual return time is its own column; the agreed end date never changes.
+- Whether an item is free on given dates comes only from rentals and availability blocks. Whether it is shown and takes requests is `listingStatus`. The old `Item.status` (AVAILABLE, RENTED, MAINTENANCE, REMOVED) was dropped in migration 20261221140000: its RENTED flag went stale, and its other values duplicated `listingStatus`.

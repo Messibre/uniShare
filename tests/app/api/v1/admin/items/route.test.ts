@@ -35,7 +35,7 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
     ...validItemData,
     ownerType: "PLATFORM",
     ownerId: null,
-    status: "AVAILABLE",
+    listingStatus: "PUBLISHED",
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -74,7 +74,6 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
         meetingPoint: "Platform desk, Sidist Kilo library",
         ownerType: "PLATFORM",
         ownerId: null,
-        status: "AVAILABLE",
       },
     });
   });
@@ -116,7 +115,6 @@ describe("POST /api/admin/items – Admin Create Platform Item", () => {
         meetingPoint: "AASTU main gate",
         ownerType: "PLATFORM",
         ownerId: null,
-        status: "AVAILABLE",
       },
     });
   });

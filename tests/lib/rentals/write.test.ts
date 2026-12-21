@@ -6,7 +6,7 @@ describe("transitionRental", () => {
   it("refuses a move the table does not allow and writes nothing", async () => {
     await expect(
       transitionRental(prismaMock as any, {
-        rental: { id: "r1", status: "REQUESTED", itemId: "i1" },
+        rental: { id: "r1", status: "REQUESTED" },
         to: "CONFIRMED",
         actor: "OWNER",
       }),
@@ -18,7 +18,7 @@ describe("transitionRental", () => {
   it("returns false and logs nothing when the status changed since it was read", async () => {
     vi.mocked(prismaMock.rental.updateMany).mockResolvedValue({ count: 0 } as any);
     const moved = await transitionRental(prismaMock as any, {
-      rental: { id: "r1", status: "REQUESTED", itemId: "i1" },
+      rental: { id: "r1", status: "REQUESTED" },
       to: "DECLINED",
       actor: "OWNER",
     });
@@ -28,6 +28,25 @@ describe("transitionRental", () => {
       data: { status: "DECLINED" },
     });
     expect(prismaMock.rentalStatusLog.create).not.toHaveBeenCalled();
+  });
+
+  it("never writes the listing: its availability comes from rental dates", async () => {
+    vi.mocked(prismaMock.rental.updateMany).mockResolvedValue({ count: 1 } as any);
+    vi.mocked(prismaMock.rental.count).mockResolvedValue(0);
+    const moves = [
+      { from: "AWAITING_PAYMENT", to: "CONFIRMED", actor: "SYSTEM" },
+      { from: "CONFIRMED", to: "CANCELLED", actor: "RENTER" },
+      { from: "RETURN_PENDING", to: "COMPLETED", actor: "SYSTEM" },
+    ] as const;
+    for (const { from, to, actor } of moves) {
+      await transitionRental(prismaMock as any, {
+        rental: { id: "r1", status: from },
+        to,
+        actor,
+      });
+    }
+    expect(prismaMock.item.updateMany).not.toHaveBeenCalled();
+    expect(prismaMock.item.update).not.toHaveBeenCalled();
   });
 });
 

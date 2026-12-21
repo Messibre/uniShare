@@ -71,8 +71,8 @@ async function settle(
   });
   if (count === 0) {
     // Read again: the winner may have committed after the read above.
-    const now = await tx.payment.findUnique({ where: { id: payment.id } });
-    return { outcome: "already", state: now?.status === "NEEDS_REFUND" ? "needs_refund" : "success" };
+    const current = await tx.payment.findUnique({ where: { id: payment.id } });
+    return { outcome: "already", state: current?.status === "NEEDS_REFUND" ? "needs_refund" : "success" };
   }
 
   const { rental } = payment;

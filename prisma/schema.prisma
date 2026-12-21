@@ -97,6 +97,9 @@ model EndUser {
   isIdVerified         Boolean        @default(false)
   verificationMethod   VerificationMethod @default(NONE)
   verifiedAt           DateTime?
+  // FAY-15: set when an admin unverifies, cleared only when an admin verifies.
+  // While set, Fayda refuses to verify the account. The reason is in the audit log.
+  verificationRevokedAt DateTime?
   // An admin login for visitors: sees every admin screen, changes nothing.
   isDemoAdmin          Boolean        @default(false)
   campusId             String?

@@ -6,6 +6,7 @@ type User = {
   isIdVerified: boolean;
   verificationMethod: "NONE" | "FAYDA" | "ADMIN_MANUAL";
   verifiedAt: Date | null;
+  verificationRevokedAt: Date | null;
 };
 type Attempt = {
   id: string;
@@ -60,6 +61,14 @@ const { db, prismaFake } = vi.hoisted(() => {
     },
     endUser: {
       update: async ({ where, data }: any) => Object.assign(db.users.get(where.id)!, data),
+      updateMany: async ({ where, data }: any) => {
+        const user = db.users.get(where.id);
+        if (!user || ("verificationRevokedAt" in where && user.verificationRevokedAt !== where.verificationRevokedAt)) {
+          return { count: 0 };
+        }
+        Object.assign(user, data);
+        return { count: 1 };
+      },
       findUnique: async ({ where }: any) => {
         const user = db.users.get(where.id);
         if (!user) return null;
@@ -68,7 +77,18 @@ const { db, prismaFake } = vi.hoisted(() => {
       },
     },
   };
-  prismaFake.$transaction = (fn: any) => fn(prismaFake);
+  // Like the database, a transaction that throws leaves no writes behind.
+  prismaFake.$transaction = async (fn: any) => {
+    const users = [...db.users].map(([id, u]) => [id, { ...u }] as const);
+    const verifications = db.verifications.map((v) => ({ ...v }));
+    try {
+      return await fn(prismaFake);
+    } catch (error) {
+      for (const [id, u] of users) Object.assign(db.users.get(id)!, u);
+      db.verifications.splice(0, db.verifications.length, ...verifications);
+      throw error;
+    }
+  };
   return { db, prismaFake };
 });
 
@@ -99,6 +119,7 @@ function newUser(overrides: Partial<User> = {}): User {
     isIdVerified: false,
     verificationMethod: "NONE",
     verifiedAt: null,
+    verificationRevokedAt: null,
     ...overrides,
   };
   db.users.set(user.id, user);
@@ -326,6 +347,31 @@ describe("Fayda verification flow", () => {
 
     expect(await verifyAs("subject-A")).toBe("/profile?fayda=success");
     expect((await readStatus()).method).toBe("FAYDA");
+  });
+
+  it("refuses to start for a user whose verification an admin removed (FAY-15)", async () => {
+    signIn(newUser({ verificationRevokedAt: new Date() }));
+
+    const { location } = await pressVerify();
+
+    expect(location).toBe("/profile?fayda=revoked");
+    expect(db.attempts).toHaveLength(0);
+    expect(await readStatus()).toMatchObject({
+      verified: false,
+      revoked: true,
+      label: "Verification removed by an admin",
+    });
+  });
+
+  it("does not verify a user whose verification is removed while they are at Fayda (FAY-15)", async () => {
+    const user = signedIn!;
+    const { location, cookie } = await pressVerify();
+    const { code, state } = fayda.authorize(location, "subject-A");
+    user.verificationRevokedAt = new Date();
+
+    expect(await returnFromFayda({ code, state }, cookie)).toBe("/profile?fayda=revoked");
+    expect(user.isIdVerified).toBe(false);
+    expect(db.verifications).toHaveLength(0);
   });
 
   it("sends a signed-out user to log in instead", async () => {

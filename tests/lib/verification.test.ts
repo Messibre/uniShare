@@ -28,6 +28,7 @@ describe("verificationStatus()", () => {
     verificationMethod: "FAYDA" as const,
     verifiedAt: new Date("2026-12-18T10:00:00Z"),
     identityVerification: { environment: "sandbox" },
+    verificationRevokedAt: null,
   };
 
   it.each([
@@ -57,6 +58,17 @@ describe("verificationStatus()", () => {
       "Not verified",
     ],
   ])("labels %s", (_name, input, method, label) => {
-    expect(verificationStatus(input)).toMatchObject({ method, label });
+    expect(verificationStatus(input)).toMatchObject({ method, label, revoked: false });
+  });
+
+  it("says when an admin removed the verification (FAY-15)", () => {
+    const revoked = { ...row, isIdVerified: false, verificationRevokedAt: new Date() };
+
+    expect(verificationStatus(revoked)).toMatchObject({
+      verified: false,
+      method: "NONE",
+      revoked: true,
+      label: "Verification removed by an admin",
+    });
   });
 });

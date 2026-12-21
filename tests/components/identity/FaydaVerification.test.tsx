@@ -56,6 +56,15 @@ describe("FaydaVerification", () => {
     expect(await screen.findByText("Verified by admin")).toBeInTheDocument();
   });
 
+  it("says an admin removed the verification and offers no Fayda button (FAY-15)", async () => {
+    serveStatus({ ...unverified, revoked: true, label: "Verification removed by an admin" });
+    renderWithProviders(<FaydaVerification />);
+
+    expect(await screen.findByText("Verification removed by an admin")).toBeInTheDocument();
+    expect(screen.getByText(/contact support/i)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /verify with fayda/i })).not.toBeInTheDocument();
+  });
+
   it("has no button while the flag is off and says an admin verifies instead", async () => {
     serveStatus({ ...unverified, enabled: false });
     renderWithProviders(<FaydaVerification />);
@@ -69,6 +78,7 @@ describe("FaydaVerification", () => {
     ["failed", /did not complete/i],
     ["cancelled", /cancelled/i],
     ["duplicate", /another UniShare account/i],
+    ["revoked", "Your verification was removed by an admin. Contact support."],
   ])("announces the %s result from the callback and clears it from the URL", async (outcome, text) => {
     search = `fayda=${outcome}`;
     serveStatus(unverified);

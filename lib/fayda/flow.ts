@@ -15,7 +15,7 @@ export const ATTEMPT_TTL_SECONDS = 10 * 60;
 
 const PROVIDER = "FAYDA";
 
-export type CallbackOutcome = "success" | "failed" | "cancelled" | "duplicate";
+export type CallbackOutcome = "success" | "failed" | "cancelled" | "duplicate" | "revoked";
 
 export type CallbackParams = {
   code: string | null;
@@ -34,6 +34,15 @@ export async function faydaRateLimit(userId: string) {
   limiter ??= createRateLimiter(20, 10 * 60, "ratelimit:fayda");
   const { success } = await limiter.limit(`fayda:${userId}`);
   return success;
+}
+
+/** FAY-15: an admin removed this user's verification, and only an admin can restore it. */
+export async function isVerificationRevoked(userId: string) {
+  const user = await prisma.endUser.findUnique({
+    where: { id: userId },
+    select: { verificationRevokedAt: true },
+  });
+  return user?.verificationRevokedAt != null;
 }
 
 /** Records a single-use attempt and returns where to send the user, plus the sealed cookie. */
@@ -127,6 +136,10 @@ export async function completeFaydaVerification(
 
   const outcome = await saveVerification(userId, subject, config.environment);
   if (outcome === "failed") return fail("subject_changed", attempt.id);
+  if (outcome === "revoked") {
+    logger.warn({ attemptId: attempt.id }, "Fayda verification refused: revoked by an admin");
+    return outcome;
+  }
   logger.info({ attemptId: attempt.id, outcome }, "Fayda verification finished");
   return outcome;
 }
@@ -147,14 +160,18 @@ async function saveVerification(
       // An account keeps the national ID it first verified with.
       if (existing && existing.externalId !== subject) return "failed";
 
+      // FAY-15: conditional on the row, so an admin unverify that commits
+      // while the user is at Fayda wins.
+      const verified = await tx.endUser.updateMany({
+        where: { id: userId, verificationRevokedAt: null },
+        data: { isIdVerified: true, verificationMethod: "FAYDA", verifiedAt: now },
+      });
+      if (verified.count !== 1) return "revoked";
+
       await tx.identityVerification.upsert({
         where: { EndUserId: userId },
         create: { EndUserId: userId, provider: PROVIDER, externalId: subject, environment, verifiedAt: now },
         update: { environment, verifiedAt: now },
-      });
-      await tx.endUser.update({
-        where: { id: userId },
-        data: { isIdVerified: true, verificationMethod: "FAYDA", verifiedAt: now },
       });
       return "success";
     });

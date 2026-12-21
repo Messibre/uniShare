@@ -70,12 +70,13 @@ describe("PATCH /api/admin/users/[id]/verify – manual override (FAY-13)", () =
           isIdVerified: true,
           verificationMethod: "ADMIN_MANUAL",
           verifiedAt: expect.any(Date),
+          verificationRevokedAt: null,
         },
       }),
     );
   });
 
-  it("unverifies a user and clears the method and time", async () => {
+  it("unverifies a user, clears the method and time, and marks the verification removed (FAY-15)", async () => {
     mockedUpdate.mockResolvedValue({ ...mockUser, isIdVerified: false, verificationMethod: "NONE" });
 
     const response = await patch({ verified: false, reason: "Second account of a banned user" });
@@ -83,7 +84,12 @@ describe("PATCH /api/admin/users/[id]/verify – manual override (FAY-13)", () =
     expect(response.status).toBe(200);
     expect(mockedUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { isIdVerified: false, verificationMethod: "NONE", verifiedAt: null },
+        data: {
+          isIdVerified: false,
+          verificationMethod: "NONE",
+          verifiedAt: null,
+          verificationRevokedAt: expect.any(Date),
+        },
       }),
     );
   });

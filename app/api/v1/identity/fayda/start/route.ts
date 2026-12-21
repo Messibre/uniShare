@@ -7,6 +7,7 @@ import {
   PKCE_COOKIE,
   PKCE_COOKIE_PATH,
   faydaRateLimit,
+  isVerificationRevoked,
   startFaydaVerification,
 } from "@/lib/fayda/flow";
 
@@ -25,6 +26,7 @@ export async function GET(req: NextRequest) {
   if (!user) return redirect(`/login?redirect=${encodeURIComponent("/profile")}`);
   // The shared demo login is read-only.
   if (user.isDemoAdmin) return redirect("/profile?fayda=failed");
+  if (await isVerificationRevoked(user.id)) return redirect("/profile?fayda=revoked");
   if (!(await faydaRateLimit(user.id))) return redirect("/profile?fayda=busy");
 
   try {

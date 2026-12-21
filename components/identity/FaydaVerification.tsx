@@ -11,6 +11,7 @@ type IdentityStatus = {
   enabled: boolean;
   verified: boolean;
   method: "NONE" | "FAYDA" | "ADMIN_MANUAL";
+  revoked: boolean;
   label: string;
 };
 
@@ -24,6 +25,7 @@ const OUTCOMES = {
     text: "This Fayda identity is already linked to another UniShare account. One national ID can verify only one account. Contact support if this is a mistake.",
   },
   busy: { ok: false, text: "Too many verification attempts. Wait a few minutes and try again." },
+  revoked: { ok: false, text: "Your verification was removed by an admin. Contact support." },
 } as const;
 
 type Outcome = keyof typeof OUTCOMES;
@@ -77,7 +79,13 @@ export function FaydaVerification() {
           {status.label}
         </p>
       )}
-      {status && !status.verified && status.enabled && (
+      {/* FAY-15: only an admin can restore a removed verification. */}
+      {status?.revoked && (
+        <p className="text-body-sm text-on-surface-variant">
+          An admin removed your verification. Contact support to restore it.
+        </p>
+      )}
+      {status && !status.verified && !status.revoked && status.enabled && (
         <>
           <p className="text-body-sm text-on-surface-variant">
             Verify once with your Fayda national ID to list items and request rentals. You sign
@@ -90,7 +98,7 @@ export function FaydaVerification() {
           </a>
         </>
       )}
-      {status && !status.verified && !status.enabled && (
+      {status && !status.verified && !status.revoked && !status.enabled && (
         <p className="text-body-sm text-on-surface-variant">
           For now an admin verifies accounts. You can list items and request rentals once
           verified.

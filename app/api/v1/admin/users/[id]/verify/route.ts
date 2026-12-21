@@ -9,6 +9,7 @@ const MAX_REASON_LENGTH = 500;
 /**
  * V7 / FAY-13: the manual override. Needs a reason, records the method as
  * ADMIN_MANUAL (or NONE when unverifying) and writes the audit log.
+ * Unverifying also marks the verification removed (FAY-15).
  */
 export async function PATCH(
   req: NextRequest,
@@ -45,8 +46,19 @@ export async function PATCH(
       const updated = await tx.endUser.update({
         where: { id },
         data: verified
-          ? { isIdVerified: true, verificationMethod: "ADMIN_MANUAL", verifiedAt: new Date() }
-          : { isIdVerified: false, verificationMethod: "NONE", verifiedAt: null },
+          ? {
+              isIdVerified: true,
+              verificationMethod: "ADMIN_MANUAL",
+              verifiedAt: new Date(),
+              verificationRevokedAt: null,
+            }
+          : // FAY-15: the user cannot undo this by verifying with Fayda.
+            {
+              isIdVerified: false,
+              verificationMethod: "NONE",
+              verifiedAt: null,
+              verificationRevokedAt: new Date(),
+            },
         select: {
           id: true,
           fullName: true,

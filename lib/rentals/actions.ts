@@ -5,6 +5,7 @@ import { CONFLICT_MESSAGES, findConflict } from "./availability";
 import {
   actorFor,
   canTransition,
+  hasStarted,
   holdExpiry,
   isPastDeadline,
   RENTAL_STATUSES,
@@ -87,12 +88,8 @@ export async function changeRentalStatus({
   if (to === "AWAITING_PAYMENT") {
     moved = await approve(rental, move, now);
   } else {
-    if (to === "ACTIVE") {
-      // Pickup can't happen before the first day. Start dates are stored as
-      // UTC midnight of the chosen day.
-      const startDay = new Date(rental.startDate);
-      startDay.setUTCHours(0, 0, 0, 0);
-      if (now < startDay) return fail(400, "The item can't be picked up before its start date");
+    if (to === "ACTIVE" && !hasStarted(rental, now)) {
+      return fail(400, "The item can't be picked up before its start date");
     }
     moved = await prisma.$transaction((tx) =>
       transitionRental(tx, {

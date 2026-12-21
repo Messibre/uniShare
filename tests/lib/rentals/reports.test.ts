@@ -7,7 +7,7 @@ vi.mock("@/lib/prisma", async () => {
 
 import { fake } from "./fake-instance";
 import { changeRentalStatus } from "@/lib/rentals/actions";
-import { objectToHandover } from "@/lib/rentals/reports";
+import { objectToHandover, reportNoShow } from "@/lib/rentals/reports";
 
 const HOUR = 3600_000;
 const START = new Date("2026-12-20T00:00:00Z");
@@ -102,5 +102,134 @@ describe("handover (H1)", () => {
     fake.state.rentals.push(rental("r1"));
     const result = await objectToHandover({ rentalId: "r1", user: renter, note: "x", now: handedOver });
     expect(result).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("no-show (C4)", () => {
+  const afterStart = new Date("2026-12-20T15:00:00Z");
+  const newStart = new Date("2026-12-27T00:00:00Z");
+
+  it("reschedules once to new dates of the same length, and logs it", async () => {
+    fake.state.rentals.push(rental("r1"));
+    const result = await reportNoShow({
+      rentalId: "r1",
+      user: renter,
+      newStartDate: newStart,
+      note: "Waited an hour at the library",
+      now: afterStart,
+    });
+    expect(result.ok).toBe(true);
+    expect(row()).toMatchObject({
+      status: "CONFIRMED",
+      startDate: newStart,
+      endDate: new Date("2026-12-29T00:00:00Z"),
+      rescheduledAt: afterStart,
+    });
+    expect(fake.state.logs.at(-1)).toMatchObject({
+      oldStatus: "CONFIRMED",
+      newStatus: "CONFIRMED",
+      actorId: "renter_a",
+    });
+    expect(fake.state.logs.at(-1)!.note).toContain("Waited an hour at the library");
+    expect(fake.state.disputes).toEqual([]);
+  });
+
+  it("sends a second no-show to an admin, forfeiting nothing", async () => {
+    fake.state.rentals.push(rental("r1", { rescheduledAt: new Date("2026-12-19T00:00:00Z") }));
+    const result = await reportNoShow({ rentalId: "r1", user: owner, now: afterStart });
+    expect(result.ok).toBe(true);
+    expect(row().status).toBe("DISPUTED");
+    expect(row().depositOutcome).toBeUndefined();
+    expect(fake.state.disputes).toEqual([
+      expect.objectContaining({ kind: "NO_SHOW", openedById: "owner_1", status: "OPEN" }),
+    ]);
+  });
+
+  it("needs new dates for the first no-show", async () => {
+    fake.state.rentals.push(rental("r1"));
+    expect(await reportNoShow({ rentalId: "r1", user: renter, now: afterStart })).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+  });
+
+  it("refuses before the start day, outside CONFIRMED, and for strangers", async () => {
+    fake.state.rentals.push(rental("r1"), rental("r2", { status: "ACTIVE" }));
+    const before = new Date("2026-12-19T23:00:00Z");
+    expect(
+      await reportNoShow({ rentalId: "r1", user: renter, newStartDate: newStart, now: before }),
+    ).toMatchObject({ ok: false, status: 409 });
+    expect(
+      await reportNoShow({ rentalId: "r2", user: renter, newStartDate: newStart, now: afterStart }),
+    ).toMatchObject({ ok: false, status: 409 });
+    expect(
+      await reportNoShow({
+        rentalId: "r1",
+        user: { id: "admin_9", role: "ADMIN" },
+        newStartDate: newStart,
+        now: afterStart,
+      }),
+    ).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it("refuses new dates in the past or today", async () => {
+    fake.state.rentals.push(rental("r1"));
+    const today = new Date("2026-12-20T00:00:00Z");
+    expect(
+      await reportNoShow({ rentalId: "r1", user: renter, newStartDate: today, now: afterStart }),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(row().startDate).toEqual(START);
+  });
+
+  it("refuses new dates another booking or an admin block holds", async () => {
+    fake.state.rentals.push(
+      rental("r1"),
+      rental("other", {
+        renterId: "renter_b",
+        startDate: new Date("2026-12-28T00:00:00Z"),
+        endDate: new Date("2026-12-30T00:00:00Z"),
+      }),
+    );
+    const clash = await reportNoShow({ rentalId: "r1", user: renter, newStartDate: newStart, now: afterStart });
+    expect(clash).toMatchObject({ ok: false, status: 409, error: "Item is already booked for these dates" });
+    expect(row().startDate).toEqual(START);
+    expect(row().rescheduledAt).toBeUndefined();
+
+    fake.state.blocks.push({
+      id: "b1",
+      itemId: "item_1",
+      startDate: new Date("2027-01-05T00:00:00Z"),
+      endDate: new Date("2027-01-06T00:00:00Z"),
+    });
+    const blocked = await reportNoShow({
+      rentalId: "r1",
+      user: renter,
+      newStartDate: new Date("2027-01-04T00:00:00Z"),
+      now: afterStart,
+    });
+    expect(blocked).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("is refused by the database constraint even when the check is raced", async () => {
+    fake.options.skipItemLock = true;
+    fake.state.rentals.push(
+      rental("r1"),
+      rental("r2", {
+        renterId: "renter_b",
+        startDate: new Date("2026-12-23T00:00:00Z"),
+        endDate: new Date("2026-12-25T00:00:00Z"),
+      }),
+    );
+    const results = await Promise.all([
+      reportNoShow({ rentalId: "r1", user: renter, newStartDate: newStart, now: afterStart }),
+      reportNoShow({
+        rentalId: "r2",
+        user: { id: "renter_b", role: "STUDENT" },
+        newStartDate: newStart,
+        now: new Date("2026-12-23T12:00:00Z"),
+      }),
+    ]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.find((r) => !r.ok)).toMatchObject({ status: 409 });
   });
 });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { rentalReportSchema, type RentalReport } from "@/lib/validations";
-import { objectToHandover } from "@/lib/rentals/reports";
+import { objectToHandover, reportNoShow } from "@/lib/rentals/reports";
 import type { ActionResult, User } from "@/lib/rentals/actions";
 import { logger } from "@/lib/logger";
 
@@ -9,6 +9,13 @@ function file(rentalId: string, user: User, report: RentalReport): Promise<Actio
   switch (report.type) {
     case "HANDOVER_OBJECTION":
       return objectToHandover({ rentalId, user, note: report.note });
+    case "NO_SHOW":
+      return reportNoShow({
+        rentalId,
+        user,
+        note: report.note,
+        newStartDate: report.newStartDate ? new Date(report.newStartDate) : undefined,
+      });
   }
 }
 

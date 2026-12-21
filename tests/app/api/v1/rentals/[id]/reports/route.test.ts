@@ -85,4 +85,13 @@ describe("POST /api/v1/rentals/[id]/reports", () => {
     expect((await res.json()).rental.status).toBe("DISPUTED");
     expect(fake.state.disputes[0]).toMatchObject({ kind: "HANDOVER", notes: "Not the item in the photos" });
   });
+
+  it("reschedules after a first no-show", async () => {
+    signIn("owner_1");
+    seed({ status: "CONFIRMED", handoverAt: null });
+    const res = await post({ type: "NO_SHOW", newStartDate: "2026-12-26T00:00:00.000Z" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).rental.startDate).toBe("2026-12-26T00:00:00.000Z");
+    expect((await post({ type: "NO_SHOW", newStartDate: "tomorrow" })).status).toBe(400);
+  });
 });

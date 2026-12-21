@@ -141,6 +141,12 @@ const reportNoteSchema = z
 
 export const rentalReportSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("HANDOVER_OBJECTION"), note: reportNoteSchema }),
+  z.object({
+    type: z.literal("NO_SHOW"),
+    // Needed for the first no-show only: the one reschedule (C4).
+    newStartDate: z.iso.datetime("Invalid start date").optional(),
+    note: reportNoteSchema.optional(),
+  }),
 ]);
 
 export type RentalReport = z.infer<typeof rentalReportSchema>;

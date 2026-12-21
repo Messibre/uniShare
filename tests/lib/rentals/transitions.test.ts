@@ -34,6 +34,8 @@ const ALLOWED = new Set([
   "CONFIRMED -> CANCELLED by RENTER",
   "CONFIRMED -> CANCELLED by OWNER",
   "CONFIRMED -> CANCELLED by ADMIN",
+  "CONFIRMED -> DISPUTED by RENTER",
+  "CONFIRMED -> DISPUTED by OWNER",
   "ACTIVE -> RETURN_PENDING by RENTER",
   "ACTIVE -> RETURN_PENDING by OWNER",
   "ACTIVE -> RETURN_PENDING by ADMIN",
@@ -74,7 +76,7 @@ describe("rental transition table", () => {
       .map(({ from, to, actor }) => `${from} -> ${to} by ${actor}`);
     expect(refusedButAllowed).toEqual([]);
     // 12 states x 12 states x 4 actors, all but the allowed ones.
-    expect(every.length - ALLOWED.size).toBe(576 - 34);
+    expect(every.length - ALLOWED.size).toBe(576 - 36);
   });
 
   it.each(["COMPLETED", "DECLINED", "EXPIRED", "WITHDRAWN", "CANCELLED"] as const)(

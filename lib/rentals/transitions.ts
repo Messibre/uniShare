@@ -54,6 +54,7 @@ export const TRANSITIONS: Table = {
   CONFIRMED: {
     ACTIVE: ["OWNER", "ADMIN"], // handover
     CANCELLED: ["RENTER", "OWNER", "ADMIN"], // before handover: full refund (C1)
+    DISPUTED: ["RENTER", "OWNER"], // a second no-show (C4)
   },
   ACTIVE: {
     RETURN_PENDING: ["RENTER", "OWNER", "ADMIN"],
@@ -192,6 +193,18 @@ export const ITEM_COMMITTED_STATUSES = [
   "OVERDUE",
   "DISPUTED",
 ] as const satisfies readonly RentalStatus[];
+
+/** Midnight UTC of the day `t` falls on. Rental dates are stored that way. */
+export function startOfUtcDay(t: Date | string | number) {
+  const day = new Date(t);
+  day.setUTCHours(0, 0, 0, 0);
+  return day;
+}
+
+/** True from the rental's first day: the handover and no-show reports wait for it. */
+export function hasStarted(rental: { startDate: Date | string }, now: Clock = Date.now()) {
+  return ms(now) >= startOfUtcDay(rental.startDate).getTime();
+}
 
 /** The renter may object to a handover for this long after it (H1). */
 export const HANDOVER_OBJECTION_MS = 24 * 60 * 60 * 1000;

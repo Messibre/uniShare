@@ -23,6 +23,9 @@ const ACTION_LABELS: Record<string, string> = {
   ITEM_UNBLOCK_DATES: "Unblocked dates for an item",
   RENTAL_DELETE: "Deleted a rental",
   DISPUTE_RESOLVE: "Decided a dispute",
+  REFUND_SEND: "Marked a refund sent",
+  PAYOUT_BATCH: "Built a payout batch",
+  PAYOUT_SEND: "Marked a payout sent",
 };
 
 function targetName(entry: {

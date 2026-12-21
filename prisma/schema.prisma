@@ -170,6 +170,8 @@ model EndUser {
   adminAuditLogs       AdminAuditLog[] // Changes this admin made
   faydaAuthAttempts    FaydaAuthAttempt[]
   notifications        Notification[]
+  payoutAccount        PayoutAccount?
+  payouts              Payout[]
 
   @@index([campusId])
   @@map("EndUsers")
@@ -293,6 +295,8 @@ model Rental {
   notifications Notification[]
   ledgerEntries LedgerEntry[]
   disputes     Dispute[]
+  refunds      Refund[]
+  payoutLine   PayoutLine?
 
   @@index([itemId, status], map: "rentals_item_status_idx")
   @@index([renterId, createdAt(sort: Desc)], map: "rentals_renter_idx")
@@ -363,6 +367,7 @@ model Payment {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   ledgerEntries LedgerEntry[]
+  refund        Refund?
 
   @@index([rentalId, status], map: "payments_rental_status_idx")
   @@map("payments")
@@ -383,6 +388,8 @@ enum LedgerEntryType {
   COMMISSION        // the platform's share of the rental fee (F2)
   LENDER_EARNING    // the lender's share of the rental fee
   PAYOUT_SENT       // an admin paid the lender (F5, F6)
+  PLATFORM_RENT     // the rental fee of a platform item, all platform revenue (F3)
+  PLATFORM_DEPOSIT  // a platform item's deposit kept by the platform (H6, F3)
 
   @@schema("uniShare")
 }
@@ -467,6 +474,9 @@ enum AdminAction {
   ITEM_UNBLOCK_DATES
   RENTAL_DELETE
   DISPUTE_RESOLVE
+  REFUND_SEND
+  PAYOUT_BATCH
+  PAYOUT_SEND
 
   @@schema("uniShare")
 }
@@ -492,6 +502,8 @@ enum AdminTarget {
   USER
   ITEM
   RENTAL
+  REFUND
+  PAYOUT
 
   @@schema("uniShare")
 }
@@ -560,5 +572,107 @@ model Notification {
   @@index([userId, readAt], map: "notifications_user_unread_idx")
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)], map: "notifications_user_created_idx")
   @@map("notifications")
+  @@schema("uniShare")
+}
+
+// Money the platform sends by hand (F5): refunds to borrowers and payouts to
+// lenders. An admin sends it outside the app and marks it SENT with the
+// provider's reference.
+enum SendStatus {
+  OWED
+  SENT
+
+  @@schema("uniShare")
+}
+
+enum RefundReason {
+  CANCELLED       // cancelled before the handover: rent and deposit (C1)
+  LATE_PAYMENT    // paid after the hold ended, or for a rental already paid
+  AMOUNT_MISMATCH // Chapa took a different amount or currency
+  DEPOSIT         // the deposit, or what the lender did not get of it (H5, H6)
+
+  @@schema("uniShare")
+}
+
+// One refund per payment: each refund sends back (part of) one payment, and
+// REFUND_SENT:<paymentId> in the ledger records that it went. Its ledger
+// entries are written when the row is: an OWED row is money in owedToBorrower.
+model Refund {
+  id        String       @id @default(cuid())
+  rentalId  String
+  rental    Rental       @relation(fields: [rentalId], references: [id])
+  paymentId String       @unique
+  payment   Payment      @relation(fields: [paymentId], references: [id])
+  amount    Decimal      @db.Decimal(12, 2)
+  reason    RefundReason
+  status    SendStatus   @default(OWED)
+  reference String?
+  sentById  String?
+  sentAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([status, createdAt], map: "refunds_status_idx")
+  @@index([rentalId], map: "refunds_rental_idx")
+  @@map("refunds")
+  @@schema("uniShare")
+}
+
+enum PayoutMethod {
+  TELEBIRR
+  CBE_BIRR
+  BANK
+
+  @@schema("uniShare")
+}
+
+// Where a lender is paid (F7). Required before a payout is built for them.
+// The full number is shown only to its owner and on the admin money page.
+model PayoutAccount {
+  userId        String       @id
+  user          EndUser      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method        PayoutMethod
+  accountName   String
+  // A phone number for telebirr and CBE Birr, an account number for a bank.
+  accountNumber String
+  // BANK only.
+  bankName      String?
+  updatedAt     DateTime     @updatedAt
+
+  @@map("payout_accounts")
+  @@schema("uniShare")
+}
+
+// What one lender is paid in one weekly batch (F6).
+model Payout {
+  id          String       @id @default(cuid())
+  lenderId    String
+  lender      EndUser      @relation(fields: [lenderId], references: [id])
+  amount      Decimal      @db.Decimal(12, 2)
+  // Monday 00:00 UTC of the week the batch was built.
+  periodStart DateTime
+  status      SendStatus   @default(OWED)
+  reference   String?
+  sentById    String?
+  sentAt      DateTime?
+  createdAt   DateTime     @default(now())
+  lines       PayoutLine[]
+
+  @@index([status, createdAt], map: "payouts_status_idx")
+  @@index([lenderId], map: "payouts_lender_idx")
+  @@map("payouts")
+  @@schema("uniShare")
+}
+
+// One rental's lender money (LENDER_EARNING plus DEPOSIT_TO_LENDER) inside a
+// payout. Keyed by the rental, so no rental is ever paid out twice.
+model PayoutLine {
+  rentalId String  @id
+  rental   Rental  @relation(fields: [rentalId], references: [id])
+  payoutId String
+  payout   Payout  @relation(fields: [payoutId], references: [id])
+  amount   Decimal @db.Decimal(12, 2)
+
+  @@index([payoutId], map: "payout_lines_payout_idx")
+  @@map("payout_lines")
   @@schema("uniShare")
 }

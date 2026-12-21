@@ -1,19 +1,29 @@
+import { SUPPORT_EMAIL } from "@/lib/site";
+
 const SECTIONS = [
   {
     title: "1. Information we collect",
-    body: "We collect information you provide directly, such as your name, email address, phone number, and university affiliation. We also collect information about your rentals, items listed, and payment transactions.",
+    body: "Your name, email address and phone number. Your campus, if you choose one. Your password, stored only as a bcrypt hash. Your listings, item photos, rental requests and payments. Your IP address, which we use to limit repeated requests.",
   },
   {
-    title: "2. How we use your information",
-    body: "We use your information to facilitate rentals, process payments, verify your identity, communicate with you, and improve our platform. We do not sell your personal data to third parties.",
+    title: "2. Identity verification",
+    body: "Verification with Fayda, Ethiopia's national digital ID, is in a test phase and may not be offered yet. If you verify with Fayda, we store the identifier Fayda gives us for you, whether it came from Fayda's test or live system, and the time you verified. We use that identifier so one national ID verifies only one account. An admin can also verify or unverify an account by hand. The admin must give a reason, and the change is recorded in an audit log.",
   },
   {
-    title: "3. Data security",
-    body: "We use industry-standard encryption (TLS/SSL) and secure storage to protect your data. Your password is hashed using bcrypt and never stored in plain text.",
+    title: "3. How we use your information",
+    body: "We use your information to run rentals, take payments, verify accounts and contact you about your rentals. We email you when a payment is received, when a refund is sent, and when you ask to reset your password. Everything else shows in the app. We do not sell your personal data.",
   },
   {
-    title: "4. Cookies",
-    body: "We use essential cookies to keep you logged in and to secure your session. We do not use tracking cookies for advertising purposes.",
+    title: "4. Who sees your information",
+    body: "The other side of a rental sees your phone number only after payment. Admins see account, listing and rental details to run the platform. These services process data for us: Chapa (payments), Cloudinary (item photos), Resend (email), Sentry (error reports), Vercel (hosting, visit counts and page speed) and Fayda (verification, only if you use it).",
+  },
+  {
+    title: "5. Data security",
+    body: "The site is served over HTTPS. Your password is hashed with bcrypt and never stored in plain text.",
+  },
+  {
+    title: "6. Cookies",
+    body: "We use essential cookies to keep you signed in and to secure your session. We do not use advertising trackers.",
   },
 ];
 
@@ -29,7 +39,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-3 text-body-sm text-on-surface-variant">
-            Last updated: August 2026
+            Last updated: December 2026
           </p>
         </div>
       </section>
@@ -49,18 +59,19 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-h3 font-semibold text-on-surface">
-              5. Your rights
+              7. Your rights
             </h2>
             <p className="mt-3 text-body-md leading-relaxed text-on-surface-variant">
-              You may request access to, correction of, or deletion of your
-              personal data at any time. Contact us at{" "}
+              You can correct your details in your profile. To get a copy of
+              your data or delete your account, email us at{" "}
               <a
-                href="mailto:privacy@unishare.com"
+                href={`mailto:${SUPPORT_EMAIL}`}
                 className="font-medium text-primary hover:underline"
               >
-                privacy@unishare.com
+                {SUPPORT_EMAIL}
               </a>
-              .
+              . Deleting an account removes your name, email and phone number.
+              Rental and payment records stay for accounting.
             </p>
           </section>
         </div>

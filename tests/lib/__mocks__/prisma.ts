@@ -68,6 +68,11 @@ export const prismaMock = {
     count: vi.fn(),
     findMany: vi.fn(),
   },
+  payoutAccount: {
+    findUnique: vi.fn(),
+    findMany: vi.fn(),
+    upsert: vi.fn(),
+  },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
 };

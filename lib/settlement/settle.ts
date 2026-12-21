@@ -110,3 +110,51 @@ export async function settleCompletion(tx: Tx, rentalId: string): Promise<boolea
   }
   return true;
 }
+
+/**
+ * A paid rental was cancelled before the handover: the renter gets the
+ * whole payment back, and nobody earns anything (C1, C6). The held rent is
+ * reversed with a negative RENT_RECEIVED and owed back as REFUND_OWED; the
+ * held deposit is DEPOSIT_RELEASED. A payment whose parts were never
+ * recorded is owed back whole as REFUND_OWED.
+ *
+ * Call it in the transaction that cancels. Queuing the refund claims the
+ * settlement, so a repeat or a race writes nothing more. Returns false when
+ * there is nothing to refund or another call settled it.
+ */
+export async function settleCancellation(tx: Tx, rentalId: string): Promise<boolean> {
+  const payment = await tx.payment.findFirst({
+    where: { rentalId, status: "SUCCESS" },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!payment) return false;
+  const amount = toMoney(payment.amount);
+  const claimed = await queueRefund(tx, {
+    rentalId,
+    paymentId: payment.id,
+    amount,
+    reason: "CANCELLED",
+  });
+  if (!claimed) return false;
+
+  const { rentHeld, depositHeld } = await heldMoney(tx, rentalId);
+  const party = { role: "BORROWER", userId: payment.EndUserId } as const;
+  const entry = (type: LedgerEntryInput["type"], value: number, scope = rentalId): LedgerEntryInput => ({
+    rentalId,
+    paymentId: payment.id,
+    type,
+    amount: value,
+    party,
+    idempotencyKey: ledgerKey(scope, type),
+    note: "Cancelled before the handover: full refund (C1)",
+  });
+  await recordEntries(
+    tx,
+    [
+      entry("RENT_RECEIVED", -rentHeld, `${rentalId}:cancelled`),
+      entry("REFUND_OWED", addMoney(amount, -depositHeld)),
+      entry("DEPOSIT_RELEASED", depositHeld),
+    ].filter((e) => toMoney(e.amount) !== 0),
+  );
+  return true;
+}

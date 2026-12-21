@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import type { DisputeKind, DisputeResolution, Prisma } from "@/lib/generated/prisma";
 import { recordAdminChange } from "@/lib/admin-audit";
 import { moneyEquals, parseMoney, toMoney, type Money } from "@/lib/money";
-import { settleCompletion } from "@/lib/settlement/settle";
+import { settleCancellation, settleCompletion } from "@/lib/settlement/settle";
 import { fail, type Failure } from "./actions";
 import { DISPUTE_TITLES, RESOLUTIONS, RESOLUTION_LABELS } from "./outcomes";
 import type { Actor, RentalStatus } from "./transitions";
@@ -167,6 +167,7 @@ export async function resolveDispute({
       after: { status: to, resolution, depositToLender: lender, reason },
     });
     if (deposit) await settleCompletion(tx, rental.id);
+    if (to === "CANCELLED") await settleCancellation(tx, rental.id);
     return true;
   });
   return moved ? { ok: true } : fail(409, "This dispute was already decided.");

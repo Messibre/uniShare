@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { expireRental } from "@/lib/rental-expiry";
 import { isListingRequestable } from "@/lib/items";
+import { settleCancellation } from "@/lib/settlement/settle";
 import { CONFLICT_MESSAGES, findConflict } from "./availability";
 import {
   actorFor,
@@ -91,8 +92,8 @@ export async function changeRentalStatus({
     if (to === "ACTIVE" && !hasStarted(rental, now)) {
       return fail(400, "The item can't be picked up before its start date");
     }
-    moved = await prisma.$transaction((tx) =>
-      transitionRental(tx, {
+    moved = await prisma.$transaction(async (tx) => {
+      const ok = await transitionRental(tx, {
         ...move,
         data:
           to === "RETURN_PENDING"
@@ -100,8 +101,11 @@ export async function changeRentalStatus({
             : to === "ACTIVE"
               ? { handoverAt: now }
               : undefined,
-      }),
-    );
+      });
+      // A paid booking cancelled before the handover is refunded in full (C1).
+      if (ok && to === "CANCELLED") await settleCancellation(tx, rental.id);
+      return ok;
+    });
   }
   return finish(rentalId, moved);
 }

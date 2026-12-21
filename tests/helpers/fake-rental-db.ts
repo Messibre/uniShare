@@ -1,8 +1,10 @@
 // An in-memory stand-in for the Prisma calls the rental lifecycle makes. It
 // interleaves concurrent transactions at every await, enforces
 // rentals_no_overlap like Postgres, rolls a failed transaction back, and
-// honours the item row lock. Only the query shapes lib/rentals uses are
-// understood.
+// honours the item row lock. Payments and ledger entries follow Postgres too:
+// unique txRef and idempotencyKey, ON CONFLICT DO NOTHING for skipDuplicates.
+// Only the query shapes lib/rentals, lib/payment-utils and lib/ledger use
+// are understood.
 import { BLOCKING_STATUSES } from "@/lib/rentals/transitions";
 
 type Row = Record<string, any>;
@@ -52,6 +54,9 @@ export function createFakeRentalDb() {
     items: [] as Row[],
     blocks: [] as Row[],
     logs: [] as Row[],
+    payments: [] as Row[],
+    ledger: [] as Row[],
+    users: [] as Row[],
   };
   /** Set to skip the item lock, to show the constraint alone holds. */
   const options = { skipItemLock: false };
@@ -127,6 +132,51 @@ export function createFakeRentalDb() {
           return { count: hit.length };
         },
       },
+      payment: {
+        async findUnique({ where, include }: any) {
+          await tick();
+          const row = state.payments.find((p) =>
+            where.id ? p.id === where.id : p.txRef === where.txRef,
+          );
+          if (!row) return null;
+          if (!include?.rental) return { ...row };
+          const rental = state.rentals.find((r) => r.id === row.rentalId);
+          if (!rental) return { ...row, rental: null };
+          const renter = state.users.find((u) => u.id === rental.renterId) ?? null;
+          return { ...row, rental: { ...withItem(rental), renter } };
+        },
+        async updateMany({ where, data }: any) {
+          await tick();
+          const hit = state.payments.filter((p) => matches(p, where));
+          for (const row of hit) {
+            const before = { ...row };
+            Object.assign(row, data);
+            remember(() => Object.assign(row, before));
+          }
+          return { count: hit.length };
+        },
+      },
+      ledgerEntry: {
+        async createMany({ data, skipDuplicates }: any) {
+          await tick();
+          let count = 0;
+          for (const entry of [].concat(data) as Row[]) {
+            if (state.ledger.some((e) => e.idempotencyKey === entry.idempotencyKey)) {
+              if (skipDuplicates) continue;
+              throw new Error("Unique constraint failed on the fields: (`idempotencyKey`)");
+            }
+            const row = { id: `le_${state.ledger.length + 1}`, createdAt: new Date(), ...entry };
+            state.ledger.push(row);
+            remember(() => state.ledger.splice(state.ledger.indexOf(row), 1));
+            count += 1;
+          }
+          return { count };
+        },
+        async findMany({ where }: any) {
+          await tick();
+          return state.ledger.filter((e) => matches(e, where)).map((e) => ({ ...e }));
+        },
+      },
       availabilityBlock: {
         async findFirst({ where }: any) {
           await tick();
@@ -168,6 +218,9 @@ export function createFakeRentalDb() {
     state.items.length = 0;
     state.blocks.length = 0;
     state.logs.length = 0;
+    state.payments.length = 0;
+    state.ledger.length = 0;
+    state.users.length = 0;
     options.skipItemLock = false;
     locks.clear();
   }

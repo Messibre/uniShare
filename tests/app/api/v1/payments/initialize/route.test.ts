@@ -53,7 +53,15 @@ const pendingRental = {
   createdAt: new Date("2098-12-30T00:00:00.000Z"),
   holdExpiresAt: new Date("2099-01-09T00:00:00.000Z"),
   startDate: new Date("2099-01-10T00:00:00.000Z"),
-  item: { name: "Camera", status: "AVAILABLE", listingStatus: "PUBLISHED" },
+  endDate: new Date("2099-01-12T00:00:00.000Z"),
+  // 2 days x 100 + 100 deposit = 300, the stored total.
+  item: {
+    name: "Camera",
+    status: "AVAILABLE",
+    listingStatus: "PUBLISHED",
+    pricePerDay: 100,
+    deposit: 100,
+  },
 };
 
 describe("POST /api/payments/initialize", () => {
@@ -359,6 +367,42 @@ describe("POST /api/payments/initialize", () => {
     const body = await res.json();
     expect(body.checkout_url).toBe("https://checkout.chapa.co/abc");
     expect(body.payment_id).toBe("pay_new");
+  });
+
+  it("stores the rent and the deposit apart on the payment (F1)", async () => {
+    mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+    mockedRentalFindUnique.mockResolvedValue(pendingRental as any);
+    mockedPaymentFindFirst.mockResolvedValue(null);
+    mockedPaymentCreate.mockResolvedValue({ id: "pay_new" } as any);
+    mockedInitChapa.mockResolvedValue({ checkout_url: "https://checkout.chapa.co/abc", tx_ref: "t" });
+    mockedPaymentUpdate.mockResolvedValue({} as any);
+
+    const res = await POST(
+      makeRequest("/api/payments/initialize", { method: "POST", body: { rentalId: "rental_1" } }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockedPaymentCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ amount: 300, rentAmount: 200, depositAmount: 100 }),
+    });
+  });
+
+  it("returns 409 and starts no checkout when the owner changed the price since the request", async () => {
+    mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+    mockedRentalFindUnique.mockResolvedValue({
+      ...pendingRental,
+      item: { ...pendingRental.item, pricePerDay: 150 },
+    } as any);
+    mockedPaymentFindFirst.mockResolvedValue(null);
+
+    const res = await POST(
+      makeRequest("/api/payments/initialize", { method: "POST", body: { rentalId: "rental_1" } }),
+    );
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/price/i);
+    expect(mockedPaymentCreate).not.toHaveBeenCalled();
+    expect(mockedInitChapa).not.toHaveBeenCalled();
   });
 
   it("splits fullName into first/last name for Chapa, defaulting last name to 'User'", async () => {

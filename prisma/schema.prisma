@@ -230,6 +230,7 @@ model Rental {
   statusLogs   RentalStatusLog[]
   payments     Payment[]
   notifications Notification[]
+  ledgerEntries LedgerEntry[]
 
   @@index([itemId, status], map: "rentals_item_status_idx")
   @@index([renterId, createdAt(sort: Desc)], map: "rentals_renter_idx")
@@ -265,16 +266,75 @@ model Payment {
   EndUser         EndUser           @relation(fields: [EndUserId], references: [id])
   txRef        String         @unique // Chapa transaction reference
   amount       Decimal        @db.Decimal(12, 2)
+  // The two parts of amount (F1). Null on payments started before they were
+  // stored apart.
+  rentAmount    Decimal?      @db.Decimal(12, 2)
+  depositAmount Decimal?      @db.Decimal(12, 2)
   type         PaymentType
   status       PaymentStatus  @default(PENDING)
   metadata     Json?          // Extra data from Chapa (e.g., `ref_id`, `payment_method`)
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
+  ledgerEntries LedgerEntry[]
 
   @@index([rentalId, status], map: "payments_rental_status_idx")
   @@map("payments")
     @@schema("uniShare")
 
+}
+
+// What a ledger entry records (F9). All are defined up front so later slices
+// add behaviour, not migrations; lib/ledger.ts says which balances each moves.
+enum LedgerEntryType {
+  RENT_RECEIVED     // the borrower paid the rental fee
+  DEPOSIT_RECEIVED  // the borrower paid the deposit
+  PROCESSOR_FEE     // Chapa's fee, a platform cost (F4)
+  REFUND_OWED       // money the platform must send back to the borrower
+  REFUND_SENT       // an admin sent a refund (F5)
+  DEPOSIT_RELEASED  // the deposit goes back to the borrower
+  DEPOSIT_TO_LENDER // the deposit goes to the lender (H6)
+  COMMISSION        // the platform's share of the rental fee (F2)
+  LENDER_EARNING    // the lender's share of the rental fee
+  PAYOUT_SENT       // an admin paid the lender (F5, F6)
+
+  @@schema("uniShare")
+}
+
+enum LedgerParty {
+  PLATFORM
+  LENDER
+  BORROWER
+
+  @@schema("uniShare")
+}
+
+// Every money movement on a rental (F9). Rows are only ever added: a mistake
+// is corrected by a new entry, and a trigger refuses UPDATE and DELETE.
+model LedgerEntry {
+  id             String          @id @default(cuid())
+  rentalId       String
+  rental         Rental          @relation(fields: [rentalId], references: [id])
+  paymentId      String?
+  payment        Payment?        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  type           LedgerEntryType
+  // Positive moves money the way the type says; negative corrects an
+  // earlier entry. Never zero.
+  amount         Decimal         @db.Decimal(12, 2)
+  party          LedgerParty
+  // The borrower or lender; null exactly when party is PLATFORM.
+  partyUserId    String?
+  // Unique, so a replayed webhook or a retried job cannot write twice.
+  idempotencyKey String          @unique
+  note           String?
+  // The user who recorded it; null for the system (payments, jobs).
+  createdBy      String?
+  createdAt      DateTime        @default(now())
+
+  @@index([rentalId, createdAt], map: "ledger_entries_rental_idx")
+  @@index([paymentId], map: "ledger_entries_payment_idx")
+  @@index([partyUserId, type], map: "ledger_entries_party_idx")
+  @@map("ledger_entries")
+  @@schema("uniShare")
 }
 
 model IdentityVerification {

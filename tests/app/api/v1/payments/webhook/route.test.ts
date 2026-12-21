@@ -5,23 +5,18 @@ vi.mock("@/lib/prisma", () => ({
   default: prismaMock,
 }));
 vi.mock("@/lib/chapa", () => ({
-  verifyChapaPayment: vi.fn(),
-  isPaymentValid: vi.fn(),
   verifyWebhookSignature: vi.fn(() => true),
 }));
 vi.mock("@/lib/payment-utils", () => ({
-  markPaymentSuccessful: vi.fn(),
+  finalizePayment: vi.fn(),
 }));
 vi.mock("@/lib/email", () => ({
-  sendPaymentConfirmationEmail: vi.fn(),
   sendPaymentFailedEmail: vi.fn(),
 }));
 
 import prisma from "@/lib/prisma";
-import { verifyChapaPayment, isPaymentValid } from "@/lib/chapa";
-import { markPaymentSuccessful } from "@/lib/payment-utils";
+import { finalizePayment } from "@/lib/payment-utils";
 import {
-  sendPaymentConfirmationEmail,
   sendPaymentFailedEmail,
 } from "@/lib/email";
 import { NextRequest } from "next/server";
@@ -29,10 +24,7 @@ import { POST } from "@/app/api/v1/payments/webhook/route";
 import { makeRequest } from "@/tests/test/helpers";
 
 const mockedPaymentFindUnique = vi.mocked(prisma.payment.findUnique);
-const mockedVerify = vi.mocked(verifyChapaPayment);
-const mockedIsValid = vi.mocked(isPaymentValid);
-const mockedHandleSuccess = vi.mocked(markPaymentSuccessful);
-const mockedSendEmail = vi.mocked(sendPaymentConfirmationEmail);
+const mockedFinalize = vi.mocked(finalizePayment);
 
 const foundPayment = {
   id: "pay_1",
@@ -79,172 +71,44 @@ describe("POST /api/payments/webhook", () => {
     expect(res.status).toBe(404);
   });
 
-  it("is idempotent: returns 200 'Already processed' without re-verifying if payment is already SUCCESS", async () => {
-    mockedPaymentFindUnique.mockResolvedValue({
-      ...foundPayment,
-      status: "SUCCESS",
-    } as any);
-    const res = await POST(
+  const success = () =>
+    POST(
       makeRequest("/api/payments/webhook", {
         method: "POST",
-        body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
+        body: { event: "charge.success", status: "success", tx_ref: "tx_1", reference: "unverified" },
       }),
     );
+
+  it("settles a success through finalizePayment, which asks Chapa again", async () => {
+    mockedPaymentFindUnique.mockResolvedValue(foundPayment as any);
+    mockedFinalize.mockResolvedValue({ state: "success", rentalId: "rental_1" });
+
+    const res = await success();
+
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.message).toBe("Already processed");
-    expect(mockedVerify).not.toHaveBeenCalled();
+    expect(await res.json()).toEqual({ status: "success" });
+    expect(mockedFinalize).toHaveBeenCalledWith("tx_1");
   });
 
   it("returns 503 when Chapa cannot confirm the payment yet, so the webhook is retried", async () => {
     mockedPaymentFindUnique.mockResolvedValue(foundPayment as any);
-    mockedVerify.mockResolvedValue(null);
-    const res = await POST(
-      makeRequest("/api/payments/webhook", {
-        method: "POST",
-        body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
-      }),
-    );
-    expect(res.status).toBe(503);
-    expect(mockedHandleSuccess).not.toHaveBeenCalled();
+    mockedFinalize.mockResolvedValue({ state: "pending", rentalId: "rental_1" });
+
+    expect((await success()).status).toBe(503);
   });
 
-  it("returns 400 when the verified amount/currency mismatches the stored payment", async () => {
-    mockedPaymentFindUnique.mockResolvedValue(foundPayment as any);
-    mockedVerify.mockResolvedValue({
-      status: "success",
-      amount: "999.00",
-      currency: "ETB",
-      tx_ref: "tx_1",
-    });
-    mockedIsValid.mockReturnValue(false);
-    const res = await POST(
-      makeRequest("/api/payments/webhook", {
-        method: "POST",
-        body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
-      }),
-    );
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Verification mismatch");
-  });
+  it.each(["needs_refund", "failed"] as const)(
+    "acknowledges a %s outcome with 200, since a retry would change nothing",
+    async (state) => {
+      mockedPaymentFindUnique.mockResolvedValue(foundPayment as any);
+      mockedFinalize.mockResolvedValue({ state, rentalId: "rental_1" });
 
-  it("sends no booking confirmation when the payment needs a refund", async () => {
-    mockedPaymentFindUnique.mockResolvedValue(foundPayment as any);
-    mockedVerify.mockResolvedValue({ status: "success", amount: "300", currency: "ETB", tx_ref: "tx_1" });
-    mockedIsValid.mockReturnValue(true);
-    mockedHandleSuccess.mockResolvedValue({ claimed: true, needsRefund: true } as any);
+      const res = await success();
 
-    const res = await POST(
-      makeRequest("/api/payments/webhook", {
-        method: "POST",
-        body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
-      }),
-    );
-
-    expect(res.status).toBe(200);
-    expect(mockedSendEmail).not.toHaveBeenCalled();
-  });
-
-  it("does not process a payment already flagged for refund again", async () => {
-    mockedPaymentFindUnique.mockResolvedValue({ ...foundPayment, status: "NEEDS_REFUND" } as any);
-    const res = await POST(
-      makeRequest("/api/payments/webhook", {
-        method: "POST",
-        body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
-      }),
-    );
-    expect(res.status).toBe(200);
-    expect(mockedVerify).not.toHaveBeenCalled();
-  });
-
-  it("confirms the rental and sends a confirmation email on full success", async () => {
-    mockedPaymentFindUnique
-      .mockResolvedValueOnce(foundPayment as any)
-      .mockResolvedValueOnce({
-        ...foundPayment,
-        rental: {
-          id: "rental_1",
-          item: { name: "Camera" },
-          renter: { email: "a@b.com", fullName: "Jane" },
-          startDate: new Date("2026-09-01"),
-          endDate: new Date("2026-09-05"),
-        },
-      } as any);
-    mockedVerify.mockResolvedValue({
-      status: "success",
-      amount: "300",
-      currency: "ETB",
-      tx_ref: "tx_1",
-    });
-    mockedIsValid.mockReturnValue(true);
-    mockedHandleSuccess.mockResolvedValue({ claimed: true } as any);
-
-    const res = await POST(
-      makeRequest("/api/payments/webhook", {
-        method: "POST",
-        body: {
-          event: "charge.success",
-          status: "success",
-          tx_ref: "tx_1",
-          reference: "chapa_ref_1",
-        },
-      }),
-    );
-
-    expect(res.status).toBe(200);
-    expect(mockedHandleSuccess).toHaveBeenCalledWith("tx_1", "chapa_ref_1");
-    expect(mockedSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "a@b.com", itemName: "Camera" }),
-    );
-  });
-
-  it("uses a fallback reference string when Chapa doesn't send one", async () => {
-    mockedPaymentFindUnique
-      .mockResolvedValueOnce(foundPayment as any)
-      .mockResolvedValueOnce(null); // updatedPayment lookup returns null -> no email sent
-    mockedVerify.mockResolvedValue({
-      status: "success",
-      amount: "300",
-      currency: "ETB",
-      tx_ref: "tx_1",
-    });
-    mockedIsValid.mockReturnValue(true);
-    mockedHandleSuccess.mockResolvedValue({ claimed: true } as any);
-
-    await POST(
-      makeRequest("/api/payments/webhook", {
-        method: "POST",
-        body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
-      }),
-    );
-
-    expect(mockedHandleSuccess).toHaveBeenCalledWith("tx_1", "chapa_ref");
-    expect(mockedSendEmail).not.toHaveBeenCalled();
-  });
-
-  it("does not send an email when the updated payment has no rental/renter", async () => {
-    mockedPaymentFindUnique
-      .mockResolvedValueOnce(foundPayment as any)
-      .mockResolvedValueOnce({ ...foundPayment, rental: null } as any);
-    mockedVerify.mockResolvedValue({
-      status: "success",
-      amount: "300",
-      currency: "ETB",
-      tx_ref: "tx_1",
-    });
-    mockedIsValid.mockReturnValue(true);
-    mockedHandleSuccess.mockResolvedValue({ claimed: true } as any);
-
-    await POST(
-      makeRequest("/api/payments/webhook", {
-        method: "POST",
-        body: { event: "charge.success", status: "success", tx_ref: "tx_1" },
-      }),
-    );
-
-    expect(mockedSendEmail).not.toHaveBeenCalled();
-  });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ status: state });
+    },
+  );
 
   it("returns 500 on an unexpected error so Chapa retries the webhook", async () => {
     mockedPaymentFindUnique.mockRejectedValue(new Error("db exploded"));

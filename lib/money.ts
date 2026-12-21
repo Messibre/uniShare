@@ -115,6 +115,25 @@ export function rentalPrice(
   return { subtotal, deposit, total: addMoney(subtotal, deposit) };
 }
 
+/**
+ * The rent and the deposit inside a rental's stored total (F1), worked out
+ * from the item's prices. Null when those prices no longer add up to the
+ * total: the owner changed them after the request, so the split is unknown.
+ */
+export function rentAndDeposit(rental: {
+  startDate: Date;
+  endDate: Date;
+  totalPrice: Money;
+  item: { pricePerDay: Money; deposit?: Money | null };
+}): { rent: number; deposit: number } | null {
+  const days = Math.ceil(
+    (rental.endDate.getTime() - rental.startDate.getTime()) / 86_400_000,
+  );
+  if (!Number.isSafeInteger(days) || days < 1) return null;
+  const { subtotal, deposit, total } = rentalPrice(rental.item, days);
+  return moneyEquals(total, rental.totalPrice) ? { rent: subtotal, deposit } : null;
+}
+
 function split(amount: Money) {
   const santim = toSantim(amount);
   const abs = Math.abs(santim);

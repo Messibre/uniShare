@@ -9,6 +9,7 @@ import { newTxRef } from "@/lib/payment-ref";
 import { chapaPhone } from "@/lib/payment-contact";
 import { isPastDeadline } from "@/lib/rentals/transitions";
 import { isListingRequestable } from "@/lib/items";
+import { rentAndDeposit } from "@/lib/money";
 
 export async function POST(req: NextRequest) {
   try {
@@ -91,6 +92,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Rent and deposit are refunded and released on different paths, so the
+    // payment records each. An owner's price edit since the request leaves
+    // the split unknown, and we take no money we cannot attribute.
+    const parts = rentAndDeposit(rental);
+    if (!parts) {
+      return NextResponse.json(
+        { error: "The owner changed this item's price after you asked. Cancel this request and ask again." },
+        { status: 409 },
+      );
+    }
+
     const paid = await prisma.payment.findFirst({
       where: { rentalId: rental.id, status: "SUCCESS" },
     });
@@ -145,6 +157,8 @@ export async function POST(req: NextRequest) {
         rentalId: rental.id,
         EndUserId: user.id,
         amount: rental.totalPrice,
+        rentAmount: parts.rent,
+        depositAmount: parts.deposit,
         txRef: txRef,
         type: "RENTAL_FEE",
         status: "PENDING",

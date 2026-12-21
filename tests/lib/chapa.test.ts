@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   initializeChapaPayment,
   verifyChapaPayment,
+  processorFee,
   isPaymentValid,
   verifyWebhookSignature,
   type VerifyPaymentResponse,
@@ -147,8 +148,28 @@ describe("verifyChapaPayment()", () => {
       currency: "ETB",
       tx_ref: "tx_1",
       payment_method: "telebirr",
+      reference: null,
+      charge: null,
     });
   });
+
+  it("passes on Chapa's reference and fee when the response has them", async () => {
+    mockFetchOnce({
+      status: "success",
+      data: { status: "success", amount: "100.00", currency: "ETB", tx_ref: "tx_1", reference: "APabc", charge: "3.50" },
+    });
+
+    const result = await verifyChapaPayment("tx_1");
+    expect(result).toMatchObject({ reference: "APabc", charge: "3.50" });
+    expect(processorFee(result!)).toBe(3.5);
+  });
+
+  it.each([undefined, null, "0", "abc", "1.005", -2])(
+    "states no processor fee for a charge of %s",
+    (charge) => {
+      expect(processorFee({ status: "success", amount: "1", currency: "ETB", tx_ref: "t", charge } as any)).toBeNull();
+    },
+  );
 
   it("returns null when Chapa reports a non-success status", async () => {
     mockFetchOnce({ status: "failed" });

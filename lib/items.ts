@@ -1,5 +1,16 @@
 import prisma from "@/lib/prisma";
 import { parseMoney, toMoney } from "@/lib/money";
+import { isCampusId } from "@/lib/campuses";
+import type { ListingStatus } from "@/lib/generated/prisma";
+
+/**
+ * Whether a listing takes new rental requests. It says nothing about dates:
+ * the caller still checks overlapping rentals. POST /rentals must refuse a
+ * request when this is false.
+ */
+export function isListingRequestable(item: { listingStatus: ListingStatus }) {
+  return item.listingStatus === "PUBLISHED";
+}
 
 export type GetItemsFilters = {
   search?: string | null;
@@ -9,6 +20,8 @@ export type GetItemsFilters = {
   // Opaque token from a previous response's nextCursor.
   cursor?: string | null;
   limit?: string | number | null;
+  // An unknown campus is ignored, so a stale link still shows items.
+  campus?: string | null;
   // When set, scope results to a single owner and return items of every
   // status (a user's own listings include RENTED/MAINTENANCE, not just
   // AVAILABLE). Left unset for the public catalog, which stays AVAILABLE-only.
@@ -85,7 +98,7 @@ export async function getItems(filters: GetItemsFilters = {}) {
 
   const where: any = ownerId
     ? { ownerId }
-    : { status: "AVAILABLE" };
+    : { status: "AVAILABLE", listingStatus: "PUBLISHED" };
 
   if (search) {
     where.OR = [
@@ -96,6 +109,10 @@ export async function getItems(filters: GetItemsFilters = {}) {
 
   if (category) {
     where.category = category;
+  }
+
+  if (isCampusId(filters.campus)) {
+    where.campusId = filters.campus;
   }
 
   const min = parseMoney(minPrice);
@@ -133,6 +150,8 @@ export async function getItems(filters: GetItemsFilters = {}) {
         : [{ sortRank: "asc" }, { createdAt: "desc" }, { id: "desc" }],
       // One extra row tells us whether another page exists.
       take: limit + 1,
+      // The meeting point is for signed-in users (and the owner's own list).
+      omit: ownerId ? undefined : { meetingPoint: true },
     }),
     cursor ? null : prisma.item.count({ where, take: TOTAL_CAP + 1 }),
     cursor ? null : prisma.item.count({ where: { ...where, isSynthetic: false } }),

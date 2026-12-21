@@ -7,6 +7,8 @@ import { z } from "zod";
 import { parseMoney } from "@/lib/money";
 import { Loader2 } from "lucide-react";
 import { useCreateItem } from "@/lib/hooks/useItems";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { CampusSelect } from "@/components/items/CampusSelect";
 import { useUnsavedChanges } from "@/lib/hooks/useUnsavedChanges";
 import { ITEM_CATEGORIES } from "@/lib/utils/constants";
 import { ROUTES } from "@/lib/utils/constants";
@@ -30,6 +32,12 @@ const createItemSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters"),
   description: z.string().optional(),
   category: z.string().min(1, "Please select a category"),
+  campusId: z.string().min(1, "Please select the pickup campus"),
+  meetingPoint: z
+    .string()
+    .trim()
+    .min(3, "Say where to meet, like \"Main library entrance\"")
+    .max(120, "Keep the meeting point under 120 characters"),
   pricePerDay: z
     .string()
     .min(1, "Price is required")
@@ -46,6 +54,7 @@ type CreateItemFormData = z.infer<typeof createItemSchema>;
 export default function CreateItemPage() {
   const router = useRouter();
   const createItem = useCreateItem();
+  const { user } = useAuthStore();
 
   const {
     register,
@@ -58,6 +67,8 @@ export default function CreateItemPage() {
       name: "",
       description: "",
       category: "",
+      campusId: user?.campusId ?? "",
+      meetingPoint: "",
       pricePerDay: "",
       deposit: "",
       imageUrl: "",
@@ -72,6 +83,8 @@ export default function CreateItemPage() {
         name: data.name,
         description: data.description,
         category: data.category,
+        campusId: data.campusId,
+        meetingPoint: data.meetingPoint,
         pricePerDay: parseMoney(data.pricePerDay) as number,
         deposit: data.deposit ? (parseMoney(data.deposit) as number) : 0,
         imageUrl: data.imageUrl || undefined,
@@ -140,6 +153,41 @@ export default function CreateItemPage() {
           {errors.category && (
             <p className="text-label-sm text-error">
               {errors.category.message}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="campusId">Pickup campus</Label>
+          <Controller
+            name="campusId"
+            control={control}
+            render={({ field }) => (
+              <CampusSelect
+                id="campusId"
+                value={field.value}
+                onChange={field.onChange}
+              />
+            )}
+          />
+          {errors.campusId && (
+            <p className="text-label-sm text-error">
+              {errors.campusId.message}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="meetingPoint">Meeting point</Label>
+          <Input
+            id="meetingPoint"
+            placeholder="e.g., Main library entrance"
+            maxLength={120}
+            {...register("meetingPoint")}
+          />
+          {errors.meetingPoint && (
+            <p className="text-label-sm text-error">
+              {errors.meetingPoint.message}
             </p>
           )}
         </div>

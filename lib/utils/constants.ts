@@ -12,15 +12,6 @@ export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
 
 export { RENTAL_STATUSES, type RentalStatus } from "@/lib/rentals/transitions";
 
-export const ITEM_STATUSES = {
-  AVAILABLE: "AVAILABLE",
-  RENTED: "RENTED",
-  MAINTENANCE: "MAINTENANCE",
-  REMOVED: "REMOVED",
-} as const;
-
-export type ItemStatus = (typeof ITEM_STATUSES)[keyof typeof ITEM_STATUSES];
-
 export const STATUS_COLORS: Record<string, string> = {
   // Rental Statuses
   REQUESTED: "bg-yellow-500 text-white",

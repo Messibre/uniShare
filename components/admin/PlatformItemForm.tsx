@@ -18,6 +18,7 @@ import { ImageUpload } from "@/components/shared/ImageUpload";
 import { toast } from "sonner";
 import { ITEM_CATEGORIES } from "@/lib/utils/constants";
 import { parseMoney } from "@/lib/money";
+import { CampusSelect } from "@/components/items/CampusSelect";
 
 const EMPTY = {
   name: "",
@@ -26,6 +27,8 @@ const EMPTY = {
   pricePerDay: "",
   deposit: "",
   imageUrl: "",
+  campusId: "",
+  meetingPoint: "",
 };
 
 export function PlatformItemForm({
@@ -45,6 +48,10 @@ export function PlatformItemForm({
       toast.error("Please choose a category");
       return;
     }
+    if (!form.campusId) {
+      toast.error("Please choose a campus");
+      return;
+    }
     const pricePerDay = parseMoney(form.pricePerDay);
     const deposit = form.deposit ? parseMoney(form.deposit) : 0;
     if (pricePerDay === null || deposit === null) {
@@ -59,6 +66,8 @@ export function PlatformItemForm({
         pricePerDay,
         deposit,
         imageUrl: form.imageUrl || undefined,
+        campusId: form.campusId,
+        meetingPoint: form.meetingPoint,
       });
       toast.success("Platform item created");
       setForm(EMPTY);
@@ -118,6 +127,27 @@ export function PlatformItemForm({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="platform-campus">Pickup campus</Label>
+            <CampusSelect
+              id="platform-campus"
+              value={form.campusId}
+              onChange={(value) => set("campusId", value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="platform-meeting-point">Meeting point</Label>
+            <Input
+              id="platform-meeting-point"
+              placeholder="e.g. Platform desk, main library"
+              maxLength={120}
+              value={form.meetingPoint}
+              onChange={(e) => set("meetingPoint", e.target.value)}
+              required
+            />
           </div>
 
           <div className="space-y-1.5">

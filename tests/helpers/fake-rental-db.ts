@@ -56,6 +56,7 @@ export function createFakeRentalDb() {
     logs: [] as Row[],
     payments: [] as Row[],
     ledger: [] as Row[],
+    users: [] as Row[],
   };
   /** Set to skip the item lock, to show the constraint alone holds. */
   const options = { skipItemLock: false };
@@ -140,7 +141,9 @@ export function createFakeRentalDb() {
           if (!row) return null;
           if (!include?.rental) return { ...row };
           const rental = state.rentals.find((r) => r.id === row.rentalId);
-          return { ...row, rental: rental ? withItem(rental) : null };
+          if (!rental) return { ...row, rental: null };
+          const renter = state.users.find((u) => u.id === rental.renterId) ?? null;
+          return { ...row, rental: { ...withItem(rental), renter } };
         },
         async updateMany({ where, data }: any) {
           await tick();
@@ -217,6 +220,7 @@ export function createFakeRentalDb() {
     state.logs.length = 0;
     state.payments.length = 0;
     state.ledger.length = 0;
+    state.users.length = 0;
     options.skipItemLock = false;
     locks.clear();
   }

@@ -1,371 +1,218 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-import prismaMock from "./__mocks__/prisma";
-
-vi.mock("@/lib/prisma", () => ({
-  default: prismaMock,
-}));
-
-vi.mock("@/lib/chapa", () => ({
+// The real payment, lifecycle and ledger code runs against an in-memory
+// database; only Chapa and email are stubbed.
+vi.mock("@/lib/prisma", async () => {
+  const { fake } = await import("@/tests/lib/rentals/fake-instance");
+  return { default: fake.db };
+});
+vi.mock("@/lib/chapa", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chapa")>()),
   verifyChapaPayment: vi.fn(),
-  isPaymentValid: vi.fn(() => true),
 }));
-import { verifyChapaPayment } from "@/lib/chapa";
-
-const sendMock = vi.fn().mockResolvedValue({ id: "email_1" });
-vi.mock("resend", () => ({
-  Resend: class {
-    emails = { send: sendMock };
-  },
+vi.mock("@/lib/email", () => ({
+  sendPaymentConfirmationEmail: vi.fn(),
+  sendPaymentRefundOwedEmail: vi.fn(),
 }));
 
-const mockedRentalFindUnique = vi.mocked(prismaMock.rental.findUnique);
-const mockedRentalUpdate = vi.mocked(prismaMock.rental.updateMany);
-const mockedItemUpdate = vi.mocked(prismaMock.item.updateMany);
-const mockedStatusLogCreate = vi.mocked(prismaMock.rentalStatusLog.create);
-const mockedPaymentFindUnique = vi.mocked(prismaMock.payment.findUnique);
-const mockedPaymentUpdateMany = vi.mocked(prismaMock.payment.updateMany);
-const mockedTransaction = vi.mocked(prismaMock.$transaction);
+import { fake } from "@/tests/lib/rentals/fake-instance";
+import { verifyChapaPayment, type VerifyPaymentResponse } from "@/lib/chapa";
+import { sendPaymentConfirmationEmail } from "@/lib/email";
+import { finalizePayment } from "@/lib/payment-utils";
 
-import {
-  confirmRentalAfterPayment,
-  finalizePayment,
-  handleSuccessfulPayment,
-  markPaymentSuccessful,
-} from "@/lib/payment-utils";
+const mockedVerify = vi.mocked(verifyChapaPayment);
+const mockedConfirmEmail = vi.mocked(sendPaymentConfirmationEmail);
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  mockedTransaction.mockImplementation(async (fn: any) => fn(prismaMock));
-});
+const HOUR = 60 * 60 * 1000;
 
-describe("confirmRentalAfterPayment()", () => {
-  it("moves a held rental to CONFIRMED, marks the item RENTED, and logs the transition", async () => {
-    mockedRentalFindUnique
-      .mockResolvedValueOnce({ id: "rental_1", itemId: "item_1", status: "AWAITING_PAYMENT" } as any)
-      .mockResolvedValueOnce({ id: "rental_1", itemId: "item_1", status: "CONFIRMED" } as any);
-    mockedRentalUpdate.mockResolvedValue({ count: 1 });
-    mockedItemUpdate.mockResolvedValue({} as any);
-    mockedStatusLogCreate.mockResolvedValue({} as any);
+function chapaSays(over: Partial<VerifyPaymentResponse> = {}) {
+  mockedVerify.mockResolvedValue({
+    status: "success",
+    amount: "300.00",
+    currency: "ETB",
+    tx_ref: "tx_1",
+    ...over,
+  });
+}
 
-    const rental = await confirmRentalAfterPayment("rental_1");
+function seed({
+  rental = {},
+  payment = {},
+}: { rental?: Record<string, unknown>; payment?: Record<string, unknown> } = {}) {
+  fake.state.users.push({ id: "renter_1", email: "renter@example.com", fullName: "Abebe Kebede" });
+  fake.state.items.push({ id: "item_1", status: "AVAILABLE", name: "Camera", pricePerDay: 100, deposit: 100 });
+  fake.state.rentals.push({
+    id: "rental_1",
+    itemId: "item_1",
+    renterId: "renter_1",
+    ownerId: "owner_1",
+    status: "AWAITING_PAYMENT",
+    startDate: new Date(Date.now() + 48 * HOUR),
+    endDate: new Date(Date.now() + 96 * HOUR),
+    totalPrice: 300,
+    holdExpiresAt: new Date(Date.now() + 5 * HOUR),
+    createdAt: new Date(Date.now() - HOUR),
+    returnedAt: null,
+    deletedAt: null,
+    ...rental,
+  });
+  fake.state.payments.push({
+    id: "pay_1",
+    txRef: "tx_1",
+    rentalId: "rental_1",
+    amount: 300,
+    rentAmount: 200,
+    depositAmount: 100,
+    status: "PENDING",
+    metadata: { checkout_url: "https://checkout.chapa.co/abc" },
+    createdAt: new Date(),
+    ...payment,
+  });
+}
 
-    expect(mockedRentalUpdate).toHaveBeenCalledWith({
-      where: { id: "rental_1", status: "AWAITING_PAYMENT" },
-      data: { status: "CONFIRMED" },
-    });
-    expect(mockedItemUpdate).toHaveBeenCalledWith({
-      where: { id: "item_1", status: "AVAILABLE" },
-      data: { status: "RENTED" },
-    });
-    expect(mockedStatusLogCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        rentalId: "rental_1",
-        oldStatus: "AWAITING_PAYMENT",
-        newStatus: "CONFIRMED",
-        note: expect.stringContaining("Payment successful"),
-      }),
-    });
-    expect(rental?.status).toBe("CONFIRMED");
+const rental = () => fake.state.rentals.find((r) => r.id === "rental_1")!;
+const payment = (id = "pay_1") => fake.state.payments.find((p) => p.id === id)!;
+const ledger = () =>
+  fake.state.ledger.map((e) => ({
+    type: e.type,
+    amount: e.amount,
+    party: e.party,
+    partyUserId: e.partyUserId,
+    paymentId: e.paymentId,
+  }));
+
+beforeEach(() => fake.reset());
+
+describe("a verified payment inside the hold", () => {
+  it("confirms the rental and records the rent and the deposit apart", async () => {
+    seed();
+    chapaSays();
+
+    expect(await finalizePayment("tx_1")).toEqual({ state: "success", rentalId: "rental_1" });
+
+    expect(rental().status).toBe("CONFIRMED");
+    expect(payment().status).toBe("SUCCESS");
+    expect(payment().metadata.checkout_url).toBe("https://checkout.chapa.co/abc");
+    expect(ledger()).toEqual([
+      { type: "RENT_RECEIVED", amount: 200, party: "BORROWER", partyUserId: "renter_1", paymentId: "pay_1" },
+      { type: "DEPOSIT_RECEIVED", amount: 100, party: "BORROWER", partyUserId: "renter_1", paymentId: "pay_1" },
+    ]);
+    expect(fake.state.logs.map((l) => l.newStatus)).toEqual(["CONFIRMED"]);
   });
 
-  it("returns null when the rental does not exist", async () => {
-    mockedRentalFindUnique.mockResolvedValue(null);
+  it("records no deposit entry when the item has no deposit", async () => {
+    seed({ payment: { amount: 300, rentAmount: 300, depositAmount: 0 } });
+    chapaSays();
 
-    const rental = await confirmRentalAfterPayment("missing");
+    await finalizePayment("tx_1");
 
-    expect(rental).toBeNull();
-    expect(mockedRentalUpdate).not.toHaveBeenCalled();
-    expect(mockedItemUpdate).not.toHaveBeenCalled();
+    expect(ledger().map((e) => e.type)).toEqual(["RENT_RECEIVED"]);
   });
 
-  it("leaves a rental that is no longer waiting for payment untouched", async () => {
-    const existing = { id: "rental_1", itemId: "item_1", status: "CONFIRMED" };
-    mockedRentalFindUnique.mockResolvedValue(existing as any);
+  it("records Chapa's fee as a platform cost when Chapa states it (F4)", async () => {
+    seed();
+    chapaSays({ charge: "10.50" });
 
-    const rental = await confirmRentalAfterPayment("rental_1");
+    await finalizePayment("tx_1");
 
-    expect(rental).toEqual(existing);
-    expect(mockedRentalUpdate).not.toHaveBeenCalled();
-    expect(mockedItemUpdate).not.toHaveBeenCalled();
-    expect(mockedStatusLogCreate).not.toHaveBeenCalled();
+    expect(ledger()).toContainEqual({
+      type: "PROCESSOR_FEE",
+      amount: 10.5,
+      party: "PLATFORM",
+      partyUserId: null,
+      paymentId: "pay_1",
+    });
   });
 
-  it("propagates an error if the rental update fails", async () => {
-    mockedRentalFindUnique.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-      status: "AWAITING_PAYMENT",
-    } as any);
-    mockedRentalUpdate.mockRejectedValue(new Error("Record not found"));
+  it("records no fee when Chapa does not state one", async () => {
+    seed();
+    chapaSays();
 
-    await expect(confirmRentalAfterPayment("rental_1")).rejects.toThrow(
-      "Record not found",
+    await finalizePayment("tx_1");
+
+    expect(ledger().map((e) => e.type)).not.toContain("PROCESSOR_FEE");
+  });
+
+  it("works the split out from the rental for a payment started before parts were stored", async () => {
+    seed({ payment: { rentAmount: null, depositAmount: null } });
+    chapaSays();
+
+    await finalizePayment("tx_1");
+
+    expect(ledger().map((e) => [e.type, e.amount])).toEqual([
+      ["RENT_RECEIVED", 200],
+      ["DEPOSIT_RECEIVED", 100],
+    ]);
+  });
+
+  it("emails the borrower once", async () => {
+    seed();
+    chapaSays();
+
+    await finalizePayment("tx_1");
+
+    expect(mockedConfirmEmail).toHaveBeenCalledTimes(1);
+    expect(mockedConfirmEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ rentalId: "rental_1", itemName: "Camera" }),
     );
-    expect(mockedItemUpdate).not.toHaveBeenCalled();
-  });
-});
-
-describe("markPaymentSuccessful()", () => {
-  it("returns an unclaimed null payment when the transaction is unknown", async () => {
-    mockedPaymentFindUnique.mockResolvedValue(null);
-
-    const result = await markPaymentSuccessful("tx_missing", "chapa_ref");
-
-    expect(result).toEqual({ payment: null, claimed: false, needsRefund: false });
-    expect(mockedPaymentUpdateMany).not.toHaveBeenCalled();
-  });
-
-  it("does not claim (or re-confirm the rental) when the payment was already SUCCESS", async () => {
-    const existing = { id: "pay_1", status: "SUCCESS", rentalId: "rental_1" };
-    mockedPaymentFindUnique.mockResolvedValue(existing as any);
-    mockedPaymentUpdateMany.mockResolvedValue({ count: 0 });
-
-    const result = await markPaymentSuccessful("tx_1", "chapa_ref");
-
-    expect(result).toEqual({ payment: existing, claimed: false, needsRefund: false });
-    expect(mockedRentalUpdate).not.toHaveBeenCalled();
-  });
-
-  it("claims the payment and confirms the rental inside one transaction", async () => {
-    let inTransaction = false;
-    const writesOutside: string[] = [];
-    mockedTransaction.mockImplementation(async (fn: any) => {
-      inTransaction = true;
-      try {
-        return await fn(prismaMock);
-      } finally {
-        inTransaction = false;
-      }
-    });
-    const track = (name: string, value: unknown) => () => {
-      if (!inTransaction) writesOutside.push(name);
-      return Promise.resolve(value);
-    };
-    mockedPaymentFindUnique.mockResolvedValue({
-      id: "pay_1",
-      status: "PENDING",
-      rentalId: "rental_1",
-    } as any);
-    mockedPaymentUpdateMany.mockImplementation(
-      track("payment.updateMany", { count: 1 }) as any,
-    );
-    mockedRentalFindUnique.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-      status: "AWAITING_PAYMENT",
-    } as any);
-    mockedRentalUpdate.mockImplementation(
-      track("rental.updateMany", { count: 1 }) as any,
-    );
-    mockedItemUpdate.mockImplementation(track("item.updateMany", { count: 1 }) as any);
-    mockedStatusLogCreate.mockImplementation(track("log.create", {}) as any);
-
-    const result = await markPaymentSuccessful("tx_1", "chapa_ref");
-
-    expect(result.claimed).toBe(true);
-    expect(mockedPaymentUpdateMany).toHaveBeenCalled();
-    expect(mockedRentalUpdate).toHaveBeenCalled();
-    expect(writesOutside).toEqual([]);
-  });
-
-  it("claims a PENDING payment, flips it to SUCCESS and confirms the held rental", async () => {
-    const pending = { id: "pay_1", status: "PENDING", rentalId: "rental_1" };
-    mockedPaymentFindUnique.mockResolvedValue(pending as any);
-    mockedPaymentUpdateMany.mockResolvedValue({ count: 1 });
-    mockedRentalFindUnique.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-      status: "AWAITING_PAYMENT",
-    } as any);
-    mockedRentalUpdate.mockResolvedValue({ count: 1 });
-    mockedItemUpdate.mockResolvedValue({} as any);
-    mockedStatusLogCreate.mockResolvedValue({} as any);
-
-    const result = await markPaymentSuccessful("tx_1", "chapa_ref_99");
-
-    expect(mockedPaymentUpdateMany).toHaveBeenCalledWith({
-      where: { id: "pay_1", status: { in: ["PENDING", "FAILED"] } },
-      data: expect.objectContaining({
-        status: "SUCCESS",
-        metadata: expect.objectContaining({
-          chapa_reference: "chapa_ref_99",
-          processed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
-        }),
-      }),
-    });
-    expect(mockedRentalUpdate).toHaveBeenCalledWith({
-      where: { id: "rental_1", status: "AWAITING_PAYMENT" },
-      data: { status: "CONFIRMED" },
-    });
-    expect(result).toEqual({ payment: pending, claimed: true, needsRefund: false });
-  });
-
-  it("preserves existing metadata such as the checkout url", async () => {
-    mockedPaymentFindUnique.mockResolvedValue({
-      id: "pay_1",
-      status: "PENDING",
-      rentalId: null,
-      metadata: { checkout_url: "https://checkout.chapa.co/abc" },
-    } as any);
-    mockedPaymentUpdateMany.mockResolvedValue({ count: 1 });
-
-    await markPaymentSuccessful("tx_1", "chapa_ref");
-
-    const call = mockedPaymentUpdateMany.mock.calls[0][0] as any;
-    expect(call.data.metadata.checkout_url).toBe(
-      "https://checkout.chapa.co/abc",
-    );
-  });
-
-  it("does not confirm the rental if the payment update fails", async () => {
-    mockedPaymentFindUnique.mockResolvedValue({
-      id: "pay_1",
-      status: "PENDING",
-      rentalId: "rental_1",
-    } as any);
-    mockedPaymentUpdateMany.mockRejectedValue(new Error("Database error"));
-
-    await expect(markPaymentSuccessful("tx_1", "chapa_ref")).rejects.toThrow(
-      "Database error",
-    );
-    expect(mockedRentalUpdate).not.toHaveBeenCalled();
-  });
-
-  it("skips rental confirmation when the payment has no rental", async () => {
-    mockedPaymentFindUnique.mockResolvedValue({
-      id: "pay_1",
-      status: "PENDING",
-      rentalId: null,
-    } as any);
-    mockedPaymentUpdateMany.mockResolvedValue({ count: 1 });
-
-    const result = await markPaymentSuccessful("tx_1", "chapa_ref");
-
-    expect(result.claimed).toBe(true);
-    expect(mockedRentalUpdate).not.toHaveBeenCalled();
   });
 });
 
-describe("handleSuccessfulPayment()", () => {
-  it("returns null when the payment isn't found", async () => {
-    mockedPaymentFindUnique.mockResolvedValue(null);
+describe("duplicates and races", () => {
+  it("writes nothing more when the same success is processed again", async () => {
+    seed();
+    chapaSays();
 
-    const result = await handleSuccessfulPayment("tx_missing", "chapa_ref");
+    await finalizePayment("tx_1");
+    expect(await finalizePayment("tx_1")).toEqual({ state: "success", rentalId: "rental_1" });
 
-    expect(result).toBeNull();
+    expect(fake.state.ledger).toHaveLength(2);
+    expect(fake.state.logs).toHaveLength(1);
+    expect(mockedConfirmEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("returns the refreshed payment record after marking it successful", async () => {
-    mockedPaymentFindUnique
-      .mockResolvedValueOnce({
-        id: "pay_1",
-        status: "PENDING",
-        rentalId: null,
-      } as any)
-      .mockResolvedValueOnce({ id: "pay_1", status: "SUCCESS" } as any);
-    mockedPaymentUpdateMany.mockResolvedValue({ count: 1 });
+  it("confirms once when the webhook and the browser callback arrive together", async () => {
+    seed();
+    chapaSays({ charge: "10.50" });
 
-    const result = await handleSuccessfulPayment("tx_1", "chapa_ref");
+    const results = await Promise.all([finalizePayment("tx_1"), finalizePayment("tx_1")]);
 
-    expect(result).toEqual({ id: "pay_1", status: "SUCCESS" });
-  });
-});
-
-describe("finalizePayment()", () => {
-  it("confirms a hold left unconfirmed behind an already successful payment", async () => {
-    mockedPaymentFindUnique.mockResolvedValue({
-      id: "pay_1",
-      txRef: "tx_1",
-      status: "SUCCESS",
-      rentalId: "rental_1",
-    } as any);
-    mockedRentalFindUnique.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-      status: "AWAITING_PAYMENT",
-    } as any);
-    mockedRentalUpdate.mockResolvedValue({ count: 1 });
-    mockedItemUpdate.mockResolvedValue({} as any);
-    mockedStatusLogCreate.mockResolvedValue({} as any);
-
-    const result = await finalizePayment("tx_1");
-
-    expect(result).toEqual({ state: "success", rentalId: "rental_1" });
-    expect(mockedRentalUpdate).toHaveBeenCalledWith({
-      where: { id: "rental_1", status: "AWAITING_PAYMENT" },
-      data: { status: "CONFIRMED" },
-    });
-  });
-
-  it("leaves an already confirmed rental alone", async () => {
-    mockedPaymentFindUnique.mockResolvedValue({
-      id: "pay_1",
-      txRef: "tx_1",
-      status: "SUCCESS",
-      rentalId: "rental_1",
-    } as any);
-    mockedRentalFindUnique.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-      status: "CONFIRMED",
-    } as any);
-
-    const result = await finalizePayment("tx_1");
-
-    expect(result).toEqual({ state: "success", rentalId: "rental_1" });
-    expect(mockedRentalUpdate).not.toHaveBeenCalled();
+    expect(results).toEqual([
+      { state: "success", rentalId: "rental_1" },
+      { state: "success", rentalId: "rental_1" },
+    ]);
+    expect(rental().status).toBe("CONFIRMED");
+    expect(ledger().map((e) => e.type).sort()).toEqual([
+      "DEPOSIT_RECEIVED",
+      "PROCESSOR_FEE",
+      "RENT_RECEIVED",
+    ]);
+    expect(fake.state.logs).toHaveLength(1);
+    expect(mockedConfirmEmail).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("money that arrives for a rental it can no longer pay for", () => {
-  const pending = { id: "pay_1", status: "PENDING", rentalId: "rental_1", txRef: "tx_1", amount: 300 };
+describe("outcomes that take no money", () => {
+  it("stays pending and writes nothing when Chapa cannot be reached", async () => {
+    seed();
+    mockedVerify.mockResolvedValue(null);
 
-  it.each(["CANCELLED", "CONFIRMED", "EXPIRED", "REQUESTED"])(
-    "marks the payment NEEDS_REFUND when the rental is already %s",
-    async (status) => {
-      mockedPaymentFindUnique.mockResolvedValue(pending as any);
-      mockedPaymentUpdateMany.mockResolvedValue({ count: 1 });
-      mockedRentalFindUnique.mockResolvedValue({
-        id: "rental_1",
-        itemId: "item_1",
-        status,
-      } as any);
-      vi.mocked(prismaMock.payment.update).mockResolvedValue({} as any);
-
-      const result = await markPaymentSuccessful("tx_1", "ref");
-
-      expect(result.needsRefund).toBe(true);
-      expect(prismaMock.payment.update).toHaveBeenCalledWith({
-        where: { id: "pay_1" },
-        data: { status: "NEEDS_REFUND" },
-      });
-      expect(mockedRentalUpdate).not.toHaveBeenCalled();
-      expect(mockedItemUpdate).not.toHaveBeenCalled();
-    },
-  );
-
-  it("reports needs_refund from finalizePayment and sends no confirmation email", async () => {
-    mockedPaymentFindUnique.mockResolvedValue(pending as any);
-    vi.mocked(verifyChapaPayment).mockResolvedValue({ status: "success" } as any);
-    mockedPaymentUpdateMany.mockResolvedValue({ count: 1 });
-    mockedRentalFindUnique.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-      status: "CANCELLED",
-    } as any);
-    vi.mocked(prismaMock.payment.update).mockResolvedValue({} as any);
-
-    const result = await finalizePayment("tx_1");
-
-    expect(result).toEqual({ state: "needs_refund", rentalId: "rental_1" });
-    expect(sendMock).not.toHaveBeenCalled();
+    expect(await finalizePayment("tx_1")).toEqual({ state: "pending", rentalId: "rental_1" });
+    expect(payment().status).toBe("PENDING");
+    expect(fake.state.ledger).toHaveLength(0);
   });
 
-  it("answers needs_refund again without asking Chapa once the payment is flagged", async () => {
-    mockedPaymentFindUnique.mockResolvedValue({ ...pending, status: "NEEDS_REFUND" } as any);
-    const result = await finalizePayment("tx_1");
-    expect(result).toEqual({ state: "needs_refund", rentalId: "rental_1" });
-    expect(verifyChapaPayment).not.toHaveBeenCalled();
+  it("marks the payment FAILED when Chapa says it failed", async () => {
+    seed();
+    chapaSays({ status: "failed" });
+
+    expect(await finalizePayment("tx_1")).toEqual({ state: "failed", rentalId: "rental_1" });
+    expect(payment().status).toBe("FAILED");
+    expect(rental().status).toBe("AWAITING_PAYMENT");
+    expect(fake.state.ledger).toHaveLength(0);
+  });
+
+  it("answers not_found for a reference we never issued", async () => {
+    expect(await finalizePayment("tx_unknown")).toEqual({ state: "not_found" });
   });
 });

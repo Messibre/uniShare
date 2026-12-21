@@ -67,6 +67,10 @@ export interface VerifyPaymentResponse {
   currency: string;
   tx_ref: string;
   payment_method?: string;
+  /** Chapa's own reference for the transaction. */
+  reference?: string | null;
+  /** Chapa's fee, when its response states one. */
+  charge?: string | number | null;
 }
 
 /**
@@ -160,6 +164,8 @@ export async function verifyChapaPayment(
       currency: data.data.currency,
       tx_ref: data.data.tx_ref,
       payment_method: data.data.payment_method,
+      reference: data.data.reference ?? null,
+      charge: data.data.charge ?? null,
     };
   } catch (error) {
     logger.error({ err: error, txRef }, "Error verifying Chapa v1 payment");
@@ -189,4 +195,13 @@ export function isPaymentValid(
   }
 
   return true;
+}
+
+/**
+ * Chapa's fee on a verified transaction (F4), or null when the response
+ * states none we can read as whole santim. We never estimate one.
+ */
+export function processorFee(verification: VerifyPaymentResponse): number | null {
+  const fee = verification.charge == null ? null : parseMoney(verification.charge);
+  return fee !== null && fee > 0 ? fee : null;
 }

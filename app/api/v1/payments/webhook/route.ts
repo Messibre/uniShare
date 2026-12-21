@@ -1,15 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import {
-  verifyChapaPayment,
-  isPaymentValid,
-  verifyWebhookSignature,
-} from "@/lib/chapa";
-import { markPaymentSuccessful } from "@/lib/payment-utils";
-import {
-  sendPaymentConfirmationEmail,
-  sendPaymentFailedEmail,
-} from "@/lib/email";
+import { verifyWebhookSignature } from "@/lib/chapa";
+import { finalizePayment } from "@/lib/payment-utils";
+import { sendPaymentFailedEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
 import { env } from "@/lib/env";
 
@@ -66,82 +59,19 @@ export async function POST(req: NextRequest) {
     }
 
     if (event === "charge.success" && status === "success") {
-      if (payment.status === "SUCCESS" || payment.status === "NEEDS_REFUND") {
-        return NextResponse.json(
-          { message: "Already processed" },
-          { status: 200 },
-        );
-      }
-
-      // Verify with Chapa (source of truth)
-      const verification = await verifyChapaPayment(tx_ref);
-      if (!verification) {
+      // The body is only a hint: finalizePayment asks Chapa again and settles
+      // in one transaction, so a replay or a race with the browser callback
+      // changes nothing twice.
+      const result = await finalizePayment(tx_ref);
+      if (result.state === "pending") {
         // Chapa could not confirm the payment right now. 503 makes it retry.
-        logger.error({ type: "webhook_verification_failed", tx_ref }, "Chapa verification failed");
-        return NextResponse.json(
-          { error: "Verification unavailable" },
-          { status: 503 },
-        );
+        logger.error({ type: "webhook_verification_pending", tx_ref }, "Chapa could not confirm the payment yet");
+        return NextResponse.json({ error: "Verification unavailable" }, { status: 503 });
       }
-
-      const isValid = isPaymentValid(verification, payment.amount, "ETB");
-      if (!isValid) {
-        logger.error({ type: "webhook_verification_mismatch", tx_ref }, "Chapa verification mismatch");
-        return NextResponse.json(
-          { error: "Verification mismatch" },
-          { status: 400 },
-        );
+      if (result.state === "not_found") {
+        return NextResponse.json({ error: "Payment not found" }, { status: 404 });
       }
-
-      // The browser callback may already have confirmed this payment; only the
-      // call that flips PENDING -> SUCCESS should send the confirmation email.
-      const { claimed, needsRefund } = await markPaymentSuccessful(
-        tx_ref,
-        reference || "chapa_ref",
-      );
-      if (!claimed) {
-        return NextResponse.json(
-          { message: "Already processed" },
-          { status: 200 },
-        );
-      }
-      if (needsRefund) {
-        // Recorded and logged for an admin; no booking to confirm.
-        return NextResponse.json({ status: "needs_refund" }, { status: 200 });
-      }
-
-      const updatedPayment = await prisma.payment.findUnique({
-        where: { txRef: tx_ref },
-        include: {
-          rental: {
-            include: {
-              item: true,
-              renter: true,
-            },
-          },
-        },
-      });
-
-      if (updatedPayment?.rental?.renter) {
-        try {
-          await sendPaymentConfirmationEmail({
-            email: updatedPayment.rental.renter.email,
-            fullName: updatedPayment.rental.renter.fullName,
-            rentalId: updatedPayment.rental.id,
-            itemName: updatedPayment.rental.item.name,
-            startDate: updatedPayment.rental.startDate,
-            endDate: updatedPayment.rental.endDate,
-            amount: updatedPayment.amount,
-          });
-        } catch (emailError) {
-          logger.error(
-            { err: emailError, tx_ref },
-            "Confirmation email failed after successful payment",
-          );
-        }
-      }
-
-      return NextResponse.json({ status: "ok" }, { status: 200 });
+      return NextResponse.json({ status: result.state }, { status: 200 });
     }
 
     if (

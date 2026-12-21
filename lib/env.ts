@@ -55,7 +55,10 @@ export function validateEnv(source: EnvSource = process.env): EnvConfig {
     throw new Error(
       `Missing required environment variables:\n${missing
         .map((key) => `  - ${key}`)
-        .join("\n")}\n\n` + `Please add them to your .env.local file.`,
+        .join("\n")}\n\n` +
+        // prisma.config.ts imports this file, and the Prisma CLI reads only .env.
+        `Add them to .env, which Next.js and the Prisma CLI both read. ` +
+        `.env.local overrides .env for Next.js only.`,
     );
   }
 

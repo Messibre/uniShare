@@ -20,6 +20,19 @@ describe("validateEnv()", () => {
     ).toThrow(/DATABASE_URL[\s\S]*CHAPA_SECRET_KEY/);
   });
 
+  // prisma.config.ts imports this file, and the Prisma CLI reads only .env,
+  // so pointing at .env.local alone sends Prisma users to the wrong file.
+  it("points at .env, the file both Next.js and the Prisma CLI read", () => {
+    let message = "";
+    try {
+      validateEnv({ ...base, DATABASE_URL: "" });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/add them to \.env\b(?!\.local)/i);
+    expect(message).toMatch(/Prisma CLI/);
+  });
+
   it.each(["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET"])(
     "rejects a %s shorter than 32 characters",
     (key) => {

@@ -42,7 +42,7 @@ You need Node 22 (the version CI uses) and a Postgres database you own.
 
 ### Where env vars go
 
-- The Prisma CLI reads only `.env`. `prisma.config.ts` imports `lib/env.ts`, so every Prisma command needs all five required vars in `.env`, not only `DATABASE_URL`. The error message says to use `.env.local`. That is wrong for the Prisma CLI.
+- The Prisma CLI reads only `.env`. `prisma.config.ts` imports `lib/env.ts`, so every Prisma command needs all five required vars in `.env`, not only `DATABASE_URL`. A missing var's error message says so.
 - `next dev` reads `.env.local` first, then `.env`.
 
 ### Env vars

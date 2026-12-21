@@ -32,13 +32,21 @@ enum ItemStatus {
 
 }
 
+// One rental row carries the request, the hold and the booking. Who may move
+// it from one state to another: lib/rentals/transitions.ts.
 enum RentalStatus {
-  PENDING
-  CONFIRMED
-  ACTIVE
-  RETURNED
-  OVERDUE
+  REQUESTED        // waiting for the owner (or an admin, for platform items)
+  AWAITING_PAYMENT // approved: the dates are held until holdExpiresAt
+  CONFIRMED        // paid
+  ACTIVE           // handed over
+  RETURN_PENDING   // back with the owner; condition and deposit to settle
+  COMPLETED
+  DECLINED
+  EXPIRED
+  WITHDRAWN
   CANCELLED
+  OVERDUE
+  DISPUTED
 
     @@schema("uniShare")
 
@@ -190,7 +198,10 @@ model Rental {
   endDate      DateTime
   returnedAt   DateTime?    // When the item actually came back; endDate stays the agreed date
   totalPrice   Decimal      @db.Decimal(12, 2) // Rental fee + deposit, computed at creation
-  status       RentalStatus @default(PENDING)
+  status       RentalStatus @default(REQUESTED)
+  // Set on approval. A hold past this time blocks nothing, even before the
+  // expiry job moves it to EXPIRED.
+  holdExpiresAt DateTime?
   deletedAt    DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
@@ -216,6 +227,8 @@ model RentalStatusLog {
   oldStatus  RentalStatus?
   newStatus  RentalStatus
   note       String?      // Optional note (e.g., "Item damaged on return")
+  // The user who made the change; null for the system (payments, expiry).
+  actorId    String?
   createdAt  DateTime     @default(now())
 
   @@map("rental_status_logs")
@@ -282,8 +295,27 @@ enum AdminAction {
   USER_DELETE
   ITEM_CREATE
   ITEM_REMOVE
+  ITEM_BLOCK_DATES
+  ITEM_UNBLOCK_DATES
   RENTAL_DELETE
 
+  @@schema("uniShare")
+}
+
+// Dates an admin took an item off rent, such as for maintenance. Requests and
+// approvals refuse to overlap one. itemId has no relation field: the Item
+// model belongs to the listings work.
+model AvailabilityBlock {
+  id          String   @id @default(cuid())
+  itemId      String
+  startDate   DateTime
+  endDate     DateTime
+  reason      String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([itemId, startDate])
+  @@map("availability_blocks")
   @@schema("uniShare")
 }
 

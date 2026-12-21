@@ -22,7 +22,7 @@ describe("GET /api/admin/rentals – Admin View All Rentals", () => {
   const mockRentals = [
     {
       id: "rental-1",
-      status: "PENDING",
+      status: "REQUESTED",
       totalPrice: 250,
       startDate: new Date("2026-08-01"),
       endDate: new Date("2026-08-05"),
@@ -84,7 +84,7 @@ describe("GET /api/admin/rentals – Admin View All Rentals", () => {
     (prisma.rental.count as any).mockResolvedValue(0);
 
     const req = new NextRequest(
-      "http://localhost:3000/api/admin/rentals?status=PENDING",
+      "http://localhost:3000/api/admin/rentals?status=REQUESTED",
       { method: "GET" },
     );
 
@@ -92,7 +92,7 @@ describe("GET /api/admin/rentals – Admin View All Rentals", () => {
 
     expect(prisma.rental.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { status: "PENDING" },
+        where: { status: "REQUESTED" },
       }),
     );
   });

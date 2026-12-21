@@ -88,7 +88,7 @@ describe("admin rentals list", () => {
 
     const res = await listRentals(
       makeRequest("/api/v1/admin/rentals", {
-        searchParams: { status: "PENDING", search: "camera", sort: "totalPrice:desc" },
+        searchParams: { status: "REQUESTED", search: "camera", sort: "totalPrice:desc" },
       }),
     );
     const body = await res.json();
@@ -99,7 +99,7 @@ describe("admin rentals list", () => {
       take: 21,
       orderBy: [{ totalPrice: "desc" }, { id: "desc" }],
       where: {
-        status: "PENDING",
+        status: "REQUESTED",
         OR: [
           { item: { name: { contains: "camera", mode: "insensitive" } } },
           { renter: { fullName: { contains: "camera", mode: "insensitive" } } },

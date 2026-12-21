@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseMoney } from "@/lib/money";
+import { USER_ACTION_TARGETS } from "@/lib/rentals/transitions";
 
 // Only images uploaded to our own Cloudinary account are accepted. The host
 // alone is not enough: anyone can serve images from their own account on
@@ -113,7 +114,7 @@ export const createRentalSchema = z.object({
 });
 
 export const updateRentalStatusSchema = z.object({
-  status: z.enum(["CONFIRMED", "ACTIVE", "RETURNED", "CANCELLED"]),
+  status: z.enum(USER_ACTION_TARGETS),
   note: z.string().optional(),
 });
 

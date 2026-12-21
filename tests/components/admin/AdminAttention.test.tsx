@@ -79,7 +79,7 @@ describe("Needs-attention queue", () => {
     renderWithProviders(<AdminPage />);
 
     expect(
-      await screen.findByText("3 rentals waiting for the owner to confirm"),
+      await screen.findByText("3 requests waiting for an answer"),
     ).toBeInTheDocument();
     expect(screen.getByText("7 users not verified yet")).toBeInTheDocument();
     expect(screen.getByText("1 payment needs a refund")).toBeInTheDocument();
@@ -95,10 +95,10 @@ describe("Needs-attention queue", () => {
     renderWithProviders(<AdminPage />);
 
     await user.click(
-      await screen.findByText("3 rentals waiting for the owner to confirm"),
+      await screen.findByText("3 requests waiting for an answer"),
     );
     await waitFor(() =>
-      expect(lastParams("/admin/rentals")).toMatchObject({ status: "PENDING" }),
+      expect(lastParams("/admin/rentals")).toMatchObject({ status: "REQUESTED" }),
     );
 
     await user.click(screen.getByText("7 users not verified yet"));

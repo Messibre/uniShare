@@ -9,14 +9,10 @@ vi.mock("@/lib/auth-guard", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth-guard")>()),
   requireAuth: vi.fn(),
 }));
-vi.mock("@/lib/rental-expiry", () => ({
-  expireUnpaidRentals: vi.fn().mockResolvedValue(0),
-}));
 
 import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { GET, POST } from "@/app/api/v1/rentals/route";
-import { expireUnpaidRentals } from "@/lib/rental-expiry";
 import { makeRequest } from "@/tests/test/helpers";
 
 const mockedRequireAuth = vi.mocked(requireAuth);
@@ -40,12 +36,11 @@ const availableItem = {
 };
 
 describe("POST /api/rentals", () => {
-  it("expires the item's unpaid requests before checking the dates", async () => {
+  it("checks the dates against holds and bookings only: other requests do not block", async () => {
     mockedRequireAuth.mockResolvedValue({ id: "renter_1", isIdVerified: true } as any);
     mockedItemFindUnique.mockResolvedValue(availableItem as any);
     mockedRentalFindFirst.mockResolvedValue(null);
     mockedRentalCreate.mockResolvedValue({ id: "rental_new" } as any);
-    mockedStatusLogCreate.mockResolvedValue({} as any);
 
     await POST(
       makeRequest("/api/rentals", {
@@ -54,11 +49,56 @@ describe("POST /api/rentals", () => {
       }),
     );
 
-    const expiry = vi.mocked(expireUnpaidRentals);
-    expect(expiry).toHaveBeenCalledWith({ itemId: "item_1" });
-    expect(expiry.mock.invocationCallOrder[0]).toBeLessThan(
-      mockedRentalFindFirst.mock.invocationCallOrder[0],
+    const where = (mockedRentalFindFirst.mock.calls[0][0] as any).where;
+    const blocking = where.AND[0];
+    expect(blocking.status.in).not.toContain("REQUESTED");
+    expect(blocking.status.in).toContain("AWAITING_PAYMENT");
+    // A hold whose time ran out blocks nothing, whatever the expiry job did.
+    expect(blocking.NOT).toMatchObject({ status: "AWAITING_PAYMENT", holdExpiresAt: { lte: expect.any(Date) } });
+  });
+
+  it("returns 409 when an admin blocked the dates", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "renter_1", isIdVerified: true } as any);
+    mockedItemFindUnique.mockResolvedValue(availableItem as any);
+    mockedRentalFindFirst.mockResolvedValue(null);
+    vi.mocked(prisma.availabilityBlock.findFirst).mockResolvedValueOnce({ id: "block_1" } as any);
+    const res = await POST(
+      makeRequest("/api/rentals", {
+        method: "POST",
+        body: { itemId: "item_1", startDate: futureStart, endDate: futureEnd },
+      }),
     );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Item is not available on these dates" });
+  });
+
+  it("accepts a request for a listing that is RENTED on other dates", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "renter_1", isIdVerified: true } as any);
+    mockedItemFindUnique.mockResolvedValue({ ...availableItem, status: "RENTED" } as any);
+    mockedRentalFindFirst.mockResolvedValue(null);
+    mockedRentalCreate.mockResolvedValue({ id: "rental_new" } as any);
+    const res = await POST(
+      makeRequest("/api/rentals", {
+        method: "POST",
+        body: { itemId: "item_1", startDate: futureStart, endDate: futureEnd },
+      }),
+    );
+    expect(res.status).toBe(201);
+  });
+
+  it("returns the open request instead of a second one for the same dates", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "renter_1", isIdVerified: true } as any);
+    mockedItemFindUnique.mockResolvedValue(availableItem as any);
+    mockedRentalFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "open_1" } as any);
+    const res = await POST(
+      makeRequest("/api/rentals", {
+        method: "POST",
+        body: { itemId: "item_1", startDate: futureStart, endDate: futureEnd },
+      }),
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ rental: { id: "open_1" } });
+    expect(mockedRentalCreate).not.toHaveBeenCalled();
   });
 
   const validBody = {
@@ -161,14 +201,14 @@ describe("POST /api/rentals", () => {
     expect(res.status).toBe(404);
   });
 
-  it("returns 400 when the item is not AVAILABLE", async () => {
+  it("returns 400 when the item is in maintenance", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "u1",
       isIdVerified: true,
     } as any);
     mockedItemFindUnique.mockResolvedValue({
       ...availableItem,
-      status: "RENTED",
+      status: "MAINTENANCE",
     } as any);
     const res = await POST(
       makeRequest("/api/rentals", { method: "POST", body: validBody }),
@@ -219,32 +259,12 @@ describe("POST /api/rentals", () => {
     await POST(
       makeRequest("/api/rentals", { method: "POST", body: validBody }),
     );
-    const where = (mockedRentalFindFirst.mock.calls[0][0] as any).where;
+    const where = (mockedRentalFindFirst.mock.calls[0][0] as any).where.AND[1];
     expect(where.startDate).toEqual({ lt: new Date(futureEnd) });
     expect(where.endDate).toEqual({ gt: new Date(futureStart) });
   });
 
-  it("returns 409 when the database rejects a concurrent overlapping booking", async () => {
-    mockedRequireAuth.mockResolvedValue({
-      id: "u1",
-      isIdVerified: true,
-    } as any);
-    mockedItemFindUnique.mockResolvedValue(availableItem as any);
-    mockedRentalFindFirst.mockResolvedValue(null);
-    mockedRentalCreate.mockRejectedValue(
-      new Error(
-        'conflicting key value violates exclusion constraint "rentals_no_overlap"',
-      ),
-    );
-    const res = await POST(
-      makeRequest("/api/rentals", { method: "POST", body: validBody }),
-    );
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.error).toMatch(/already booked/i);
-  });
-
-  it("computes totalPrice as days * pricePerDay + deposit and creates the rental as PENDING", async () => {
+  it("computes totalPrice as days * pricePerDay + deposit and creates the rental as REQUESTED", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "u1",
       isIdVerified: true,
@@ -253,9 +273,8 @@ describe("POST /api/rentals", () => {
     mockedRentalFindFirst.mockResolvedValue(null);
     mockedRentalCreate.mockResolvedValue({
       id: "rental_new",
-      status: "PENDING",
+      status: "REQUESTED",
     } as any);
-    mockedStatusLogCreate.mockResolvedValue({} as any);
 
     const res = await POST(
       makeRequest("/api/rentals", { method: "POST", body: validBody }),
@@ -265,7 +284,7 @@ describe("POST /api/rentals", () => {
     const call = mockedRentalCreate.mock.calls[0][0] as any;
     // 2 days between futureStart and futureEnd => 2 * 50 + 20 = 120
     expect(call.data.totalPrice).toBe(120);
-    expect(call.data.status).toBe("PENDING");
+    expect(call.data.status).toBe("REQUESTED");
     expect(call.data.ownerId).toBe("owner_1");
   });
 
@@ -308,7 +327,7 @@ describe("POST /api/rentals", () => {
     expect(call.data.totalPrice).toBe(100); // 2 * 50 + 0
   });
 
-  it("logs a PENDING status log entry with oldStatus null", async () => {
+  it("logs the request with oldStatus null and the renter as actor", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "u1",
       isIdVerified: true,
@@ -322,13 +341,10 @@ describe("POST /api/rentals", () => {
       makeRequest("/api/rentals", { method: "POST", body: validBody }),
     );
 
-    expect(mockedStatusLogCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        rentalId: "rental_new",
-        oldStatus: null,
-        newStatus: "PENDING",
-      }),
-    });
+    const call = mockedRentalCreate.mock.calls[0][0] as any;
+    expect(call.data.statusLogs.create).toEqual(
+      expect.objectContaining({ oldStatus: null, newStatus: "REQUESTED", actorId: "u1" }),
+    );
   });
 
   it("returns 500 on unexpected database errors", async () => {
@@ -404,6 +420,20 @@ describe("GET /api/rentals", () => {
     );
     const call = mockedRentalFindMany.mock.calls[0][0] as any;
     expect(call.where.status).toBe("ACTIVE");
+  });
+
+  it.each([
+    ["renter", { renterId: "u1" }],
+    ["owner", { ownerId: "u1" }],
+  ])("as=%s returns that side only", async (side, expected) => {
+    mockedRentalFindMany.mockResolvedValue([]);
+    mockedRentalCount.mockResolvedValue(0);
+    await GET(
+      makeRequest("/api/rentals", { headers: { "x-user-id": "u1" }, searchParams: { as: side } }),
+    );
+    const where = (mockedRentalFindMany.mock.calls.at(-1)![0] as any).where;
+    expect(where).toMatchObject(expected);
+    expect(where.OR).toBeUndefined();
   });
 
   it("always excludes soft-deleted rentals", async () => {

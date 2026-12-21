@@ -5,20 +5,14 @@ import { verificationRequired } from "@/lib/verification";
 import { createRentalSchema } from "@/lib/validations";
 import { RentalStatus } from "@/lib/generated/prisma";
 import { logger } from "@/lib/logger";
-import { expireUnpaidRentals } from "@/lib/rental-expiry";
 import { rentalPrice } from "@/lib/money";
+import { CONFLICT_MESSAGES, findConflict } from "@/lib/rentals/availability";
 
-const ALREADY_BOOKED = "Item is already booked for these dates";
-
-// rentals_no_overlap (migration 20261213123000) rejects a booking that races
-// past the overlap pre-check. Prisma surfaces the Postgres message, which names
-// the constraint.
-function isOverlapViolation(error: unknown) {
-  const err = error as { message?: unknown; meta?: unknown } | null;
-  const text = `${String(err?.message ?? "")} ${JSON.stringify(err?.meta ?? {})}`;
-  return text.includes("rentals_no_overlap");
-}
-
+/**
+ * A rental request (B1). It holds no dates: the owner approves first, and
+ * only approval holds them. It is refused when a hold, booking or admin block
+ * already covers the dates, or when the renter already asked for them.
+ */
 export async function POST(req: NextRequest) {
   try {
     const user = await requireAuth(req);
@@ -40,6 +34,7 @@ export async function POST(req: NextRequest) {
 
     const start = new Date(startDate);
     const end = new Date(endDate);
+    const now = new Date();
 
     if (start >= end) {
       return NextResponse.json(
@@ -48,7 +43,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (start < new Date()) {
+    if (start < now) {
       return NextResponse.json(
         { error: "Start date cannot be in the past" },
         { status: 400 },
@@ -64,7 +59,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
-    if (item.status !== "AVAILABLE") {
+    // RENTED means some dates are booked, not these: the dates are checked below.
+    if (item.status !== "AVAILABLE" && item.status !== "RENTED") {
       return NextResponse.json(
         { error: "Item is not available for rent" },
         { status: 400 },
@@ -78,23 +74,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Unpaid requests past their deadline must not block these dates. The
-    // daily cron sweeps the rest; this keeps booking correct between runs.
-    await expireUnpaidRentals({ itemId: item.id });
+    const conflict = await findConflict(prisma, { itemId: item.id, start, end, now });
+    if (conflict) {
+      return NextResponse.json({ error: CONFLICT_MESSAGES[conflict] }, { status: 409 });
+    }
 
-    const overlappingRental = await prisma.rental.findFirst({
+    // A second tap, or the same dates asked twice, returns the open request.
+    const existing = await prisma.rental.findFirst({
       where: {
         itemId: item.id,
-        status: { in: ["PENDING", "CONFIRMED", "ACTIVE"] },
+        renterId: user.id,
         deletedAt: null,
-        // Half-open [start, end): a booking may start the moment another ends.
+        status: { in: ["REQUESTED", "AWAITING_PAYMENT"] },
         startDate: { lt: end },
         endDate: { gt: start },
       },
     });
-
-    if (overlappingRental) {
-      return NextResponse.json({ error: ALREADY_BOOKED }, { status: 409 });
+    if (existing) {
+      return NextResponse.json(
+        { error: "You already asked for these dates", rental: existing },
+        { status: 409 },
+      );
     }
 
     const days = Math.ceil(
@@ -102,8 +102,8 @@ export async function POST(req: NextRequest) {
     );
     const totalPrice = rentalPrice(item, days).total;
 
-    // Platform items have no owner; an admin acts as the owner so the rental
-    // can be activated and returned from the admin side.
+    // Platform items have no owner. The first admin is recorded as the owner;
+    // any admin may answer the request (B4).
     let rentalOwnerId = item.ownerId;
     if (!rentalOwnerId) {
       const admin = await prisma.endUser.findFirst({
@@ -120,6 +120,8 @@ export async function POST(req: NextRequest) {
       rentalOwnerId = admin.id;
     }
 
+    // A new rental has no previous state, so it is not a transition: it is
+    // created REQUESTED with its first log line.
     const rental = await prisma.rental.create({
       data: {
         itemId: item.id,
@@ -128,29 +130,25 @@ export async function POST(req: NextRequest) {
         startDate: start,
         endDate: end,
         totalPrice,
-        status: "PENDING",
-      },
-    });
-
-    await prisma.rentalStatusLog.create({
-      data: {
-        rentalId: rental.id,
-        oldStatus: null,
-        newStatus: "PENDING",
-        note: "Rental requested",
+        status: "REQUESTED",
+        statusLogs: {
+          create: {
+            oldStatus: null,
+            newStatus: "REQUESTED",
+            note: "Rental requested",
+            actorId: user.id,
+          },
+        },
       },
     });
 
     return NextResponse.json(
-      { rental, message: "Rental requested successfully" },
+      { rental, message: "Request sent. The owner has 24 hours to answer." },
       { status: 201 },
     );
   } catch (error: any) {
     const guarded = guardErrorResponse(error);
     if (guarded) return guarded;
-    if (isOverlapViolation(error)) {
-      return NextResponse.json({ error: ALREADY_BOOKED }, { status: 409 });
-    }
     logger.error({ err: error }, "POST /api/rentals error");
     return NextResponse.json(
       { error: "Internal server error" },
@@ -158,6 +156,7 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
 
 export async function GET(req: NextRequest) {
   try {
@@ -182,8 +181,14 @@ export async function GET(req: NextRequest) {
     const sortOrder =
       url.searchParams.get("sortOrder") === "asc" ? "asc" : "desc";
 
+    // as=renter or as=owner: one side only, so each dashboard tab counts its own.
+    const side = url.searchParams.get("as");
     const where: any = {
-      OR: [{ renterId: userId }, { ownerId: userId }],
+      ...(side === "renter"
+        ? { renterId: userId }
+        : side === "owner"
+          ? { ownerId: userId }
+          : { OR: [{ renterId: userId }, { ownerId: userId }] }),
       // Exclude soft-deleted rentals
       deletedAt: null,
     };

@@ -1,59 +1,61 @@
 import prisma from "@/lib/prisma";
-
-// A request must be paid within this time. Until then it holds its dates,
-// so an unpaid request cannot block an item for long.
-export const UNPAID_RENTAL_TTL_MS = 30 * 60 * 1000;
+import type { Prisma } from "@/lib/generated/prisma";
+import { REQUEST_RESPONSE_MS, type RentalStatus } from "@/lib/rentals/transitions";
+import { transitionRental } from "@/lib/rentals/write";
 
 const BATCH_SIZE = 500;
 
-/**
- * Cancels PENDING rentals older than the TTL that have no successful payment
- * and no checkout started within the TTL. Safe to run any number of times.
- */
-export async function expireUnpaidRentals({
-  itemId,
-  now = new Date(),
-}: { itemId?: string; now?: Date } = {}) {
-  const cutoff = new Date(now.getTime() - UNPAID_RENTAL_TTL_MS);
-  const stale = await prisma.rental.findMany({
-    where: {
-      ...(itemId ? { itemId } : {}),
-      status: "PENDING",
-      deletedAt: null,
-      createdAt: { lt: cutoff },
-      payments: {
-        none: {
-          OR: [
-            { status: "SUCCESS" },
-            { status: "PENDING", createdAt: { gte: cutoff } },
-          ],
-        },
+const NOTES: Partial<Record<RentalStatus, string>> = {
+  REQUESTED: "Expired: the owner did not answer within 24 hours",
+  AWAITING_PAYMENT: "Expired: not paid within the hold",
+};
+
+/** Requests unanswered for 24 hours (B2) and holds past their time (B3). */
+function dueWhere(now: Date): Prisma.RentalWhereInput {
+  return {
+    deletedAt: null,
+    OR: [
+      { status: "REQUESTED", createdAt: { lte: new Date(now.getTime() - REQUEST_RESPONSE_MS) } },
+      {
+        status: "AWAITING_PAYMENT",
+        OR: [{ holdExpiresAt: { lte: now } }, { holdExpiresAt: null }],
+        // A verified payment confirms the rental in the same transaction, so
+        // this only spares rows an older code path left behind.
+        payments: { none: { status: "SUCCESS" } },
       },
-    },
-    select: { id: true },
+    ],
+  };
+}
+
+type Due = { id: string; status: RentalStatus; itemId: string };
+
+/** Moves one due rental to EXPIRED. A no-op if it moved on meanwhile. */
+export function expireRental(rental: Due) {
+  return prisma.$transaction((tx) =>
+    transitionRental(tx, {
+      rental,
+      to: "EXPIRED",
+      actor: "SYSTEM",
+      note: NOTES[rental.status],
+    }),
+  );
+}
+
+/**
+ * Expires every due request and hold, up to one batch per run. Safe to run
+ * any number of times and alongside approvals and payments: each row moves
+ * only if it is still in the state it was read in. Returns how many moved.
+ */
+export async function expireDueRentals({ now = new Date() }: { now?: Date } = {}) {
+  const due = await prisma.rental.findMany({
+    where: dueWhere(now),
+    select: { id: true, status: true, itemId: true },
+    orderBy: { createdAt: "asc" },
     take: BATCH_SIZE,
   });
-
   let expired = 0;
-  for (const { id } of stale) {
-    const cancelled = await prisma.$transaction(async (tx) => {
-      // Skip it if a payment confirmed it or someone cancelled it meanwhile.
-      const { count } = await tx.rental.updateMany({
-        where: { id, status: "PENDING" },
-        data: { status: "CANCELLED" },
-      });
-      if (count === 0) return false;
-      await tx.rentalStatusLog.create({
-        data: {
-          rentalId: id,
-          oldStatus: "PENDING",
-          newStatus: "CANCELLED",
-          note: "Expired: not paid within 30 minutes",
-        },
-      });
-      return true;
-    });
-    if (cancelled) expired += 1;
+  for (const rental of due) {
+    if (await expireRental(rental)) expired += 1;
   }
   return expired;
 }

@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
       refunds,
       failedPayments24h,
     ] = await Promise.all([
-      prisma.rental.count({ where: { status: "PENDING", deletedAt: null } }),
+      prisma.rental.count({ where: { status: "REQUESTED", deletedAt: null } }),
       prisma.endUser.count({ where: { isIdVerified: false, deletedAt: null } }),
       prisma.payment.count({ where: { status: "NEEDS_REFUND" } }),
       prisma.payment.findMany({

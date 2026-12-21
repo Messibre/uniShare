@@ -1,8 +1,10 @@
 /**
  * Seeds the 50 curated demo listings from prisma/demo-items.json, their
- * four demo owners, and three rentals between those owners (one awaiting
- * payment, one paid, one returned). Safe to run repeatedly: every row is
- * upserted by its fixed id, and an item's or rental's status is never reset.
+ * four demo owners, and four rentals between those owners, one in each
+ * state the dashboard shows: requested, approved and awaiting payment, paid
+ * (with its ledger entries), and completed. Safe to run repeatedly: every
+ * row is upserted by its fixed id, ledger entries by their idempotency key,
+ * and a rental's status is never reset.
  *
  *   DEMO_USER_PASSWORD=... npm run seed:demo
  *
@@ -15,6 +17,9 @@ import { pathToFileURL } from "node:url";
 import type { PrismaClient } from "../lib/generated/prisma";
 import { ITEM_CATEGORIES } from "../lib/utils/constants.ts";
 import { rentalPrice } from "../lib/money.ts";
+import { ledgerKey, recordEntries, type LedgerEntryInput } from "../lib/ledger.ts";
+import { holdExpiry } from "../lib/rentals/transitions.ts";
+import type { CampusId } from "../lib/campuses.ts";
 
 export type DemoItem = {
   id: string;
@@ -30,6 +35,21 @@ export type DemoItem = {
 };
 
 const PLATFORM_OWNER = "platform";
+
+/** Where each demo owner's items are handed over. */
+const DEMO_PLACES: Record<string, { campusId: CampusId; meetingPoint: string }> = {
+  "demo-student-1": { campusId: "aau-sidist-kilo", meetingPoint: "Sidist Kilo main gate" },
+  "demo-student-2": { campusId: "aau-amist-kilo", meetingPoint: "AAiT library entrance" },
+  "demo-student-3": { campusId: "aastu", meetingPoint: "AASTU main gate" },
+  "demo-student-4": { campusId: "aau-arat-kilo", meetingPoint: "Arat Kilo campus cafeteria" },
+  [PLATFORM_OWNER]: { campusId: "aau-sidist-kilo", meetingPoint: "UniShare desk, Sidist Kilo library" },
+};
+
+function placeOf(owner: string) {
+  const place = DEMO_PLACES[owner];
+  if (!place) throw new Error(`No campus for demo owner "${owner}"`);
+  return place;
+}
 
 export function assertSafeToRun(nodeEnv: string | undefined, args: string[]) {
   if (nodeEnv === "production" && !args.includes("--confirm-production")) {
@@ -64,6 +84,7 @@ export function toItemRecord(item: DemoItem, cloudName: string) {
     ownerType: isPlatform ? ("PLATFORM" as const) : ("USER" as const),
     ownerId: isPlatform ? null : item.owner,
     imageUrl: `https://res.cloudinary.com/${cloudName}/image/upload/f_auto,q_auto,w_1200/${item.cloudinaryPublicId}`,
+    ...placeOf(item.owner),
     sortRank: item.isFeatured ? 0 : 1,
     isFeatured: item.isFeatured,
     isDemo: true,
@@ -81,22 +102,32 @@ export function demoOwners(items: DemoItem[]) {
     email: `${id}@example.com`,
     fullName: id.replace(/^demo-student-/, "Demo Student "),
     isIdVerified: true,
+    // Verified before Fayda, so recorded as verified by an admin (V3).
+    verificationMethod: "ADMIN_MANUAL" as const,
+    campusId: placeOf(id).campusId,
   }));
 }
 
 const DAY = 24 * 60 * 60 * 1000;
 
-// Each row: rental state, then days from now to the start and the end.
+// Each row: rental state, then days from now to the start and the end. New
+// rows go at the end, so a database seeded before keeps its ids and items.
 const DEMO_RENTAL_PLAN = [
   { status: "REQUESTED", startIn: 3, endIn: 5 },
   { status: "CONFIRMED", startIn: 1, endIn: 4 },
   { status: "COMPLETED", startIn: -10, endIn: -7 },
+  { status: "AWAITING_PAYMENT", startIn: 2, endIn: 4 },
 ] as const;
+
+const PAID = new Set<string>(["CONFIRMED", "COMPLETED"]);
 
 /**
  * Rentals of the first student-owned items, each booked by the next demo
- * student, priced as POST /rentals prices them. The paid ones carry their
- * successful payment. Ids are fixed; only the dates move with `now`.
+ * student, priced as POST /rentals prices them. The approved one holds its
+ * dates as approval does. The paid ones carry their successful payment,
+ * split into rent and deposit; the confirmed one also its ledger entries,
+ * as payment confirmation writes them. Ids and keys are fixed; only the
+ * dates move with `now`.
  */
 export function demoRentals(items: DemoItem[], now: Date) {
   const students = demoOwners(items).map((o) => o.id);
@@ -109,8 +140,36 @@ export function demoRentals(items: DemoItem[], now: Date) {
     const startDate = new Date(startOfDay + plan.startIn * DAY);
     const endDate = new Date(startOfDay + plan.endIn * DAY);
     const days = Math.ceil((endDate.getTime() - startDate.getTime()) / DAY);
-    const totalPrice = rentalPrice(item, days).total;
+    const price = rentalPrice(item, days);
     const id = `demo-rental-${n + 1}`;
+    const completed = plan.status === "COMPLETED";
+    const payment = PAID.has(plan.status)
+      ? {
+          id: `demo-payment-${n + 1}`,
+          txRef: `demo_${id}`,
+          EndUserId: renterId,
+          amount: price.total,
+          rentAmount: price.subtotal,
+          depositAmount: price.deposit,
+          type: "RENTAL_FEE" as const,
+          status: "SUCCESS" as const,
+        }
+      : null;
+    const received = (type: "RENT_RECEIVED" | "DEPOSIT_RECEIVED", amount: number): LedgerEntryInput => ({
+      rentalId: id,
+      paymentId: payment!.id,
+      type,
+      amount,
+      party: { role: "BORROWER", userId: renterId },
+      idempotencyKey: ledgerKey(payment!.id, type),
+    });
+    const ledger =
+      plan.status === "CONFIRMED"
+        ? [
+            received("RENT_RECEIVED", price.subtotal),
+            ...(price.deposit > 0 ? [received("DEPOSIT_RECEIVED", price.deposit)] : []),
+          ]
+        : [];
     return {
       id,
       itemId: item.id,
@@ -118,20 +177,16 @@ export function demoRentals(items: DemoItem[], now: Date) {
       renterId,
       startDate,
       endDate,
-      totalPrice,
+      totalPrice: price.total,
       status: plan.status,
-      returnedAt: plan.status === "COMPLETED" ? endDate : null,
-      payment:
-        plan.status === "REQUESTED"
-          ? null
-          : {
-              id: `demo-payment-${n + 1}`,
-              txRef: `demo_${id}`,
-              EndUserId: renterId,
-              amount: totalPrice,
-              type: "RENTAL_FEE" as const,
-              status: "SUCCESS" as const,
-            },
+      holdExpiresAt: plan.status === "AWAITING_PAYMENT" ? holdExpiry(now, startDate) : null,
+      handoverAt: completed ? startDate : null,
+      returnedAt: completed ? endDate : null,
+      renterCondition: completed ? ("OK" as const) : null,
+      ownerCondition: completed ? ("OK" as const) : null,
+      depositOutcome: completed ? ("FULL_REFUND" as const) : null,
+      payment,
+      ledger,
     };
   });
 }
@@ -168,8 +223,13 @@ async function main() {
     for (const { id, ...owner } of owners) {
       await prisma.endUser.upsert({
         where: { id },
-        create: { id, ...owner, passwordHash },
-        update: { fullName: owner.fullName, isIdVerified: true },
+        create: { id, ...owner, passwordHash, verifiedAt: new Date() },
+        update: {
+          fullName: owner.fullName,
+          isIdVerified: true,
+          verificationMethod: owner.verificationMethod,
+          campusId: owner.campusId,
+        },
       });
     }
     for (const { id, ...record } of records) {
@@ -179,17 +239,24 @@ async function main() {
         update: record,
       });
     }
-    for (const { id, payment, status, ...rental } of rentals) {
+    for (const { id, payment, ledger, status, ...rental } of rentals) {
       // An existing rental keeps its status and dates: the app may have moved it on.
       await prisma.rental.upsert({ where: { id }, create: { id, status, ...rental }, update: {} });
       if (payment) {
-        const { id: paymentId, ...paymentRecord } = payment;
+        const { id: paymentId, rentAmount, depositAmount, ...paymentRecord } = payment;
         await prisma.payment.upsert({
           where: { id: paymentId },
-          create: { id: paymentId, rentalId: id, ...paymentRecord },
+          create: { id: paymentId, rentalId: id, rentAmount, depositAmount, ...paymentRecord },
           update: {},
         });
+        // A payment seeded before the split was stored gets it, if its
+        // amount still matches (payments_parts_sum).
+        await prisma.payment.updateMany({
+          where: { id: paymentId, rentAmount: null, amount: payment.amount },
+          data: { rentAmount, depositAmount },
+        });
       }
+      await recordEntries(prisma, ledger);
     }
     console.log(`Seeded ${rentals.length} rentals. Done.`);
   } finally {

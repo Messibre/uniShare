@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { makeRequest } from "@/tests/test/helpers";
-import { DEMO_READ_ONLY } from "@/lib/auth-guard";
 
 const prismaMock = vi.hoisted(() => ({
   notification: { findMany: vi.fn(), count: vi.fn(), updateMany: vi.fn() },
@@ -121,10 +120,4 @@ describe("POST /api/v1/notifications/read", () => {
       expect(prismaMock.notification.updateMany).not.toHaveBeenCalled();
     },
   );
-
-  it("refuses the demo admin", async () => {
-    vi.mocked(requireAuth).mockRejectedValue(new Error(DEMO_READ_ONLY));
-    const res = await post({ all: true });
-    expect(res.status).toBe(403);
-  });
 });

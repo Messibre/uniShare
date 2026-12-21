@@ -74,11 +74,7 @@ export async function POST(req: NextRequest) {
     }
 
     // The hold keeps the dates, but the owner may have paused or withdrawn the listing.
-    if (
-      !isListingRequestable(rental.item) ||
-      rental.item.status === "REMOVED" ||
-      rental.item.status === "MAINTENANCE"
-    ) {
+    if (!isListingRequestable(rental.item)) {
       return NextResponse.json(
         { error: "This item is no longer available. Cancel this request and pick another item." },
         { status: 409 },

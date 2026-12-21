@@ -10,7 +10,9 @@ export const ITEM_CATEGORIES = [
 
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
 
-export { RENTAL_STATUSES, type RentalStatus } from "@/lib/rentals/transitions";
+// Relative, with its extension: prisma/seed-demo.ts imports this file under
+// plain Node, which does not resolve the "@/" alias.
+export { RENTAL_STATUSES, type RentalStatus } from "../rentals/transitions.ts";
 
 export const STATUS_COLORS: Record<string, string> = {
   // Rental Statuses
@@ -26,11 +28,6 @@ export const STATUS_COLORS: Record<string, string> = {
   DECLINED: "bg-gray-500 text-white",
   EXPIRED: "bg-gray-500 text-white",
   WITHDRAWN: "bg-gray-500 text-white",
-  // Item Statuses
-  AVAILABLE: "bg-green-500 text-white",
-  RENTED: "bg-blue-500 text-white",
-  MAINTENANCE: "bg-orange-500 text-white",
-  REMOVED: "bg-gray-500 text-white",
 };
 
 export const ROUTES = {

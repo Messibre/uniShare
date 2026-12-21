@@ -37,7 +37,6 @@ describe("GET /api/items/[id]", () => {
     const removed = {
       id: "item_1",
       ownerId: "owner_1",
-      status: "AVAILABLE",
       listingStatus,
       owner: {},
       rentals: [],
@@ -97,7 +96,6 @@ describe("GET /api/items/[id]", () => {
     mockedFindUnique.mockResolvedValue({
       id: "item_1",
       ownerId: "owner_1",
-      status: "AVAILABLE",
       listingStatus: "PAUSED",
       owner: {},
       rentals: [],
@@ -112,7 +110,6 @@ describe("GET /api/items/[id]", () => {
     const item = {
       id: "item_1",
       ownerId: "owner_1",
-      status: "AVAILABLE",
       meetingPoint: "Library main entrance",
       owner: {},
       rentals: [],
@@ -283,27 +280,25 @@ describe("PATCH /api/items/[id]", () => {
     const res = await PATCH(
       makeRequest("/api/items/item_1", {
         method: "PATCH",
-        body: { status: "NOT_A_REAL_STATUS" },
+        body: { listingStatus: "NOT_A_REAL_STATUS" },
       }),
       ctx({ id: "item_1" }),
     );
     expect(res.status).toBe(400);
   });
 
-  it("does not let an owner set the admin-only REMOVED status", async () => {
+  it("does not let an owner set the admin-only REMOVED listing status", async () => {
     mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
     mockedFindUnique.mockResolvedValue({
       ownerId: "u1",
       ownerType: "USER",
       listingStatus: "PUBLISHED",
     } as any);
-    for (const body of [{ status: "REMOVED" }, { listingStatus: "REMOVED" }]) {
-      const res = await PATCH(
-        makeRequest("/api/items/item_1", { method: "PATCH", body }),
-        ctx({ id: "item_1" }),
-      );
-      expect(res.status).toBe(400);
-    }
+    const res = await PATCH(
+      makeRequest("/api/items/item_1", { method: "PATCH", body: { listingStatus: "REMOVED" } }),
+      ctx({ id: "item_1" }),
+    );
+    expect(res.status).toBe(400);
     expect(mockedUpdate).not.toHaveBeenCalled();
   });
 
@@ -369,25 +364,7 @@ describe("PATCH /api/items/[id]", () => {
   });
 
   describe("while the item has a CONFIRMED or ACTIVE rental", () => {
-    it.each(["AVAILABLE", "MAINTENANCE"])(
-      "returns 409 and leaves the item unchanged for status %s",
-      async (status) => {
-        mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
-        mockedFindUnique.mockResolvedValue({
-          ownerId: "u1",
-          ownerType: "USER",
-        } as any);
-        mockedRentalCount.mockResolvedValue(1);
-        const res = await PATCH(
-          makeRequest("/api/items/item_1", { method: "PATCH", body: { status } }),
-          ctx({ id: "item_1" }),
-        );
-        expect(res.status).toBe(409);
-        expect(mockedUpdate).not.toHaveBeenCalled();
-      },
-    );
-
-    it("still allows edits that do not change the status", async () => {
+    it("still allows edits that do not withdraw the listing", async () => {
       mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
       mockedFindUnique.mockResolvedValue({
         ownerId: "u1",
@@ -445,7 +422,6 @@ describe("DELETE /api/items/[id]", () => {
     mockedFindUnique.mockResolvedValue({
       ownerId: "u1",
       ownerType: "USER",
-      status: "AVAILABLE",
     } as any);
     const res = await DELETE(
       makeRequest("/api/items/item_1", { method: "DELETE" }),
@@ -459,7 +435,7 @@ describe("DELETE /api/items/[id]", () => {
     mockedFindUnique.mockResolvedValue({
       ownerId: "u1",
       ownerType: "USER",
-      status: "RENTED",
+      listingStatus: "PUBLISHED",
     } as any);
     mockedRentalCount.mockResolvedValue(1);
     const res = await DELETE(
@@ -475,7 +451,7 @@ describe("DELETE /api/items/[id]", () => {
     mockedFindUnique.mockResolvedValue({
       ownerId: "u1",
       ownerType: "USER",
-      status: "AVAILABLE",
+      listingStatus: "PUBLISHED",
     } as any);
     mockedUpdate.mockResolvedValue({ id: "item_1" } as any);
 

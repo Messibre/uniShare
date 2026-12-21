@@ -53,8 +53,8 @@ export async function anonymizeAccount(
   await tx.payoutAccount.deleteMany({ where: { userId } });
   // Nobody can hand over or answer for these items any more.
   await tx.item.updateMany({
-    where: { ownerId: userId, status: { not: "REMOVED" } },
-    data: { status: "REMOVED" },
+    where: { ownerId: userId, listingStatus: { not: "REMOVED" } },
+    data: { listingStatus: "REMOVED" },
   });
   return true;
 }

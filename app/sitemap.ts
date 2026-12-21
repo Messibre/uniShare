@@ -33,7 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // Curated items only: generated test items must not reach search engines.
   const items = await prisma.item.findMany({
-    where: { status: "AVAILABLE", listingStatus: "PUBLISHED", isSynthetic: false },
+    where: { listingStatus: "PUBLISHED", isSynthetic: false },
     select: { id: true, updatedAt: true },
     take: 10000, // Safety limit
   });

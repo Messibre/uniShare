@@ -33,7 +33,7 @@ export interface AdminPlatformItem {
   category: string;
   pricePerDay: number;
   deposit: number | null;
-  status: string;
+  listingStatus: string;
   isSynthetic: boolean;
   createdAt: string;
 }

@@ -23,7 +23,6 @@ const item = {
   category: "Electronics",
   pricePerDay: 200,
   deposit: 50,
-  status: "AVAILABLE",
   listingStatus: "PUBLISHED",
   ownerId: "owner_1",
   owner: { fullName: "Owner" },

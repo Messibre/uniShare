@@ -1,10 +1,6 @@
 import type { Prisma } from "@/lib/generated/prisma";
-import {
-  canTransition,
-  ITEM_COMMITTED_STATUSES,
-  type Actor,
-  type RentalStatus,
-} from "./transitions";
+import { notifyTransition } from "@/lib/notifications";
+import { canTransition, type Actor, type RentalStatus } from "./transitions";
 
 /** Thrown when the transition table does not allow a move. */
 export class TransitionRefused extends Error {
@@ -19,7 +15,7 @@ export class TransitionRefused extends Error {
 }
 
 export type TransitionInput = {
-  rental: { id: string; status: RentalStatus; itemId: string };
+  rental: { id: string; status: RentalStatus };
   to: RentalStatus;
   actor: Actor;
   /** The user making the change; omit for SYSTEM. */
@@ -29,13 +25,12 @@ export type TransitionInput = {
   data?: Omit<Prisma.RentalUpdateManyMutationInput, "status">;
 };
 
-const committed = (s: RentalStatus) =>
-  (ITEM_COMMITTED_STATUSES as readonly RentalStatus[]).includes(s);
-
 /**
  * The only way a rental's status changes. Checks the transition table, writes
  * the new status only if nobody changed it since `rental` was read, logs the
- * change, and keeps the listing's RENTED flag in step.
+ * change and tells the people it concerns. It never writes the item: whether
+ * the item is free comes from rental dates, and listingStatus is the owner's
+ * and admins' call.
  *
  * Returns false when another request moved the rental first; throws
  * TransitionRefused when the table forbids the move.
@@ -62,32 +57,8 @@ export async function transitionRental(
       actorId,
     },
   });
+  await notifyTransition(tx, { rentalId: rental.id, to, actorId });
 
-  // Item status is the listing's flag, written as before: RENTED while a
-  // booking is paid or out, AVAILABLE once none is. MAINTENANCE and REMOVED
-  // are never overwritten.
-  if (!committed(from) && committed(to)) {
-    await tx.item.updateMany({
-      where: { id: rental.itemId, status: "AVAILABLE" },
-      data: { status: "RENTED" },
-    });
-  } else if (committed(from) && !committed(to)) {
-    const others = await tx.rental.count({
-      where: {
-        itemId: rental.itemId,
-        id: { not: rental.id },
-        status: { in: [...ITEM_COMMITTED_STATUSES] },
-        returnedAt: null,
-        deletedAt: null,
-      },
-    });
-    if (others === 0) {
-      await tx.item.updateMany({
-        where: { id: rental.itemId, status: "RENTED" },
-        data: { status: "AVAILABLE" },
-      });
-    }
-  }
   return true;
 }
 

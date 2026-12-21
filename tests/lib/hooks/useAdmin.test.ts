@@ -72,7 +72,7 @@ const mockItem = {
   pricePerDay: 250,
   ownerType: "PLATFORM",
   ownerId: null,
-  status: "AVAILABLE",
+  listingStatus: "PUBLISHED",
 };
 
 describe("useAdmin hooks", () => {

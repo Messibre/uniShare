@@ -4,7 +4,9 @@
 // a new entry with a negative amount.
 
 import type { LedgerEntryType, Prisma } from "@/lib/generated/prisma";
-import { addMoney, toMoney, type Money } from "@/lib/money";
+// Relative, with its extension: prisma/seed-demo.ts runs this file under
+// plain Node, which does not resolve the "@/" alias.
+import { addMoney, toMoney, type Money } from "./money.ts";
 
 /** Whose money an entry concerns. The platform has no user id. */
 export type LedgerParty =

@@ -14,7 +14,7 @@ const item = (id: string, name: string) => ({
   category: "Electronics",
   pricePerDay: 20,
   deposit: 0,
-  status: "AVAILABLE",
+  listingStatus: "PUBLISHED",
   isSynthetic: false,
   createdAt: "2026-12-01T00:00:00.000Z",
 });

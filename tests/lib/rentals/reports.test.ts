@@ -41,7 +41,7 @@ const row = (id = "r1") => fake.state.rentals.find((r) => r.id === id)!;
 
 beforeEach(() => {
   fake.reset();
-  fake.state.items.push({ id: "item_1", status: "RENTED", listingStatus: "PUBLISHED", ownerType: "USER" });
+  fake.state.items.push({ id: "item_1", listingStatus: "PUBLISHED", ownerType: "USER" });
 });
 
 describe("handover (H1)", () => {

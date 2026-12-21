@@ -38,7 +38,7 @@ const approve = (rentalId: string, user = owner) =>
 
 beforeEach(() => {
   fake.reset();
-  fake.state.items.push({ id: "item_1", status: "AVAILABLE", listingStatus: "PUBLISHED", ownerType: "USER" });
+  fake.state.items.push({ id: "item_1", listingStatus: "PUBLISHED", ownerType: "USER" });
 });
 
 describe("approving a request", () => {
@@ -147,12 +147,9 @@ describe("approving a request", () => {
     expect(fake.state.logs[0]).toMatchObject({ newStatus: "EXPIRED", actorId: null });
   });
 
-  it("refuses once the start date has passed or the item is in maintenance", async () => {
+  it("refuses once the start date has passed", async () => {
     fake.state.rentals.push(rental("r1", { startDate: new Date(NOW.getTime() - HOUR) }));
     expect(await approve("r1")).toMatchObject({ ok: false, status: 409 });
-    fake.state.rentals.push(rental("r2"));
-    fake.state.items[0].status = "MAINTENANCE";
-    expect(await approve("r2")).toMatchObject({ ok: false, status: 409 });
   });
 
   it.each(["PAUSED", "WITHDRAWN", "REMOVED"])(
@@ -208,25 +205,16 @@ describe("other moves", () => {
     expect(statusOf("r1")).toBe("EXPIRED");
   });
 
-  it("cancels a paid booking from either side and frees the listing", async () => {
-    fake.state.items[0].status = "RENTED";
-    fake.state.rentals.push(rental("r1", { status: "CONFIRMED" }));
-    expect(await move("r1", renterA, "CANCELLED")).toMatchObject({ ok: true });
-    expect(fake.state.items[0].status).toBe("AVAILABLE");
-  });
-
-  it("keeps the listing RENTED while another booking still holds it", async () => {
-    fake.state.items[0].status = "RENTED";
+  it("cancels a paid booking from either side, which frees its dates", async () => {
     fake.state.rentals.push(
       rental("r1", { status: "CONFIRMED" }),
-      rental("r2", { status: "CONFIRMED", startDate: new Date("2027-01-05"), endDate: new Date("2027-01-06") }),
+      rental("r2", { renterId: "renter_b" }),
     );
-    expect(await move("r1", owner, "CANCELLED")).toMatchObject({ ok: true });
-    expect(fake.state.items[0].status).toBe("RENTED");
+    expect(await move("r1", renterA, "CANCELLED")).toMatchObject({ ok: true });
+    expect(await approve("r2")).toMatchObject({ ok: true });
   });
 
   it("picks up from the start day, and return records the time and frees the dates", async () => {
-    fake.state.items[0].status = "RENTED";
     fake.state.rentals.push(rental("r1", { status: "CONFIRMED" }));
     expect(await move("r1", owner, "ACTIVE")).toMatchObject({ ok: false, status: 400 });
 
@@ -236,7 +224,6 @@ describe("other moves", () => {
     const row = fake.state.rentals[0];
     expect(row.status).toBe("RETURN_PENDING");
     expect(row.returnedAt).toEqual(later);
-    expect(fake.state.items[0].status).toBe("AVAILABLE");
   });
 
   it("answers 403 for a move the role can never make and 400 for one it cannot make now", async () => {

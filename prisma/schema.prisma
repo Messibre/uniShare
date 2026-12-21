@@ -22,16 +22,6 @@ enum OwnerType {
 
 }
 
-enum ItemStatus {
-  AVAILABLE
-  RENTED
-  MAINTENANCE
-  REMOVED
-
-    @@schema("uniShare")
-
-}
-
 // Whether a listing is shown and takes new requests, set by its owner.
 // Date availability is separate (status above, and the rentals). REMOVED is
 // set by admins only.
@@ -221,7 +211,8 @@ model Item {
   ownerType   OwnerType
   ownerId     String?    // If ownerType = EndUser, this is the EndUserId; if PLATFORM, null
   owner       EndUser?      @relation(fields: [ownerId], references: [id])
-  status      ItemStatus @default(AVAILABLE)
+  // Whether the listing is shown and takes requests. Whether the item is free
+  // on given dates comes from rentals and availability blocks, never from here.
   listingStatus ListingStatus @default(PUBLISHED)
   campusId    String?    // Pickup campus; null for generated items
   campus      Campus?    @relation(fields: [campusId], references: [id])
@@ -242,9 +233,9 @@ model Item {
   rentals     Rental[]
 
   // Browse: the column order must match the browse ORDER BY exactly.
-  @@index([sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_browse_idx", where: raw("status = 'AVAILABLE'"))
-  @@index([category, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_browse_cat_idx", where: raw("status = 'AVAILABLE'"))
-  @@index([campusId, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_browse_campus_idx", where: raw("status = 'AVAILABLE'"))
+  @@index([sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_published_idx", where: raw("\"listingStatus\" = 'PUBLISHED'"))
+  @@index([category, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_published_cat_idx", where: raw("\"listingStatus\" = 'PUBLISHED'"))
+  @@index([campusId, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_published_campus_idx", where: raw("\"listingStatus\" = 'PUBLISHED'"))
   @@index([ownerId, createdAt(sort: Desc)], map: "items_owner_idx")
   // Tiny: only the curated rows. Keeps "N curated" counts off a full scan.
   @@index([category], map: "items_curated_idx", where: raw("\"isSynthetic\" = false"))

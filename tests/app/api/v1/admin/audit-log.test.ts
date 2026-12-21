@@ -146,7 +146,7 @@ describe("admin audit log", () => {
       category: "Electronics",
       pricePerDay: 20,
       deposit: 0,
-      status: "AVAILABLE",
+      listingStatus: "PUBLISHED",
     });
 
     const res = await createItem(
@@ -173,8 +173,8 @@ describe("admin audit log", () => {
     ]);
   });
 
-  it("records an item removal with the status it had", async () => {
-    prismaMock.item.findUnique.mockResolvedValue({ id: "i1", status: "RENTED" });
+  it("records an item removal with the listing status it had", async () => {
+    prismaMock.item.findUnique.mockResolvedValue({ id: "i1", listingStatus: "PAUSED" });
 
     const res = await removeItem(
       makeRequest("/api/v1/admin/items/i1", { method: "DELETE" }),
@@ -188,8 +188,8 @@ describe("admin audit log", () => {
         action: "ITEM_REMOVE",
         targetType: "ITEM",
         targetId: "i1",
-        before: { status: "RENTED" },
-        after: { status: "REMOVED" },
+        before: { listingStatus: "PAUSED" },
+        after: { listingStatus: "REMOVED" },
       },
     ]);
   });
@@ -209,7 +209,7 @@ describe("admin audit log", () => {
 
     expect(res.status).toBe(200);
     expect(tx.rental.update).toHaveBeenCalled();
-    expect(tx.item.update).toHaveBeenCalled();
+    expect(tx.item.update).not.toHaveBeenCalled();
     expect(auditRows()).toMatchObject([
       {
         action: "RENTAL_DELETE",
@@ -223,7 +223,7 @@ describe("admin audit log", () => {
   it("makes no change outside the transaction", async () => {
     tx.endUser.findUnique.mockResolvedValue({ isIdVerified: false });
     tx.endUser.update.mockResolvedValue({ id: "u1", isIdVerified: true });
-    prismaMock.item.findUnique.mockResolvedValue({ id: "i1", status: "AVAILABLE" });
+    prismaMock.item.findUnique.mockResolvedValue({ id: "i1", listingStatus: "PUBLISHED" });
 
     await verifyUser(
       makeRequest("/api/v1/admin/users/u1/verify", {

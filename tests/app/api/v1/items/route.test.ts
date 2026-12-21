@@ -39,16 +39,12 @@ describe("GET /api/items", () => {
     expect(call.include.owner.select).not.toHaveProperty("email");
   });
 
-  it("filters to AVAILABLE items by default", async () => {
+  it("shows every published listing, booked or not: dates decide availability", async () => {
     mockedFindMany.mockResolvedValue([]);
     const req = makeRequest("/api/items");
     await GET(req);
 
-    expect(mockedFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ status: "AVAILABLE" }),
-      }),
-    );
+    expect(mockedFindMany.mock.calls[0][0]!.where).toEqual({ listingStatus: "PUBLISHED" });
   });
 
   it("hides paused, withdrawn and removed listings from browse", async () => {
@@ -243,7 +239,7 @@ describe("GET /api/items", () => {
           ],
         },
       ]);
-      expect(call.where.status).toBe("AVAILABLE");
+      expect(call.where.listingStatus).toBe("PUBLISHED");
     });
 
     it("keeps the search filter alongside the cursor", async () => {
@@ -359,7 +355,7 @@ describe("POST /api/items", () => {
     expect(res.status).toBe(400);
   });
 
-  it("creates an item owned by the authenticated user with status AVAILABLE", async () => {
+  it("creates an item owned by the authenticated user", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "u1",
       isIdVerified: true,
@@ -375,7 +371,6 @@ describe("POST /api/items", () => {
         name: validBody.name,
         ownerType: "USER",
         ownerId: "u1",
-        status: "AVAILABLE",
         deposit: 0,
       }),
     });

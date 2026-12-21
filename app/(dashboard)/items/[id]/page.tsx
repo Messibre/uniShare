@@ -165,10 +165,10 @@ export default function ItemDetailPage() {
   }
 
   const isOwner = user?.id === item.ownerId;
-  // A paused, withdrawn or removed listing reads as that, whatever its dates.
-  const shownStatus =
-    item.listingStatus === "PUBLISHED" ? item.status : item.listingStatus;
-  const isAvailable = shownStatus === "AVAILABLE";
+  // A published listing takes requests; the dates are checked when asked.
+  // A paused, withdrawn or removed one reads as that.
+  const shownStatus = item.listingStatus;
+  const isAvailable = shownStatus === "PUBLISHED";
   const hasDeposit = item.deposit !== undefined && item.deposit > 0;
 
   return (

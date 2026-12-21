@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import prisma from "@/lib/prisma";
 import type { DisputeKind, DisputeResolution, Prisma } from "@/lib/generated/prisma";
 import { recordAdminChange } from "@/lib/admin-audit";
+import { withdrawLostListing } from "@/lib/items";
 import { moneyEquals, parseMoney, toMoney, type Money } from "@/lib/money";
 import { settleCancellation, settleCompletion } from "@/lib/settlement/settle";
 import { fail, type Failure } from "./actions";
@@ -148,6 +149,7 @@ export async function resolveDispute({
     });
     // Another admin decided first: the rental is no longer DISPUTED.
     if (!ok) return false;
+    if (dispute.kind === "MISSING_ITEM") await withdrawLostListing(tx, rental.itemId);
     await tx.dispute.updateMany({
       where: { id: dispute.id, status: "OPEN" },
       data: {

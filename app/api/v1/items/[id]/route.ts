@@ -139,15 +139,12 @@ export async function PATCH(
       );
     }
 
-    const { status, listingStatus } = parsed.data;
+    const { listingStatus } = parsed.data;
     if (listingStatus && existingItem.listingStatus === "REMOVED") {
       return adminRemovedResponse();
     }
     // Pausing is fine with a booking ahead; withdrawing is not.
-    if (
-      (status || listingStatus === "WITHDRAWN") &&
-      (await hasCommittedRental(id))
-    ) {
+    if (listingStatus === "WITHDRAWN" && (await hasCommittedRental(id))) {
       return committedRentalResponse();
     }
 

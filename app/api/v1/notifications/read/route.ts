@@ -9,10 +9,13 @@ const markReadSchema = z.union([
   z.object({ all: z.literal(true) }),
 ]);
 
-/** Marks the given notifications, or all of them, read. Only the caller's own change. */
+/**
+ * Marks the given notifications, or all of them, read. Only the caller's own
+ * change, so the demo admin may make it too: otherwise their bell never clears.
+ */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth(req);
+    const user = await requireAuth(req, { demoWrite: "markOwnNotificationsRead" });
     const parsed = markReadSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ error: "Send ids or all: true" }, { status: 400 });

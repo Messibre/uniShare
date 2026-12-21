@@ -8,6 +8,7 @@ import { logger } from "@/lib/logger";
 import { rentalPrice } from "@/lib/money";
 import { CONFLICT_MESSAGES, findConflict } from "@/lib/rentals/availability";
 import { isListingRequestable } from "@/lib/items";
+import { notifyTransition } from "@/lib/notifications";
 
 /**
  * A rental request (B1). It holds no dates: the owner approves first, and
@@ -60,9 +61,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
-    // RENTED means some dates are booked, not these: the dates are checked below.
-    // A paused, withdrawn or removed listing takes no new requests.
-    if (!isListingRequestable(item) || (item.status !== "AVAILABLE" && item.status !== "RENTED")) {
+    // A paused, withdrawn or removed listing takes no new requests. Whether
+    // these dates are free is checked below.
+    if (!isListingRequestable(item)) {
       return NextResponse.json(
         { error: "Item is not available for rent" },
         { status: 400 },
@@ -123,25 +124,30 @@ export async function POST(req: NextRequest) {
     }
 
     // A new rental has no previous state, so it is not a transition: it is
-    // created REQUESTED with its first log line.
-    const rental = await prisma.rental.create({
-      data: {
-        itemId: item.id,
-        renterId: user.id,
-        ownerId: rentalOwnerId,
-        startDate: start,
-        endDate: end,
-        totalPrice,
-        status: "REQUESTED",
-        statusLogs: {
-          create: {
-            oldStatus: null,
-            newStatus: "REQUESTED",
-            note: "Rental requested",
-            actorId: user.id,
+    // created REQUESTED with its first log line, and the owner hears of it in
+    // the same transaction.
+    const rental = await prisma.$transaction(async (tx) => {
+      const created = await tx.rental.create({
+        data: {
+          itemId: item.id,
+          renterId: user.id,
+          ownerId: rentalOwnerId,
+          startDate: start,
+          endDate: end,
+          totalPrice,
+          status: "REQUESTED",
+          statusLogs: {
+            create: {
+              oldStatus: null,
+              newStatus: "REQUESTED",
+              note: "Rental requested",
+              actorId: user.id,
+            },
           },
         },
-      },
+      });
+      await notifyTransition(tx, { rentalId: created.id, to: "REQUESTED", actorId: user.id });
+      return created;
     });
 
     return NextResponse.json(

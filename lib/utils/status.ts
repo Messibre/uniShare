@@ -20,8 +20,8 @@ export function getRentalStatusColor(status: string): string {
   return colors[status] || CLOSED;
 }
 
-export function getItemStatusColor(status: string): string {
-  return status === "AVAILABLE"
+export function getListingStatusColor(listingStatus: string): string {
+  return listingStatus === "PUBLISHED"
     ? "bg-green-500/15 text-green-600 border-green-500/20"
     : "bg-gray-500/15 text-gray-600 border-gray-500/20";
 }

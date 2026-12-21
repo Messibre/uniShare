@@ -15,7 +15,7 @@ export async function DELETE(
 
     const item = await prisma.item.findUnique({
       where: { id },
-      select: { id: true, status: true, listingStatus: true },
+      select: { id: true, listingStatus: true },
     });
 
     if (!item) {
@@ -30,15 +30,13 @@ export async function DELETE(
     }
 
     await prisma.$transaction(async (tx) => {
-      // status REMOVED is kept for code that still reads it (rentals,
-      // payments) until it reads listingStatus instead.
-      const removed = { status: "REMOVED", listingStatus: "REMOVED" } as const;
+      const removed = { listingStatus: "REMOVED" } as const;
       await tx.item.update({ where: { id }, data: removed });
       await recordAdminChange(tx, req, admin.id, {
         action: "ITEM_REMOVE",
         targetType: "ITEM",
         targetId: id,
-        before: { status: item.status, listingStatus: item.listingStatus },
+        before: { listingStatus: item.listingStatus },
         after: removed,
       });
     });

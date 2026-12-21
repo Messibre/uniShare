@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
         category: true,
         pricePerDay: true,
         deposit: true,
-        status: true,
+        listingStatus: true,
         isSynthetic: true,
         createdAt: true,
       },
@@ -94,7 +94,6 @@ export async function POST(req: NextRequest) {
           meetingPoint,
           ownerType: "PLATFORM",
           ownerId: null,
-          status: "AVAILABLE",
         },
       });
       await recordAdminChange(tx, req, admin.id, {
@@ -106,7 +105,7 @@ export async function POST(req: NextRequest) {
           category: created.category,
           pricePerDay: toMoney(created.pricePerDay),
           deposit: created.deposit === null ? null : toMoney(created.deposit),
-          status: created.status,
+          listingStatus: created.listingStatus,
         },
       });
       return created;

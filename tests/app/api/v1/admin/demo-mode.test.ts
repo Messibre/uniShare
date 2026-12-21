@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import prismaMock from "@/tests/lib/__mocks__/prisma";
 import { makeRequest, ctx } from "@/tests/test/helpers";
@@ -9,6 +9,7 @@ vi.mock("@/lib/auth", () => ({ verifyAccessToken: vi.fn() }));
 
 import { verifyAccessToken } from "@/lib/auth";
 import { GET as getStats } from "@/app/api/v1/admin/route";
+import { POST as markNotificationsRead } from "@/app/api/v1/notifications/read/route";
 
 const MUTATING = ["POST", "PUT", "PATCH", "DELETE"] as const;
 type Handler = (req: unknown, context: unknown) => Promise<Response>;
@@ -134,6 +135,39 @@ describe("read-only demo admin", () => {
       const body = await res.json().catch(() => ({}));
       expect(body.error, name).not.toBe("Demo mode: read-only");
     }
+  });
+
+  it("the demo admin can mark their own notifications read, and nothing else changes", async () => {
+    signInAs(demoAdmin);
+    prismaMock.notification.updateMany.mockResolvedValue({ count: 3 });
+    prismaMock.notification.count.mockResolvedValue(0);
+    const res = await markNotificationsRead(
+      makeRequest("/api/v1/notifications/read", {
+        method: "POST",
+        cookies: { accessToken: "demo" },
+        body: { all: true },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ updated: 3, unread: 0 });
+    expect(prismaMock.notification.updateMany.mock.calls[0][0].where).toEqual({
+      userId: "demo-admin",
+      readAt: null,
+    });
+    expect(writesMade()).toEqual(["notification.updateMany"]);
+  });
+
+  it("only the mark-read route lets the demo admin write", () => {
+    const routes = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) return routes(full);
+        return entry.name === "route.ts" ? [full] : [];
+      });
+    const exempt = routes(path.resolve("app"))
+      .filter((file) => readFileSync(file, "utf8").includes("demoWrite"))
+      .map((file) => path.relative("app", file).split(path.sep).join("/"));
+    expect(exempt).toEqual(["api/v1/notifications/read/route.ts"]);
   });
 
   it("the demo admin can still read the dashboard and is told it is read-only", async () => {

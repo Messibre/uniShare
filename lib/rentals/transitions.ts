@@ -93,7 +93,7 @@ export function canTransition(from: RentalStatus, to: RentalStatus, actor: Actor
 export const USER_ACTIONS = {
   AWAITING_PAYMENT: "Approve",
   ACTIVE: "Confirm handover",
-  RETURN_PENDING: "Return",
+  RETURN_PENDING: "Record return",
   DECLINED: "Decline",
   WITHDRAWN: "Withdraw request",
   CANCELLED: "Cancel",

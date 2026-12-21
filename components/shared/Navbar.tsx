@@ -18,6 +18,7 @@ import {
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useLogout } from "@/lib/hooks/useAuth";
 import { ThemeToggle } from "./ThemeToggle";
+import { NotificationBell } from "./NotificationBell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -118,6 +119,8 @@ export function Navbar() {
         <div className="flex items-center gap-2">
           {/* Theme Toggle */}
           <ThemeToggle />
+
+          {isAuthenticated && user && <NotificationBell />}
 
           {/* Auth Section */}
           {isAuthenticated && user ? (

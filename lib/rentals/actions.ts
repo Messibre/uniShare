@@ -12,20 +12,33 @@ import {
 } from "./transitions";
 import { isOverlapViolation, lockItem, transitionRental } from "./write";
 
-type User = { id: string; role: string };
-type Failure = { ok: false; status: 400 | 403 | 404 | 409; error: string };
-type Rental = NonNullable<Awaited<ReturnType<typeof readRental>>>;
+export type User = { id: string; role: string };
+export type Failure = { ok: false; status: 400 | 403 | 404 | 409; error: string };
+export type Rental = NonNullable<Awaited<ReturnType<typeof readRental>>>;
 
 export type ActionResult = { ok: true; rental: Rental } | Failure;
 
-const fail = (status: Failure["status"], error: string): Failure => ({
+export const fail = (status: Failure["status"], error: string): Failure => ({
   ok: false,
   status,
   error,
 });
 
-function readRental(id: string) {
-  return prisma.rental.findUnique({ where: { id }, include: { item: true } });
+export function readRental(id: string) {
+  return prisma.rental.findUnique({
+    where: { id },
+    include: { item: true, disputes: { select: { kind: true, status: true } } },
+  });
+}
+
+/** The result of a move: the rental as it is now, or why it did not happen. */
+export async function finish(rentalId: string, moved: boolean | Failure): Promise<ActionResult> {
+  if (moved === false) {
+    return fail(409, "This rental was changed by someone else. Reload and try again.");
+  }
+  if (moved !== true) return moved;
+  const updated = await readRental(rentalId);
+  return updated ? { ok: true, rental: updated } : fail(404, "Rental not found");
 }
 
 /**
@@ -84,17 +97,16 @@ export async function changeRentalStatus({
     moved = await prisma.$transaction((tx) =>
       transitionRental(tx, {
         ...move,
-        data: to === "RETURN_PENDING" ? { returnedAt: now } : undefined,
+        data:
+          to === "RETURN_PENDING"
+            ? { returnedAt: now }
+            : to === "ACTIVE"
+              ? { handoverAt: now }
+              : undefined,
       }),
     );
   }
-  if (moved === false) {
-    return fail(409, "This rental was changed by someone else. Reload and try again.");
-  }
-  if (moved !== true) return moved;
-
-  const updated = await readRental(rentalId);
-  return updated ? { ok: true, rental: updated } : fail(404, "Rental not found");
+  return finish(rentalId, moved);
 }
 
 /**

@@ -127,6 +127,39 @@ describe("GET /api/rentals/[id]", () => {
     expect(res.status).toBe(200);
   });
 
+  describe("phone numbers (H3)", () => {
+    const withPhones = (status: string) => ({
+      ...baseRental,
+      status,
+      renter: { id: "renter_1", fullName: "R", email: "r@x.et", phone: "0911000001" },
+      owner: { id: "owner_1", fullName: "O", email: "o@x.et", phone: "0911000002" },
+    });
+    const read = async (status: string, user = { id: "renter_1", role: "STUDENT" }) => {
+      mockedRequireAuth.mockResolvedValue(user as any);
+      mockedFindUnique.mockResolvedValue(withPhones(status) as any);
+      const res = await GET(makeRequest("/api/rentals/rental_1"), ctx({ id: "rental_1" }));
+      return (await res.json()).rental;
+    };
+
+    it.each(["REQUESTED", "AWAITING_PAYMENT", "DECLINED", "EXPIRED", "WITHDRAWN"])(
+      "hides both phone numbers while %s",
+      async (status) => {
+        const rental = await read(status);
+        expect(rental.owner.phone).toBeNull();
+        expect(rental.renter.phone).toBeNull();
+      },
+    );
+
+    it.each(["CONFIRMED", "ACTIVE", "OVERDUE", "RETURN_PENDING", "DISPUTED", "COMPLETED"])(
+      "shows them once paid (%s)",
+      async (status) => {
+        const rental = await read(status);
+        expect(rental.owner.phone).toBe("0911000002");
+        expect(rental.renter.phone).toBe("0911000001");
+      },
+    );
+  });
+
   it("returns 500 on unexpected database errors", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "renter_1",

@@ -132,6 +132,19 @@ export const updateRentalStatusSchema = z.object({
   note: z.string().optional(),
 });
 
+// What a side tells us about a paid rental (lib/rentals/reports.ts).
+const reportNoteSchema = z
+  .string()
+  .trim()
+  .min(1, "Say what happened")
+  .max(1000, "Keep it under 1000 characters");
+
+export const rentalReportSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("HANDOVER_OBJECTION"), note: reportNoteSchema }),
+]);
+
+export type RentalReport = z.infer<typeof rentalReportSchema>;
+
 // Chapa Payment Schemas
 export const initializePaymentSchema = z.object({
   rentalId: z.string().min(1, "Rental ID is required"),

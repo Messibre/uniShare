@@ -90,7 +90,7 @@ export function canTransition(from: RentalStatus, to: RentalStatus, actor: Actor
  */
 export const USER_ACTIONS = {
   AWAITING_PAYMENT: "Approve",
-  ACTIVE: "Activate (Pickup)",
+  ACTIVE: "Confirm handover",
   RETURN_PENDING: "Return",
   DECLINED: "Decline",
   WITHDRAWN: "Withdraw request",
@@ -192,6 +192,33 @@ export const ITEM_COMMITTED_STATUSES = [
   "OVERDUE",
   "DISPUTED",
 ] as const satisfies readonly RentalStatus[];
+
+/** The renter may object to a handover for this long after it (H1). */
+export const HANDOVER_OBJECTION_MS = 24 * 60 * 60 * 1000;
+
+type Handover = {
+  status: RentalStatus;
+  handoverAt?: Date | string | null;
+  disputes?: readonly { kind: string }[];
+};
+
+/**
+ * True while the renter may object to the handover (H1): within 24 hours of
+ * it, and only once. After an admin decides an objection the handover stands.
+ */
+export function canObjectToHandover(rental: Handover, now: Clock = Date.now()) {
+  return (
+    rental.status === "ACTIVE" &&
+    !!rental.handoverAt &&
+    ms(now) < ms(rental.handoverAt) + HANDOVER_OBJECTION_MS &&
+    !rental.disputes?.some((d) => d.kind === "HANDOVER")
+  );
+}
+
+/** Each side sees the other's phone number only once the booking is paid (H3). */
+export function sharesPhoneNumbers(status: RentalStatus) {
+  return (PAID_STATUSES as readonly RentalStatus[]).includes(status);
+}
 
 /** States that mean the renter paid and the money was not refunded. */
 export const PAID_STATUSES = [

@@ -1,6 +1,7 @@
-// Settling a rental's money once its outcome is known. Each function runs in
-// the caller's transaction and is safe to repeat: the rental's status moves
-// by compare-and-set, ledger keys are unique, and a payment has one refund.
+// Settling a rental's money once its outcome is known. The settle functions
+// run in the caller's transaction and are safe to repeat: the rental's status
+// moves by compare-and-set, ledger keys are unique, and a payment has one
+// refund.
 
 import prisma from "@/lib/prisma";
 import type { Prisma, RefundReason } from "@/lib/generated/prisma";
@@ -101,10 +102,7 @@ export async function settleCompletion(tx: Tx, rentalId: string): Promise<boolea
   entries.push(
     entry("DEPOSIT_RELEASED", released, { role: "BORROWER", userId: rental.renterId }, paymentId),
   );
-  await recordEntries(
-    tx,
-    entries.filter((e) => toMoney(e.amount) !== 0),
-  );
+  await recordEntries(tx, entries.filter((e) => toMoney(e.amount) !== 0));
 
   if (released > 0 && paymentId) {
     await queueRefund(tx, { rentalId: rental.id, paymentId, amount: released, reason: "DEPOSIT" });

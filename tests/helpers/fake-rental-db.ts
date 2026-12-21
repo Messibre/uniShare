@@ -2,9 +2,10 @@
 // interleaves concurrent transactions at every await, enforces
 // rentals_no_overlap like Postgres, rolls a failed transaction back, and
 // honours the item row lock. Payments and ledger entries follow Postgres too:
-// unique txRef and idempotencyKey, ON CONFLICT DO NOTHING for skipDuplicates.
-// Only the query shapes lib/rentals, lib/payment-utils and lib/ledger use
-// are understood.
+// unique txRef and idempotencyKey, ON CONFLICT DO NOTHING for skipDuplicates,
+// and notifications keep dedupeKey unique the same way.
+// Only the query shapes lib/rentals, lib/payment-utils, lib/ledger and
+// lib/notifications use are understood.
 import { BLOCKING_STATUSES } from "@/lib/rentals/transitions";
 
 type Row = Record<string, any>;
@@ -60,6 +61,7 @@ export function createFakeRentalDb() {
     users: [] as Row[],
     disputes: [] as Row[],
     audit: [] as Row[],
+    notifications: [] as Row[],
   };
   /** Set to skip the item lock, to show the constraint alone holds. */
   const options = { skipItemLock: false };
@@ -70,10 +72,16 @@ export function createFakeRentalDb() {
     const withItem = (r: Row) => ({ ...r, item: state.items.find((i) => i.id === r.itemId) });
     return {
       rental: {
-        async findUnique({ where, include }: any) {
+        async findUnique({ where, include, select }: any) {
           await tick();
           const row = state.rentals.find((r) => r.id === where.id);
           if (!row) return null;
+          if (select) {
+            const { item, ...columns } = select;
+            const found = pick(row, columns);
+            if (item) found.item = pick(withItem(row).item ?? {}, item.select);
+            return found;
+          }
           const found: Row = include?.item ? withItem(row) : { ...row };
           if (include?.disputes) {
             found.disputes = state.disputes.filter((d) => d.rentalId === row.id).map((d) => ({ ...d }));
@@ -95,6 +103,26 @@ export function createFakeRentalDb() {
         async count({ where }: any) {
           await tick();
           return state.rentals.filter((r) => matches(r, where)).length;
+        },
+        async create({ data }: any) {
+          await tick();
+          const { statusLogs, ...columns } = data;
+          const row: Row = {
+            id: `rental_${state.rentals.length + 1}`,
+            createdAt: new Date(),
+            holdExpiresAt: null,
+            returnedAt: null,
+            deletedAt: null,
+            ...columns,
+          };
+          state.rentals.push(row);
+          remember(() => state.rentals.splice(state.rentals.indexOf(row), 1));
+          if (statusLogs?.create) {
+            const log = { id: `log_${state.logs.length + 1}`, rentalId: row.id, ...statusLogs.create };
+            state.logs.push(log);
+            remember(() => state.logs.splice(state.logs.indexOf(log), 1));
+          }
+          return { ...row };
         },
         async updateMany({ where, data }: any) {
           await tick();
@@ -126,8 +154,43 @@ export function createFakeRentalDb() {
           remember(() => state.logs.splice(state.logs.indexOf(log), 1));
           return log;
         },
+        async count({ where }: any) {
+          await tick();
+          return state.logs.filter((l) => matches(l, where)).length;
+        },
+      },
+      notification: {
+        async createMany({ data, skipDuplicates }: any) {
+          await tick();
+          let count = 0;
+          for (const entry of [].concat(data) as Row[]) {
+            if (state.notifications.some((n) => n.dedupeKey === entry.dedupeKey)) {
+              if (skipDuplicates) continue;
+              throw new Error("Unique constraint failed on the fields: (`dedupeKey`)");
+            }
+            const row = { id: `n_${state.notifications.length + 1}`, readAt: null, ...entry };
+            state.notifications.push(row);
+            remember(() => state.notifications.splice(state.notifications.indexOf(row), 1));
+            count += 1;
+          }
+          return { count };
+        },
+      },
+      endUser: {
+        async findMany({ where, select }: any) {
+          await tick();
+          return state.users
+            .map((u) => ({ role: "STUDENT", deletedAt: null, isDemoAdmin: false, ...u }))
+            .filter((u) => matches(u, where))
+            .map((u) => pick(u, select));
+        },
       },
       item: {
+        async findUnique({ where }: any) {
+          await tick();
+          const row = state.items.find((i) => i.id === where.id);
+          return row ? { ...row, owner: state.users.find((u) => u.id === row.ownerId) ?? null } : null;
+        },
         async updateMany({ where, data }: any) {
           await tick();
           const hit = state.items.filter((i) => matches(i, where));
@@ -277,6 +340,7 @@ export function createFakeRentalDb() {
     state.users.length = 0;
     state.disputes.length = 0;
     state.audit.length = 0;
+    state.notifications.length = 0;
     options.skipItemLock = false;
     locks.clear();
   }

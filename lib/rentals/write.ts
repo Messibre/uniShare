@@ -1,4 +1,5 @@
 import type { Prisma } from "@/lib/generated/prisma";
+import { notifyTransition } from "@/lib/notifications";
 import {
   canTransition,
   ITEM_COMMITTED_STATUSES,
@@ -35,7 +36,8 @@ const committed = (s: RentalStatus) =>
 /**
  * The only way a rental's status changes. Checks the transition table, writes
  * the new status only if nobody changed it since `rental` was read, logs the
- * change, and keeps the listing's RENTED flag in step.
+ * change, tells the people it concerns, and keeps the listing's RENTED flag in
+ * step.
  *
  * Returns false when another request moved the rental first; throws
  * TransitionRefused when the table forbids the move.
@@ -62,6 +64,7 @@ export async function transitionRental(
       actorId,
     },
   });
+  await notifyTransition(tx, { rentalId: rental.id, to, actorId });
 
   // Item status is the listing's flag, written as before: RENTED while a
   // booking is paid or out, AVAILABLE once none is. MAINTENANCE and REMOVED

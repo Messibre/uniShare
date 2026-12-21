@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import prismaMock from "@/tests/lib/__mocks__/prisma";
 
 vi.mock("@/lib/prisma", () => ({
@@ -37,6 +37,11 @@ const availableItem = {
 };
 
 describe("POST /api/rentals", () => {
+  // The request and its notices are written in one transaction.
+  beforeEach(() => {
+    vi.mocked(prisma.$transaction).mockImplementation((fn: any) => fn(prismaMock));
+  });
+
   it("checks the dates against holds and bookings only: other requests do not block", async () => {
     mockedRequireAuth.mockResolvedValue({ id: "renter_1", isIdVerified: true } as any);
     mockedItemFindUnique.mockResolvedValue(availableItem as any);

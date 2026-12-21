@@ -2,6 +2,7 @@
 // the caller's transaction and is safe to repeat: the rental's status moves
 // by compare-and-set, ledger keys are unique, and a payment has one refund.
 
+import prisma from "@/lib/prisma";
 import type { Prisma, RefundReason } from "@/lib/generated/prisma";
 import { balancesOf, ledgerKey, recordEntries, type LedgerEntryInput } from "@/lib/ledger";
 import { addMoney, percentOf, toMoney, type Money } from "@/lib/money";
@@ -157,4 +158,26 @@ export async function settleCancellation(tx: Tx, rentalId: string): Promise<bool
     ].filter((e) => toMoney(e.amount) !== 0),
   );
   return true;
+}
+
+const CATCH_UP_BATCH = 200;
+
+/**
+ * Completes rentals whose deposit outcome is decided but which are still
+ * RETURN_PENDING: a settlement that failed where the outcome was set, or a
+ * row from before completion settled. Run by the cron. Returns how many it
+ * completed.
+ */
+export async function settleReadyRentals() {
+  const ready = await prisma.rental.findMany({
+    where: { status: "RETURN_PENDING", depositOutcome: { not: null }, deletedAt: null },
+    select: { id: true },
+    orderBy: { updatedAt: "asc" },
+    take: CATCH_UP_BATCH,
+  });
+  let completed = 0;
+  for (const { id } of ready) {
+    if (await prisma.$transaction((tx) => settleCompletion(tx, id))) completed += 1;
+  }
+  return completed;
 }

@@ -124,6 +124,7 @@ model EndUser {
   payments             Payment[]      // Payments made by this EndUser
   adminAuditLogs       AdminAuditLog[] // Changes this admin made
   faydaAuthAttempts    FaydaAuthAttempt[]
+  notifications        Notification[]
 
   @@index([campusId])
   @@map("EndUsers")
@@ -228,6 +229,7 @@ model Rental {
   // Relations
   statusLogs   RentalStatusLog[]
   payments     Payment[]
+  notifications Notification[]
 
   @@index([itemId, status], map: "rentals_item_status_idx")
   @@index([renterId, createdAt(sort: Desc)], map: "rentals_renter_idx")
@@ -376,4 +378,39 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 
    @@schema("uniShare")
+}
+
+// In-app notices for rental events (N1: email is only for payment events).
+// The client writes the text from the type and the rental's item.
+enum NotificationType {
+  REQUEST_RECEIVED
+  REQUEST_APPROVED
+  REQUEST_DECLINED
+  REQUEST_EXPIRED
+  HOLD_EXPIRING
+  BOOKING_CONFIRMED
+  HANDED_OVER
+  RETURN_STARTED
+  DISPUTE_OPENED
+  RENTAL_COMPLETED
+  RENTAL_CANCELLED
+  @@schema("uniShare")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      EndUser          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  rentalId  String?
+  rental    Rental?          @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  // Names the event and the recipient, so the same event never notifies twice.
+  dedupeKey String           @unique
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt], map: "notifications_user_unread_idx")
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)], map: "notifications_user_created_idx")
+  @@map("notifications")
+  @@schema("uniShare")
 }

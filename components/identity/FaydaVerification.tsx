@@ -24,6 +24,7 @@ const OUTCOMES = {
     text: "This Fayda identity is already linked to another UniShare account. One national ID can verify only one account. Contact support if this is a mistake.",
   },
   busy: { ok: false, text: "Too many verification attempts. Wait a few minutes and try again." },
+  revoked: { ok: false, text: "Your verification was removed by an admin. Contact support." },
 } as const;
 
 type Outcome = keyof typeof OUTCOMES;

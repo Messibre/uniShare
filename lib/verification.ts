@@ -22,11 +22,13 @@ type StatusRow = {
   verificationMethod: VerificationMethod;
   verifiedAt: Date | null;
   identityVerification: { environment: string } | null;
+  verificationRevokedAt: Date | null;
 };
 
 /**
  * What the UI shows. V6: a sandbox verification says so. A verified user
  * with no method (seeded before methods existed) counts as admin-verified.
+ * FAY-15: an unverified user whose verification an admin removed is told so.
  */
 export function verificationStatus(row: StatusRow) {
   const method: VerificationMethod = !row.isIdVerified
@@ -42,5 +44,12 @@ export function verificationStatus(row: StatusRow) {
         ? "Verified with Fayda"
         : "Verified (Fayda sandbox)",
   }[method];
-  return { verified: row.isIdVerified, method, verifiedAt: row.verifiedAt, label };
+  const revoked = row.verificationRevokedAt !== null;
+  return {
+    verified: row.isIdVerified,
+    method,
+    verifiedAt: row.verifiedAt,
+    revoked,
+    label: revoked ? "Verification removed by an admin" : label,
+  };
 }

@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
         isIdVerified: true,
         verificationMethod: true,
         verifiedAt: true,
+        verificationRevokedAt: true,
         identityVerification: { select: { environment: true } },
       },
     });

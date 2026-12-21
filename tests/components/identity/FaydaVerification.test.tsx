@@ -69,6 +69,7 @@ describe("FaydaVerification", () => {
     ["failed", /did not complete/i],
     ["cancelled", /cancelled/i],
     ["duplicate", /another UniShare account/i],
+    ["revoked", "Your verification was removed by an admin. Contact support."],
   ])("announces the %s result from the callback and clears it from the URL", async (outcome, text) => {
     search = `fayda=${outcome}`;
     serveStatus(unverified);

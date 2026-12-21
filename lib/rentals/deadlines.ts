@@ -1,10 +1,11 @@
-// Deadlines the cron job enforces after payment: returns nobody confirmed in
-// time. Each run is safe to repeat: a rental moves only from the state it
-// was read in.
+// Deadlines the cron job enforces after payment: items not back by the end
+// date, returns nobody confirmed in time. Each run is safe to repeat: a
+// rental moves only from the state it was read in.
 
 import prisma from "@/lib/prisma";
 import { openDispute } from "./disputes";
-import { CONDITION_WINDOW_MS, type RentalStatus } from "./transitions";
+import { CONDITION_WINDOW_MS, startOfUtcDay, type RentalStatus } from "./transitions";
+import { transitionRental } from "./write";
 
 const BATCH_SIZE = 500;
 
@@ -49,6 +50,33 @@ export async function escalateSilentReturns({ now = new Date() }: { now?: Date }
   let moved = 0;
   for (const rental of due) {
     if (await escalateSilentReturn(rental)) moved += 1;
+  }
+  return moved;
+}
+
+/**
+ * Active rentals whose end day is over (UTC, like the pickup rule) are
+ * OVERDUE (C2). No fee: admins see them in the attention queue, and the
+ * owner can report the item missing.
+ */
+export async function markOverdueRentals({ now = new Date() }: { now?: Date } = {}) {
+  const due = await prisma.rental.findMany({
+    where: { status: "ACTIVE", deletedAt: null, endDate: { lt: startOfUtcDay(now) } },
+    select: { id: true, status: true, itemId: true },
+    orderBy: { endDate: "asc" },
+    take: BATCH_SIZE,
+  });
+  let moved = 0;
+  for (const rental of due) {
+    const ok = await prisma.$transaction((tx) =>
+      transitionRental(tx, {
+        rental,
+        to: "OVERDUE",
+        actor: "SYSTEM",
+        note: "Overdue: not returned by the end date",
+      }),
+    );
+    if (ok) moved += 1;
   }
   return moved;
 }

@@ -6,10 +6,11 @@ vi.mock("@/lib/rental-expiry", () => ({
 
 vi.mock("@/lib/rentals/deadlines", () => ({
   escalateSilentReturns: vi.fn().mockResolvedValue(2),
+  markOverdueRentals: vi.fn().mockResolvedValue(4),
 }));
 
 import { expireDueRentals } from "@/lib/rental-expiry";
-import { escalateSilentReturns } from "@/lib/rentals/deadlines";
+import { escalateSilentReturns, markOverdueRentals } from "@/lib/rentals/deadlines";
 import { GET } from "@/app/api/v1/cron/expire-rentals/route";
 import { makeRequest } from "@/tests/test/helpers";
 
@@ -27,7 +28,7 @@ describe("GET /api/v1/cron/expire-rentals", () => {
     vi.stubEnv("CRON_SECRET", "s".repeat(32));
     const res = await call(`Bearer ${"s".repeat(32)}`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ expired: 3, escalated: 2 });
+    expect(await res.json()).toEqual({ expired: 3, overdue: 4, escalated: 2 });
   });
 
   it("refuses a wrong or missing secret", async () => {
@@ -36,6 +37,7 @@ describe("GET /api/v1/cron/expire-rentals", () => {
     expect((await call()).status).toBe(401);
     expect(expireDueRentals).not.toHaveBeenCalled();
     expect(escalateSilentReturns).not.toHaveBeenCalled();
+    expect(markOverdueRentals).not.toHaveBeenCalled();
   });
 
   it("refuses everyone when CRON_SECRET is not set", async () => {

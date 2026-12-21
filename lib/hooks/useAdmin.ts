@@ -100,6 +100,9 @@ export interface AdminAttention {
     EndUser: { fullName: string; email: string };
   }[];
   failedPayments24h: number;
+  openDisputes: number;
+  /** Marked OVERDUE, or active past the end day (C2). */
+  overdueRentals: number;
 }
 
 export const adminKeys = {

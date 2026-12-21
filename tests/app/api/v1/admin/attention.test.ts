@@ -29,7 +29,10 @@ describe("GET /api/v1/admin/attention", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-14T12:00:00.000Z"));
     try {
-      prismaMock.rental.count.mockResolvedValue(3);
+      prismaMock.rental.count.mockImplementation(async ({ where }: any) =>
+        where.status === "REQUESTED" ? 3 : 5,
+      );
+      prismaMock.dispute.count.mockResolvedValue(4);
       prismaMock.endUser.count.mockResolvedValue(7);
       prismaMock.payment.count.mockImplementation(async ({ where }: any) =>
         where.status === "NEEDS_REFUND" ? 1 : 2,
@@ -46,6 +49,19 @@ describe("GET /api/v1/admin/attention", () => {
           needsRefund: 1,
           refunds: [refund],
           failedPayments24h: 2,
+          openDisputes: 4,
+          overdueRentals: 5,
+        },
+      });
+      expect(prismaMock.dispute.count).toHaveBeenCalledWith({ where: { status: "OPEN" } });
+      // Overdue: marked, or past its end day before the daily job runs (C2).
+      expect(prismaMock.rental.count).toHaveBeenCalledWith({
+        where: {
+          deletedAt: null,
+          OR: [
+            { status: "OVERDUE" },
+            { status: "ACTIVE", endDate: { lt: new Date("2026-12-14T00:00:00.000Z") } },
+          ],
         },
       });
       expect(prismaMock.rental.count).toHaveBeenCalledWith({

@@ -68,6 +68,11 @@ export const prismaMock = {
     count: vi.fn(),
     findMany: vi.fn(),
   },
+  notification: {
+    findMany: vi.fn(),
+    count: vi.fn(),
+    updateMany: vi.fn(),
+  },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
 };

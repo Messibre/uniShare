@@ -40,16 +40,28 @@ export const LAST_ADMIN = "The last admin account cannot be deleted";
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
+ * The writes the demo login may still make. Each changes only what the demo
+ * login itself sees, never the platform, so visitors cannot affect each other
+ * beyond it. A route opts in by naming its entry; a test keeps the list of
+ * routes that do to POST /notifications/read.
+ */
+export type DemoWrite = "markOwnNotificationsRead";
+
+/**
  * Any signed-in user. The demo login (shared with visitors) may read but is
  * refused every write, here, so no route can forget the check: otherwise a
- * visitor could change its password or delete it and lock everyone out.
+ * visitor could change its password or delete it and lock everyone out. The
+ * only exceptions are the DemoWrite entries.
  */
-export async function requireAuth(req: NextRequest) {
+export async function requireAuth(
+  req: NextRequest,
+  { demoWrite }: { demoWrite?: DemoWrite } = {},
+) {
   const user = await getCurrentUser(req);
   if (!user) {
     throw new Error("Unauthorized");
   }
-  if (user.isDemoAdmin && !READ_METHODS.has(req.method)) {
+  if (user.isDemoAdmin && !READ_METHODS.has(req.method) && !demoWrite) {
     throw new Error(DEMO_READ_ONLY);
   }
   return user;

@@ -7,7 +7,8 @@ import { useUser } from "@/lib/hooks/useAuth";
 import { useRentals } from "@/lib/hooks/useRentals";
 import { useItems } from "@/lib/hooks/useItems";
 import { formatDate, formatDateRange, getInitials } from "@/lib/utils/format";
-import { addMoney, formatMoney } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
+import { renterStats } from "@/lib/rentals/dashboard";
 import { getRentalStatusColor } from "@/lib/utils/status";
 import { ROUTES } from "@/lib/utils/constants";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -81,21 +82,16 @@ function SectionCard({
 export default function ProfilePage() {
   const { user } = useAuthStore();
   const { data: userData, isLoading } = useUser();
-  const { data: rentalsData } = useRentals({ limit: 50 });
+  const { data: rentalsData } = useRentals({ as: "renter", limit: 50 });
   const { data: itemsData } = useItems({ mine: true, limit: 50 });
 
   const rentals = useMemo(() => rentalsData?.rentals ?? [], [rentalsData]);
   const ownedItems = useMemo(() => itemsData?.items ?? [], [itemsData]);
 
   const stats = useMemo(() => {
-    const active = rentals.filter(
-      (r) => r.status === "ACTIVE" || r.status === "CONFIRMED",
-    ).length;
-    const spent = addMoney(
-      ...rentals.filter((r) => r.status !== "CANCELLED").map((r) => r.totalPrice),
-    );
+    const { active, spent } = renterStats(rentals, user?.id ?? "");
     return { total: rentals.length, active, spent };
-  }, [rentals]);
+  }, [rentals, user?.id]);
 
   if (isLoading && !user) {
     return (

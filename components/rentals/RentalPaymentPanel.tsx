@@ -24,6 +24,7 @@ import {
 } from "./payment-view";
 
 const STATUS: Record<PaymentView["state"], { label: string; className: string }> = {
+  awaiting_approval: { label: "Waiting for the owner", className: "text-warning" },
   not_paid: { label: "Not paid", className: "text-warning" },
   waiting: { label: "Waiting for payment", className: "text-warning" },
   failed: { label: "Payment failed", className: "text-error" },
@@ -67,10 +68,12 @@ export function RentalPaymentPanel({
   const breakdown = priceBreakdown(rental);
   const status = STATUS[view.state];
 
+  const left = "deadline" in view ? timeLeft(view.deadline, now) : null;
+  // Only inside the hold: once it ends the dates are released.
   const canPay =
     isRenter &&
+    left !== null &&
     (view.state === "not_paid" || view.state === "waiting" || view.state === "failed");
-  const left = "deadline" in view ? timeLeft(view.deadline, now) : null;
   const total = formatMoney(rental.totalPrice);
   const payLabel =
     view.state === "failed"
@@ -142,11 +145,19 @@ export function RentalPaymentPanel({
 }
 
 function PaymentDetail({ view, left }: { view: PaymentView; left: string | null }) {
+  const at = "deadline" in view ? formatDateTime(view.deadline) : "";
   const deadline = left
-    ? `Pay within ${left} or this request expires.`
-    : "The 30 minutes to pay are up. This request can be cancelled at any moment.";
+    ? `The owner approved. Pay within ${left} (by ${at}) or the dates are released.`
+    : "The time to pay ran out and the dates were released. Request them again to book.";
   const lines: string[] = [];
   switch (view.state) {
+    case "awaiting_approval":
+      lines.push(
+        left
+          ? `Nothing to pay yet. The owner has until ${at} to approve or decline.`
+          : "The owner did not answer in time, so this request expired.",
+      );
+      break;
     case "not_paid":
       lines.push(deadline);
       break;

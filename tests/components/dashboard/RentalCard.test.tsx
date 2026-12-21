@@ -13,16 +13,19 @@ import { apiClient, ApiError } from "@/lib/api-client";
 const mockedApiClient = vi.mocked(apiClient);
 
 import { RentalCard } from "@/components/dashboard/RentalCard";
+import type { RentalStatus } from "@/lib/rentals/transitions";
 
 const CHECKOUT = "https://checkout.chapa.co/checkout/payment/abc";
 const card = {
   id: "r1",
-  status: "PENDING",
+  status: "AWAITING_PAYMENT" as RentalStatus,
   startDate: "2099-01-10T00:00:00.000Z",
   endDate: "2099-01-12T00:00:00.000Z",
   totalPrice: 450,
+  createdAt: "2098-12-30T00:00:00.000Z",
+  holdExpiresAt: "2099-01-09T00:00:00.000Z",
   item: { name: "Camera" },
-  canPay: true,
+  side: "renter" as const,
 };
 
 const assign = vi.fn();
@@ -89,16 +92,54 @@ describe("RentalCard pay button", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/offline/i);
   });
 
-  it("hides the pay button from someone who is not the renter", () => {
-    renderWithProviders(<RentalCard {...card} canPay={false} />);
+  it("hides the pay button from the owner", () => {
+    renderWithProviders(<RentalCard {...card} side="owner" />);
+    expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/held for payment until/i)).toBeInTheDocument();
+  });
+
+  it("hides the pay button once the hold has run out", () => {
+    renderWithProviders(<RentalCard {...card} holdExpiresAt="2000-01-01T00:00:00.000Z" />);
     expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
   });
 
-  it.each(["CONFIRMED", "ACTIVE", "RETURNED", "CANCELLED"])(
-    "hides the pay button once the rental is %s",
+  it.each(["REQUESTED", "CONFIRMED", "ACTIVE", "COMPLETED", "CANCELLED"] as const)(
+    "hides the pay button when the rental is %s",
     (status) => {
       renderWithProviders(<RentalCard {...card} status={status} />);
       expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
     },
   );
+});
+
+describe("RentalCard request", () => {
+  const request = { ...card, status: "REQUESTED" as RentalStatus, holdExpiresAt: null, createdAt: new Date().toISOString() };
+
+  beforeEach(() => mockedApiClient.mockReset());
+
+  it("tells the renter they are waiting for the owner", () => {
+    renderWithProviders(<RentalCard {...request} />);
+    expect(screen.getByText(/waiting for the owner/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /approve/i })).not.toBeInTheDocument();
+  });
+
+  it("lets the owner approve or decline", async () => {
+    mockedApiClient.mockResolvedValue({ rental: { id: "r1", status: "AWAITING_PAYMENT" } } as never);
+    const user = userEvent.setup();
+    renderWithProviders(<RentalCard {...request} side="owner" />);
+
+    expect(screen.getByRole("button", { name: /decline/i })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: /approve/i }));
+    expect(mockedApiClient).toHaveBeenCalledWith("/rentals/r1/status", {
+      method: "PATCH",
+      body: { status: "AWAITING_PAYMENT" },
+    });
+  });
+
+  it("offers no answer once the 24 hours are up", () => {
+    renderWithProviders(
+      <RentalCard {...request} side="owner" createdAt="2000-01-01T00:00:00.000Z" />,
+    );
+    expect(screen.queryByRole("button", { name: /approve/i })).not.toBeInTheDocument();
+  });
 });

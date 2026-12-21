@@ -13,7 +13,8 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { useRentals } from "@/lib/hooks/useRentals";
+import { useRentals, type Rental } from "@/lib/hooks/useRentals";
+import { ownerStats as countOwner, renterStats as countRenter } from "@/lib/rentals/dashboard";
 import { useItems } from "@/lib/hooks/useItems";
 import { getInitials } from "@/lib/utils/format";
 import { addMoney, formatMoney } from "@/lib/money";
@@ -26,22 +27,18 @@ import { OwnedItemCard } from "./OwnedItemCard";
 
 export function DashboardContent() {
   const { user } = useAuthStore();
-  const { data: rentalsData } = useRentals({ limit: 20 });
+  // One list per side, so each tab counts only the viewer's own role.
+  const { data: bookedData } = useRentals({ as: "renter", limit: 50 });
+  const { data: incomingData } = useRentals({ as: "owner", limit: 50 });
   const { data: itemsData } = useItems({ mine: true, limit: 50 });
 
-  const rentals = useMemo(() => rentalsData?.rentals ?? [], [rentalsData]);
+  const booked = useMemo(() => bookedData?.rentals ?? [], [bookedData]);
+  const incoming = useMemo(() => incomingData?.rentals ?? [], [incomingData]);
   const ownedItems = useMemo(() => itemsData?.items ?? [], [itemsData]);
+  const userId = user?.id ?? "";
 
-  const renterStats = useMemo(() => {
-    const active = rentals.filter(
-      (r) => r.status === "ACTIVE" || r.status === "CONFIRMED",
-    ).length;
-    const pending = rentals.filter((r) => r.status === "PENDING").length;
-    const spent = addMoney(
-      ...rentals.filter((r) => r.status !== "CANCELLED").map((r) => r.totalPrice),
-    );
-    return { active, pending, spent };
-  }, [rentals]);
+  const renterStats = useMemo(() => countRenter(booked, userId), [booked, userId]);
+  const requests = useMemo(() => countOwner(incoming, userId).requests, [incoming, userId]);
 
   const ownerStats = useMemo(() => {
     const listed = ownedItems.length;
@@ -95,7 +92,7 @@ export function DashboardContent() {
       </header>
 
       {/* Needs attention */}
-      {renterStats.pending > 0 ? (
+      {renterStats.awaitingPayment > 0 || requests > 0 ? (
         <section
           aria-labelledby="attention-heading"
           className="flex flex-col gap-3 rounded-xl border border-warning/30 bg-warning/10 p-5 sm:flex-row sm:items-center sm:justify-between"
@@ -110,12 +107,20 @@ export function DashboardContent() {
                 id="attention-heading"
                 className="text-body-md font-semibold text-on-surface"
               >
-                {renterStats.pending} rental
-                {renterStats.pending > 1 ? "s" : ""} awaiting payment
+                Needs your attention
               </h2>
-              <p className="text-body-sm text-on-surface-variant">
-                Complete payment to confirm your booking before it expires.
-              </p>
+              {renterStats.awaitingPayment > 0 && (
+                <p className="text-body-sm text-on-surface-variant">
+                  {plural(renterStats.awaitingPayment, "approved booking")} to pay
+                  before the hold ends.
+                </p>
+              )}
+              {requests > 0 && (
+                <p className="text-body-sm text-on-surface-variant">
+                  {plural(requests, "request")} for your items to approve or
+                  decline within 24 hours.
+                </p>
+              )}
             </div>
           </div>
         </section>
@@ -133,20 +138,24 @@ export function DashboardContent() {
             <StatCard
               label="Active rentals"
               value={String(renterStats.active)}
-              hint="Confirmed or in progress"
+              hint="Paid or in progress"
               icon={Package}
             />
             <StatCard
               label="Awaiting payment"
-              value={String(renterStats.pending)}
-              hint="Needs your action"
+              value={String(renterStats.awaitingPayment)}
+              hint={
+                renterStats.awaitingOwner > 0
+                  ? `${renterStats.awaitingOwner} more waiting for the owner`
+                  : "Approved, needs your payment"
+              }
               icon={Clock}
-              accent={renterStats.pending > 0}
+              accent={renterStats.awaitingPayment > 0}
             />
             <StatCard
               label="Total spent"
               value={formatMoney(renterStats.spent)}
-              hint="Across all bookings"
+              hint="Paid bookings, refunds excluded"
               icon={Wallet}
             />
           </div>
@@ -157,7 +166,7 @@ export function DashboardContent() {
             </h2>
           </div>
 
-          {rentals.length === 0 ? (
+          {booked.length === 0 ? (
             <EmptyState
               icon={ShoppingBag}
               title="No rentals yet"
@@ -167,17 +176,8 @@ export function DashboardContent() {
             />
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {rentals.map((rental) => (
-                <RentalCard
-                  key={rental.id}
-                  id={rental.id}
-                  status={rental.status}
-                  startDate={rental.startDate}
-                  endDate={rental.endDate}
-                  totalPrice={rental.totalPrice}
-                  item={rental.item}
-                  canPay={rental.renterId === user?.id}
-                />
+              {booked.map((rental) => (
+                <RentalCardFor key={rental.id} rental={rental} side="renter" />
               ))}
             </div>
           )}
@@ -205,6 +205,19 @@ export function DashboardContent() {
               icon={TrendingUp}
             />
           </div>
+
+          {incoming.length > 0 && (
+            <>
+              <h2 className="text-title-md font-semibold text-on-surface">
+                Requests and bookings for your items
+              </h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {incoming.map((rental) => (
+                  <RentalCardFor key={rental.id} rental={rental} side="owner" />
+                ))}
+              </div>
+            </>
+          )}
 
           <div className="flex items-center justify-between">
             <h2 className="text-title-md font-semibold text-on-surface">
@@ -247,6 +260,26 @@ export function DashboardContent() {
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+function plural(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function RentalCardFor({ rental, side }: { rental: Rental; side: "renter" | "owner" }) {
+  return (
+    <RentalCard
+      id={rental.id}
+      status={rental.status}
+      startDate={rental.startDate}
+      endDate={rental.endDate}
+      totalPrice={rental.totalPrice}
+      createdAt={rental.createdAt}
+      holdExpiresAt={rental.holdExpiresAt}
+      item={rental.item}
+      side={side}
+    />
   );
 }
 

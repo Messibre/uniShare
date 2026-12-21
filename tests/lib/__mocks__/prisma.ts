@@ -35,6 +35,7 @@ export const prismaMock = {
   },
   rentalStatusLog: {
     create: vi.fn(),
+    findMany: vi.fn(),
   },
   availabilityBlock: {
     findFirst: vi.fn(),
@@ -66,6 +67,17 @@ export const prismaMock = {
   },
   dispute: {
     count: vi.fn(),
+    findMany: vi.fn(),
+  },
+  refund: {
+    count: vi.fn(),
+    findMany: vi.fn(),
+  },
+  payout: {
+    count: vi.fn(),
+    findMany: vi.fn(),
+  },
+  ledgerEntry: {
     findMany: vi.fn(),
   },
   payoutAccount: {

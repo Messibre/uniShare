@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
-import { markPayoutSent, markSentSchema } from "@/lib/settlement/payouts";
+import { markPayoutSent, markSentSchema } from "@/lib/settlement/send";
 import { logger } from "@/lib/logger";
 
 /** An admin marks a payout sent, with the transfer's reference (F5). Audited. */

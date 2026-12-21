@@ -91,14 +91,9 @@ export interface AdminAuditEntry {
 export interface AdminAttention {
   pendingRentals: number;
   unverifiedUsers: number;
-  needsRefund: number;
-  refunds: {
-    id: string;
-    txRef: string;
-    amount: number;
-    createdAt: string;
-    EndUser: { fullName: string; email: string };
-  }[];
+  /** Refunds and lender payouts waiting to be sent by hand (F5). */
+  refundsOwed: number;
+  payoutsOwed: number;
   failedPayments24h: number;
   openDisputes: number;
   /** Marked OVERDUE, or active past the end day (C2). */

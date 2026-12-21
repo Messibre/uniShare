@@ -7,7 +7,7 @@ vi.mock("@/lib/prisma", async () => {
 
 import { fake } from "../rentals/fake-instance";
 import { balancesOf } from "@/lib/ledger";
-import { buildPayoutBatch, markPayoutSent, weekStart } from "@/lib/settlement/payouts";
+import { buildPayoutBatch, markPayoutSent, markRefundSent, weekStart } from "@/lib/settlement/send";
 import { makeRequest } from "@/tests/test/helpers";
 
 const NOW = new Date("2026-12-24T09:00:00Z"); // a Thursday
@@ -109,5 +109,58 @@ describe("marking a payout sent (F5)", () => {
     expect(fake.state.payouts[0].reference).toBe("TB-1");
     expect(fake.state.ledger.filter((e) => e.type === "PAYOUT_SENT")).toHaveLength(2);
     expect(await markPayoutSent({ payoutId: "nope", admin, reference: "x", req: req(), now: NOW })).toMatchObject({ status: 404 });
+  });
+});
+
+describe("marking a refund sent (F5)", () => {
+  function refund(reason: string, owedInLedger: boolean) {
+    fake.state.rentals.push({ id: "r9", itemId: "item_1", renterId: "renter_a", ownerId: "owner_1", status: "CANCELLED" });
+    fake.state.refunds.push({ id: "rf1", rentalId: "r9", paymentId: "pay_9", amount: 700, reason, status: "OWED" });
+    if (owedInLedger) {
+      fake.state.ledger.push({
+        rentalId: "r9",
+        paymentId: "pay_9",
+        type: "REFUND_OWED",
+        amount: 700,
+        party: "BORROWER",
+        partyUserId: "renter_a",
+        idempotencyKey: "REFUND_OWED:pay_9",
+      });
+    }
+  }
+  const owedToRenter = () =>
+    balancesOf(fake.state.ledger.filter((e) => e.rentalId === "r9") as any).owedToBorrower;
+  const send = (reference = "TB-55") => markRefundSent({ refundId: "rf1", admin, reference, req: req(), now: NOW });
+
+  it("records REFUND_SENT with who, when and the reference", async () => {
+    refund("LATE_PAYMENT", true);
+    expect(await send()).toMatchObject({ ok: true });
+    expect(fake.state.refunds[0]).toMatchObject({ status: "SENT", reference: "TB-55", sentById: "admin_9", sentAt: NOW });
+    expect(fake.state.ledger.at(-1)).toMatchObject({
+      type: "REFUND_SENT",
+      amount: 700,
+      paymentId: "pay_9",
+      partyUserId: "renter_a",
+      idempotencyKey: "REFUND_SENT:pay_9",
+      createdBy: "admin_9",
+    });
+    expect(owedToRenter()).toBe(0);
+    expect(fake.state.audit.at(-1)).toMatchObject({ action: "REFUND_SEND", targetType: "REFUND", targetId: "rf1" });
+  });
+
+  it("books what a mismatched payment was owed when the refund is sent", async () => {
+    refund("AMOUNT_MISMATCH", false);
+    await send();
+    expect(fake.state.ledger.filter((e) => e.rentalId === "r9").map((e) => e.type)).toEqual(["REFUND_OWED", "REFUND_SENT"]);
+    expect(owedToRenter()).toBe(0);
+  });
+
+  it("marks it once, and needs a reference", async () => {
+    refund("LATE_PAYMENT", true);
+    expect(await send(" ")).toMatchObject({ ok: false, status: 400 });
+    expect(await send()).toMatchObject({ ok: true });
+    expect(await send("again")).toMatchObject({ ok: false, status: 409 });
+    expect(fake.state.ledger.filter((e) => e.type === "REFUND_SENT")).toHaveLength(1);
+    expect(await markRefundSent({ refundId: "nope", admin, reference: "x", req: req() })).toMatchObject({ status: 404 });
   });
 });

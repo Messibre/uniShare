@@ -11,14 +11,6 @@ vi.mock("@/lib/auth-guard", async (importOriginal) => ({
 import { requireAdmin } from "@/lib/auth-guard";
 import { GET } from "@/app/api/v1/admin/attention/route";
 
-const refund = {
-  id: "p1",
-  txRef: "unishare-tx-1",
-  amount: 450,
-  createdAt: "2026-12-13T08:00:00.000Z",
-  EndUser: { fullName: "Abebe Kebede", email: "abebe@aau.edu.et" },
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(requireAdmin).mockResolvedValue({ id: "admin-1" } as any);
@@ -34,10 +26,9 @@ describe("GET /api/v1/admin/attention", () => {
       );
       prismaMock.dispute.count.mockResolvedValue(4);
       prismaMock.endUser.count.mockResolvedValue(7);
-      prismaMock.payment.count.mockImplementation(async ({ where }: any) =>
-        where.status === "NEEDS_REFUND" ? 1 : 2,
-      );
-      prismaMock.payment.findMany.mockResolvedValue([refund]);
+      prismaMock.payment.count.mockResolvedValue(2);
+      prismaMock.refund.count.mockResolvedValue(1);
+      prismaMock.payout.count.mockResolvedValue(6);
 
       const res = await GET(makeRequest("/api/v1/admin/attention"));
 
@@ -46,8 +37,8 @@ describe("GET /api/v1/admin/attention", () => {
         attention: {
           pendingRentals: 3,
           unverifiedUsers: 7,
-          needsRefund: 1,
-          refunds: [refund],
+          refundsOwed: 1,
+          payoutsOwed: 6,
           failedPayments24h: 2,
           openDisputes: 4,
           overdueRentals: 5,

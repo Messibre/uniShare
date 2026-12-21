@@ -174,3 +174,61 @@ export async function markPayoutSent({
   });
   return marked ? { ok: true } : fail(409, "This payout was already marked sent.");
 }
+
+/**
+ * An admin sent a refund by hand: records who, when and the reference, and
+ * REFUND_SENT for its payment. A refund of a payment that never confirmed a
+ * booking (late, or for the wrong amount) is booked as REFUND_OWED first if
+ * it is not yet, so the ledger shows what was owed before it was sent. Only
+ * an OWED refund can be marked, once. Audited in the same transaction.
+ */
+export async function markRefundSent({
+  refundId,
+  admin,
+  reference,
+  req,
+  now = new Date(),
+}: {
+  refundId: string;
+  admin: Admin;
+  reference: string;
+  req: NextRequest;
+  now?: Date;
+}): Promise<{ ok: true } | Failure> {
+  const ref = cleanReference(reference);
+  if (typeof ref !== "string") return ref;
+  const refund = await prisma.refund.findUnique({ where: { id: refundId } });
+  if (!refund) return fail(404, "Refund not found");
+  const rental = await prisma.rental.findUnique({ where: { id: refund.rentalId } });
+  if (!rental) return fail(404, "Rental not found");
+
+  const marked = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.refund.updateMany({
+      where: { id: refund.id, status: "OWED" },
+      data: { status: "SENT", reference: ref, sentById: admin.id, sentAt: now },
+    });
+    if (count === 0) return false;
+    const amount = toMoney(refund.amount);
+    const entry = (type: "REFUND_OWED" | "REFUND_SENT") => ({
+      rentalId: refund.rentalId,
+      paymentId: refund.paymentId,
+      type,
+      amount,
+      party: { role: "BORROWER" as const, userId: rental.renterId },
+      idempotencyKey: ledgerKey(refund.paymentId, type),
+      createdBy: admin.id,
+      note: `Refund ${refund.id}, reference ${ref}`,
+    });
+    const unbooked = refund.reason === "LATE_PAYMENT" || refund.reason === "AMOUNT_MISMATCH";
+    await recordEntries(tx, unbooked ? [entry("REFUND_OWED"), entry("REFUND_SENT")] : [entry("REFUND_SENT")]);
+    await recordAdminChange(tx, req, admin.id, {
+      action: "REFUND_SEND",
+      targetType: "REFUND",
+      targetId: refund.id,
+      before: { status: "OWED" },
+      after: { status: "SENT", reference: ref, amount, rentalId: refund.rentalId },
+    });
+    return true;
+  });
+  return marked ? { ok: true } : fail(409, "This refund was already marked sent.");
+}

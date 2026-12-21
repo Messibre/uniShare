@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
-import { buildPayoutBatch } from "@/lib/settlement/payouts";
+import { buildPayoutBatch } from "@/lib/settlement/send";
 import { logger } from "@/lib/logger";
 
 /** An admin builds this week's payout batch (F6). Audited. */

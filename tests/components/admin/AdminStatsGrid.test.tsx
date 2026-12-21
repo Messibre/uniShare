@@ -29,7 +29,7 @@ describe("AdminStatsGrid", () => {
     expect(screen.getByText("500,001")).toBeInTheDocument();
     expect(screen.getByText("Active users")).toBeInTheDocument();
     expect(screen.getByText("50 curated, rest generated")).toBeInTheDocument();
-    expect(screen.getByText("Waiting for owner to confirm")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for an answer")).toBeInTheDocument();
     expect(screen.getByText("Owned by UniShare")).toBeInTheDocument();
     expect(container.textContent).not.toContain("uniShare");
   });
@@ -38,8 +38,8 @@ describe("AdminStatsGrid", () => {
     const user = userEvent.setup();
     const { onOpen } = renderGrid();
 
-    await user.click(screen.getByText("Pending rentals"));
-    expect(onOpen).toHaveBeenLastCalledWith("rentals", "PENDING");
+    await user.click(screen.getByText("Requests"));
+    expect(onOpen).toHaveBeenLastCalledWith("rentals", "REQUESTED");
 
     await user.click(screen.getByText("Active users"));
     expect(onOpen).toHaveBeenLastCalledWith("users");

@@ -88,9 +88,9 @@ const DAY = 24 * 60 * 60 * 1000;
 
 // Each row: rental state, then days from now to the start and the end.
 const DEMO_RENTAL_PLAN = [
-  { status: "PENDING", startIn: 3, endIn: 5 },
+  { status: "REQUESTED", startIn: 3, endIn: 5 },
   { status: "CONFIRMED", startIn: 1, endIn: 4 },
-  { status: "RETURNED", startIn: -10, endIn: -7 },
+  { status: "COMPLETED", startIn: -10, endIn: -7 },
 ] as const;
 
 /**
@@ -120,8 +120,9 @@ export function demoRentals(items: DemoItem[], now: Date) {
       endDate,
       totalPrice,
       status: plan.status,
+      returnedAt: plan.status === "COMPLETED" ? endDate : null,
       payment:
-        plan.status === "PENDING"
+        plan.status === "REQUESTED"
           ? null
           : {
               id: `demo-payment-${n + 1}`,

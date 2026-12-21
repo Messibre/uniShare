@@ -53,7 +53,7 @@ const mockRentalsPage = {
   rentals: [
     {
       id: "rental-1",
-      status: "PENDING",
+      status: "REQUESTED",
       totalPrice: 500,
       startDate: "2026-01-01T00:00:00.000Z",
       endDate: "2026-01-05T00:00:00.000Z",
@@ -278,7 +278,7 @@ describe("useAdmin hooks", () => {
       mockedApiClient.mockResolvedValueOnce(mockRentalsPage);
 
       const filters = {
-        status: "PENDING",
+        status: "REQUESTED",
         userId: "user-1",
         sort: "totalPrice:desc",
         limit: 10,

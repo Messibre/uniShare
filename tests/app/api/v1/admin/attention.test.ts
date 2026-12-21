@@ -49,7 +49,7 @@ describe("GET /api/v1/admin/attention", () => {
         },
       });
       expect(prismaMock.rental.count).toHaveBeenCalledWith({
-        where: { status: "PENDING", deletedAt: null },
+        where: { status: "REQUESTED", deletedAt: null },
       });
       expect(prismaMock.endUser.count).toHaveBeenCalledWith({
         where: { isIdVerified: false, deletedAt: null },

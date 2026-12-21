@@ -23,8 +23,8 @@ export function AdminAttentionQueue({
 
   const links = [
     data.pendingRentals > 0 && {
-      label: `${plural(data.pendingRentals, "rental", "rentals")} waiting for the owner to confirm`,
-      open: () => onOpen("rentals", "PENDING"),
+      label: `${plural(data.pendingRentals, "request", "requests")} waiting for an answer`,
+      open: () => onOpen("rentals", "REQUESTED"),
     },
     data.unverifiedUsers > 0 && {
       label: `${plural(data.unverifiedUsers, "user", "users")} not verified yet`,

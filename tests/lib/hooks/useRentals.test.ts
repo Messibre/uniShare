@@ -31,7 +31,7 @@ const mockRental = {
   startDate: "2026-01-01T00:00:00.000Z",
   endDate: "2026-01-05T00:00:00.000Z",
   totalPrice: 500,
-  status: "PENDING" as const,
+  status: "REQUESTED" as const,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
 };
@@ -103,7 +103,7 @@ describe("useRentals hooks", () => {
     it("uses a query key that includes the filters", async () => {
       mockedApiClient.mockResolvedValueOnce(mockPaginated);
 
-      const filters = { status: "PENDING" as const, page: 1 };
+      const filters = { status: "REQUESTED" as const, page: 1 };
       const { queryClient } = renderHookWithProviders(() =>
         useRentals(filters),
       );
@@ -225,34 +225,34 @@ describe("useRentals hooks", () => {
   describe("useUpdateRentalStatus", () => {
     it("calls PATCH /rentals/{id}/status with the new status", async () => {
       mockedApiClient.mockResolvedValueOnce({
-        rental: { ...mockRental, status: "CONFIRMED" },
+        rental: { ...mockRental, status: "AWAITING_PAYMENT" },
       });
 
       const { result } = renderHookWithProviders(() => useUpdateRentalStatus());
 
       await result.current.mutateAsync({
         id: "rental-1",
-        data: { status: "CONFIRMED", note: "Confirmed by owner" },
+        data: { status: "AWAITING_PAYMENT", note: "Approved by owner" },
       });
 
       expect(mockedApiClient).toHaveBeenCalledWith("/rentals/rental-1/status", {
         method: "PATCH",
-        body: { status: "CONFIRMED", note: "Confirmed by owner" },
+        body: { status: "AWAITING_PAYMENT", note: "Approved by owner" },
       });
     });
 
     it("returns the updated rental", async () => {
-      const updated = { ...mockRental, status: "CONFIRMED" as const };
+      const updated = { ...mockRental, status: "AWAITING_PAYMENT" as const };
       mockedApiClient.mockResolvedValueOnce({ rental: updated });
 
       const { result } = renderHookWithProviders(() => useUpdateRentalStatus());
 
       const response = await result.current.mutateAsync({
         id: "rental-1",
-        data: { status: "CONFIRMED" },
+        data: { status: "AWAITING_PAYMENT" },
       });
 
-      expect(response.status).toBe("CONFIRMED");
+      expect(response.status).toBe("AWAITING_PAYMENT");
     });
 
     it("invalidates both the detail and the list on success", async () => {
@@ -286,7 +286,7 @@ describe("useRentals hooks", () => {
       await expect(
         result.current.mutateAsync({
           id: "rental-1",
-          data: { status: "RETURNED" },
+          data: { status: "RETURN_PENDING" },
         }),
       ).rejects.toThrow("Invalid status transition");
     });

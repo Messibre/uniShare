@@ -2,16 +2,19 @@
 
 import Link from "next/link";
 import { Package } from "lucide-react";
+import { toast } from "sonner";
 import { usePayNow } from "@/lib/hooks/usePayments";
+import { useUpdateRentalStatus } from "@/lib/hooks/useRentals";
 import {
   CheckoutFallbackLink,
   PayFailureNotice,
 } from "@/components/rentals/PayNotices";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDateRange } from "@/lib/utils/format";
+import { formatDateRange, formatDateTime } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/money";
 import { getRentalStatusColor } from "@/lib/utils/status";
+import { isPastDeadline, respondBy, type RentalStatus } from "@/lib/rentals/transitions";
 import { SafeImage } from "@/components/shared/SafeImage";
 
 interface RentalCardItem {
@@ -21,13 +24,15 @@ interface RentalCardItem {
 
 interface RentalCardProps {
   id: string;
-  status: string;
+  status: RentalStatus;
   startDate: string;
   endDate: string;
   totalPrice: number;
+  createdAt: string;
+  holdExpiresAt?: string | null;
   item?: RentalCardItem;
-  /** True only for the renter: owners and admins never pay. */
-  canPay: boolean;
+  /** The viewer's side: the renter pays, the owner answers requests. */
+  side: "renter" | "owner";
 }
 
 export function RentalCard({
@@ -36,11 +41,35 @@ export function RentalCard({
   startDate,
   endDate,
   totalPrice,
+  createdAt,
+  holdExpiresAt,
   item,
-  canPay,
+  side,
 }: RentalCardProps) {
   const { payNow, isPaying, checkoutUrl, failure } = usePayNow();
-  const showPay = status === "PENDING" && canPay;
+  const updateStatus = useUpdateRentalStatus();
+  const open = !isPastDeadline({ status, createdAt, holdExpiresAt });
+  const showPay = side === "renter" && status === "AWAITING_PAYMENT" && open;
+  const showAnswer = side === "owner" && status === "REQUESTED" && open;
+
+  const answer = async (to: "AWAITING_PAYMENT" | "DECLINED") => {
+    try {
+      await updateStatus.mutateAsync({ id, data: { status: to } });
+      toast.success(to === "DECLINED" ? "Request declined" : "Approved. The dates are held for 10 hours.");
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : "Something went wrong. Try again.");
+    }
+  };
+
+  let hint: string | null = null;
+  if (status === "REQUESTED" && open) {
+    hint =
+      side === "renter"
+        ? "Waiting for the owner to answer"
+        : `Answer by ${formatDateTime(respondBy(createdAt))}`;
+  } else if (status === "AWAITING_PAYMENT" && open && holdExpiresAt) {
+    hint = `${side === "renter" ? "Pay" : "Held for payment"} until ${formatDateTime(holdExpiresAt)}`;
+  }
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-outline bg-surface shadow-[var(--shadow-level-1)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-level-2)]">
@@ -73,6 +102,7 @@ export function RentalCard({
           <p className="mt-0.5 text-label-sm text-on-surface-variant">
             {formatDateRange(startDate, endDate)}
           </p>
+          {hint && <p className="mt-0.5 text-label-sm text-warning">{hint}</p>}
         </div>
       </div>
       <div className="mt-auto flex items-center justify-between border-t border-outline/60 px-4 py-3">
@@ -89,6 +119,27 @@ export function RentalCard({
             >
               {isPaying ? "Opening Chapa…" : "Pay now"}
             </Button>
+          )}
+          {showAnswer && (
+            <>
+              <Button
+                size="sm"
+                onClick={() => answer("AWAITING_PAYMENT")}
+                disabled={updateStatus.isPending}
+                className="bg-primary-container text-on-primary-container hover:bg-primary-container/90"
+              >
+                Approve
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => answer("DECLINED")}
+                disabled={updateStatus.isPending}
+                className="border-outline-variant text-on-surface hover:bg-surface-container"
+              >
+                Decline
+              </Button>
+            </>
           )}
           <Button
             size="sm"

@@ -10,26 +10,22 @@ export const ITEM_CATEGORIES = [
 
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
 
-export const RENTAL_STATUSES = {
-  PENDING: "PENDING",
-  CONFIRMED: "CONFIRMED",
-  ACTIVE: "ACTIVE",
-  RETURNED: "RETURNED",
-  OVERDUE: "OVERDUE",
-  CANCELLED: "CANCELLED",
-} as const;
-
-export type RentalStatus =
-  (typeof RENTAL_STATUSES)[keyof typeof RENTAL_STATUSES];
+export { RENTAL_STATUSES, type RentalStatus } from "@/lib/rentals/transitions";
 
 export const STATUS_COLORS: Record<string, string> = {
   // Rental Statuses
-  PENDING: "bg-yellow-500 text-white",
+  REQUESTED: "bg-yellow-500 text-white",
+  AWAITING_PAYMENT: "bg-yellow-500 text-white",
   CONFIRMED: "bg-blue-500 text-white",
   ACTIVE: "bg-green-500 text-white",
-  RETURNED: "bg-gray-500 text-white",
+  RETURN_PENDING: "bg-gray-500 text-white",
+  COMPLETED: "bg-gray-500 text-white",
   OVERDUE: "bg-red-500 text-white",
+  DISPUTED: "bg-red-500 text-white",
   CANCELLED: "bg-red-500 text-white",
+  DECLINED: "bg-gray-500 text-white",
+  EXPIRED: "bg-gray-500 text-white",
+  WITHDRAWN: "bg-gray-500 text-white",
   // Item Statuses
   AVAILABLE: "bg-green-500 text-white",
   RENTED: "bg-blue-500 text-white",

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import type { RentalStatus, UserAction } from "@/lib/rentals/transitions";
 
 export interface Rental {
   id: string;
@@ -10,13 +11,9 @@ export interface Rental {
   endDate: string;
   returnedAt?: string | null;
   totalPrice: number;
-  status:
-    | "PENDING"
-    | "CONFIRMED"
-    | "ACTIVE"
-    | "RETURNED"
-    | "OVERDUE"
-    | "CANCELLED";
+  status: RentalStatus;
+  /** End of the payment hold, set when the owner approves. */
+  holdExpiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
   item?: Item;
@@ -39,6 +36,7 @@ interface Item {
   pricePerDay: number;
   deposit?: number | null;
   imageUrl?: string;
+  ownerType?: "PLATFORM" | "USER";
 }
 
 interface StatusLog {
@@ -78,7 +76,7 @@ interface CreateRentalData {
 }
 
 interface UpdateStatusData {
-  status: Rental["status"];
+  status: UserAction;
   note?: string;
 }
 
@@ -92,6 +90,8 @@ export const rentalKeys = {
 };
 
 export function useRentals(filters?: {
+  /** One side only: rentals the user booked, or rentals of their items. */
+  as?: "renter" | "owner";
   status?: Rental["status"];
   startDate?: string;
   endDate?: string;

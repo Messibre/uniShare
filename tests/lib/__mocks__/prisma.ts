@@ -36,6 +36,12 @@ export const prismaMock = {
   rentalStatusLog: {
     create: vi.fn(),
   },
+  availabilityBlock: {
+    findFirst: vi.fn(),
+    findMany: vi.fn(),
+    create: vi.fn(),
+    delete: vi.fn(),
+  },
   payment: {
     count: vi.fn(),
     findUnique: vi.fn(),

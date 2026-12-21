@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { useRental } from "@/lib/hooks/useRentals";
+import { PAID_STATUSES } from "@/lib/rentals/transitions";
 
 // The payments callback redirects back with ?payment=<outcome>.
 const OUTCOMES = {
@@ -79,7 +80,7 @@ export function PaymentResultBanner() {
 /**
  * The renter came back before the webhook confirmed the payment. Polls the
  * rental (the same query the page uses, so the page updates too) until it
- * leaves PENDING or a minute passes.
+ * leaves AWAITING_PAYMENT or a minute passes.
  */
 function ConfirmingPayment({ rentalId }: { rentalId: string }) {
   const [timedOut, setTimedOut] = useState(false);
@@ -88,16 +89,17 @@ function ConfirmingPayment({ rentalId }: { rentalId: string }) {
     return () => clearTimeout(timer);
   }, []);
 
-  // Polling stops once the latest data shows the rental left PENDING.
+  // Polling stops once the latest data shows the rental left its hold.
   const { data: rental } = useRental(rentalId, {
     refetchInterval: (data) =>
-      timedOut || (data !== undefined && data.status !== "PENDING")
+      timedOut || (data !== undefined && data.status !== "AWAITING_PAYMENT")
         ? false
         : POLL_INTERVAL_MS,
   });
-  const isSettled = rental !== undefined && rental.status !== "PENDING";
+  const isSettled = rental !== undefined && rental.status !== "AWAITING_PAYMENT";
+  const paid = (PAID_STATUSES as readonly string[]).includes(rental?.status ?? "");
 
-  if (isSettled && rental.status !== "CANCELLED") return <Banner {...OUTCOMES.success} />;
+  if (isSettled && paid) return <Banner {...OUTCOMES.success} />;
   if (timedOut || isSettled) return <Banner {...STILL_CHECKING} />;
   return <Banner {...CONFIRMING} />;
 }

@@ -3,38 +3,29 @@ import type { Prisma } from "@/lib/generated/prisma";
 import { verifyChapaPayment, isPaymentValid } from "@/lib/chapa";
 import { sendPaymentConfirmationEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
+import { transitionRental } from "@/lib/rentals/write";
 
 export type FinalizeResult = {
   state: "success" | "failed" | "pending" | "needs_refund" | "not_found";
   rentalId?: string;
 };
 
-// `confirmed` is true only when this call moved the rental out of PENDING.
+// `confirmed` is true only when this call moved the rental from its hold
+// (AWAITING_PAYMENT) to CONFIRMED. Any other state, an expired hold included,
+// leaves it as it is, and the caller marks the payment for a refund.
 async function confirmRental(tx: Prisma.TransactionClient, rentalId: string) {
   const current = await tx.rental.findUnique({ where: { id: rentalId } });
   if (!current) return { rental: null, confirmed: false };
-  if (current.status !== "PENDING") return { rental: current, confirmed: false };
+  if (current.status !== "AWAITING_PAYMENT") return { rental: current, confirmed: false };
 
-  const rental = await tx.rental.update({
-    where: { id: rentalId },
-    data: { status: "CONFIRMED" },
+  const confirmed = await transitionRental(tx, {
+    rental: current,
+    to: "CONFIRMED",
+    actor: "SYSTEM",
+    note: "Payment successful – rental confirmed",
   });
-
-  await tx.item.update({
-    where: { id: rental.itemId },
-    data: { status: "RENTED" },
-  });
-
-  await tx.rentalStatusLog.create({
-    data: {
-      rentalId: rental.id,
-      oldStatus: "PENDING",
-      newStatus: "CONFIRMED",
-      note: "Payment successful – rental confirmed",
-    },
-  });
-
-  return { rental, confirmed: true };
+  if (!confirmed) return { rental: current, confirmed: false };
+  return { rental: await tx.rental.findUnique({ where: { id: rentalId } }), confirmed: true };
 }
 
 export async function confirmRentalAfterPayment(rentalId: string) {
@@ -57,7 +48,7 @@ export async function markPaymentSuccessful(
   if (!payment) return { payment: null, claimed: false, needsRefund: false };
 
   // Claim the payment and confirm the rental together, so a crash can never
-  // leave a paid payment behind a rental that is still PENDING.
+  // leave a paid payment behind a rental that is still waiting for it.
   return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     // Only PENDING or FAILED payments can be claimed; a retry must not turn
     // a NEEDS_REFUND payment back into SUCCESS.
@@ -139,8 +130,8 @@ export async function finalizePayment(txRef: string): Promise<FinalizeResult> {
   }
 
   if (payment.status === "SUCCESS") {
-    // Repairs rentals left PENDING by the older, non-atomic confirmation path.
-    // A no-op when the rental is already past PENDING.
+    // Repairs a hold left unconfirmed by the older, non-atomic confirmation
+    // path. A no-op once the rental has left AWAITING_PAYMENT.
     await confirmRentalAfterPayment(payment.rentalId);
     return { state: "success", rentalId: payment.rentalId };
   }

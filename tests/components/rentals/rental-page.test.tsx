@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithProviders } from "@/tests/helpers/render";
+import userEvent from "@testing-library/user-event";
 import { useAuthStore } from "@/lib/stores/auth-store";
 
 vi.mock("@/lib/api-client", async () => {
@@ -27,7 +28,8 @@ const rental = {
   startDate: "2099-01-10T00:00:00.000Z",
   endDate: "2099-01-12T00:00:00.000Z",
   totalPrice: 450,
-  status: "PENDING",
+  status: "AWAITING_PAYMENT",
+  holdExpiresAt: new Date(Date.now() + 5 * 3600_000).toISOString(),
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
   item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 200, deposit: 50 },
@@ -105,6 +107,41 @@ describe("rental page status actions", () => {
   });
 });
 
+describe("rental page request", () => {
+  const requested = { ...rental, status: "REQUESTED", holdExpiresAt: null, payments: [] };
+
+  beforeEach(() => {
+    mockedApiClient.mockReset();
+    mockedApiClient.mockResolvedValue({ rental: requested });
+  });
+
+  it("lets the owner approve, and asks before declining", async () => {
+    signIn("owner_1");
+    const user = userEvent.setup();
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Decline" }));
+    expect(await screen.findByText("Decline this request?")).toBeInTheDocument();
+  });
+
+  it("shows the renter they are waiting, with a way to withdraw", async () => {
+    signIn("renter_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByText(/waiting for the owner/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /withdraw request/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("lets any admin answer a request for a platform item", async () => {
+    mockedApiClient.mockResolvedValue({
+      rental: { ...requested, ownerId: "admin_1", item: { ...requested.item, ownerType: "PLATFORM" } },
+    });
+    signIn("admin_2", "ADMIN");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
+  });
+});
+
 describe("rental page return time", () => {
   beforeEach(() => {
     mockedApiClient.mockReset();
@@ -114,7 +151,7 @@ describe("rental page return time", () => {
     mockedApiClient.mockResolvedValue({
       rental: {
         ...rental,
-        status: "RETURNED",
+        status: "COMPLETED",
         payments: [],
         returnedAt: "2099-01-11T14:30:00.000Z",
       },

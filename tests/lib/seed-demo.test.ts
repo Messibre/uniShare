@@ -108,9 +108,9 @@ describe("demoRentals()", () => {
 
   it("seeds one rental in each state the dashboard shows", () => {
     expect(rentals.map((r) => r.status).sort()).toEqual([
+      "COMPLETED",
       "CONFIRMED",
-      "PENDING",
-      "RETURNED",
+      "REQUESTED",
     ]);
   });
 
@@ -132,16 +132,16 @@ describe("demoRentals()", () => {
     }
   });
 
-  it("puts the returned rental in the past and the others ahead", () => {
+  it("puts the completed rental in the past and the others ahead", () => {
     for (const r of rentals) {
-      if (r.status === "RETURNED") expect(r.endDate.getTime()).toBeLessThan(now.getTime());
+      if (r.status === "COMPLETED") expect(r.endDate.getTime()).toBeLessThan(now.getTime());
       else expect(r.startDate.getTime()).toBeGreaterThan(now.getTime());
     }
   });
 
   it("records a successful payment only for the paid rentals", () => {
     for (const r of rentals) {
-      if (r.status === "PENDING") expect(r.payment).toBeNull();
+      if (r.status === "REQUESTED") expect(r.payment).toBeNull();
       else {
         expect(r.payment).toMatchObject({ status: "SUCCESS", amount: r.totalPrice });
         expect(r.payment!.EndUserId).toBe(r.renterId);

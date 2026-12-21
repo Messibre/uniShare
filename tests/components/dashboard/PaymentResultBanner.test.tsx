@@ -68,7 +68,7 @@ describe("PaymentResultBanner", () => {
     });
 
     it("checks the rental every 3 seconds and announces success once it is confirmed", async () => {
-      let status = "PENDING";
+      let status = "AWAITING_PAYMENT";
       mockedApiClient.mockImplementation(async () => ({ rental: { id: "r1", status } }));
 
       renderWithProviders(<PaymentResultBanner />);
@@ -86,7 +86,7 @@ describe("PaymentResultBanner", () => {
     });
 
     it("stops after a minute and says an email will follow", async () => {
-      mockedApiClient.mockResolvedValue({ rental: { id: "r1", status: "PENDING" } });
+      mockedApiClient.mockResolvedValue({ rental: { id: "r1", status: "AWAITING_PAYMENT" } });
 
       renderWithProviders(<PaymentResultBanner />);
       await act(() => vi.advanceTimersByTimeAsync(61_000));

@@ -287,7 +287,7 @@ describe("createRentalSchema", () => {
 describe("updateRentalStatusSchema", () => {
   it("accepts a valid status with no note", () => {
     expect(
-      updateRentalStatusSchema.safeParse({ status: "CONFIRMED" }).success,
+      updateRentalStatusSchema.safeParse({ status: "AWAITING_PAYMENT" }).success,
     ).toBe(true);
   });
 
@@ -299,7 +299,7 @@ describe("updateRentalStatusSchema", () => {
   });
 
   it("rejects an invalid status value", () => {
-    const result = updateRentalStatusSchema.safeParse({ status: "PENDING" });
+    const result = updateRentalStatusSchema.safeParse({ status: "CONFIRMED" });
     expect(result.success).toBe(false);
   });
 
@@ -309,7 +309,7 @@ describe("updateRentalStatusSchema", () => {
   });
 
   it("is case-sensitive about the status enum", () => {
-    const result = updateRentalStatusSchema.safeParse({ status: "confirmed" });
+    const result = updateRentalStatusSchema.safeParse({ status: "declined" });
     expect(result.success).toBe(false);
   });
 });

@@ -30,7 +30,7 @@ const baseRental = {
   id: "rental_1",
   renterId: "renter_1",
   ownerId: "owner_1",
-  status: "PENDING",
+  status: "REQUESTED",
   deletedAt: null,
   itemId: "item_1",
   item: { id: "item_1" },
@@ -222,7 +222,7 @@ describe("DELETE /api/rentals/[id]", () => {
     } as any);
     mockedFindUnique.mockResolvedValue({
       ...baseRental,
-      status: "PENDING",
+      status: "REQUESTED",
     } as any);
     mockedRentalUpdate.mockResolvedValue({} as any);
 
@@ -241,7 +241,7 @@ describe("DELETE /api/rentals/[id]", () => {
     } as any);
     mockedFindUnique.mockResolvedValue({
       ...baseRental,
-      status: "PENDING",
+      status: "REQUESTED",
     } as any);
     mockedRentalUpdate.mockResolvedValue({} as any);
 

@@ -33,9 +33,9 @@ import {
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
-  ...Object.values(RENTAL_STATUSES).map((s) => ({
+  ...RENTAL_STATUSES.map((s) => ({
     value: s,
-    label: s.charAt(0) + s.slice(1).toLowerCase(),
+    label: (s.charAt(0) + s.slice(1).toLowerCase()).replace(/_/g, " "),
   })),
 ];
 

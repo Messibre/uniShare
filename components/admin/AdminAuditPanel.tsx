@@ -19,6 +19,8 @@ const ACTION_LABELS: Record<string, string> = {
   USER_DELETE: "Deleted a user",
   ITEM_CREATE: "Created a platform item",
   ITEM_REMOVE: "Removed an item",
+  ITEM_BLOCK_DATES: "Blocked dates for an item",
+  ITEM_UNBLOCK_DATES: "Unblocked dates for an item",
   RENTAL_DELETE: "Deleted a rental",
 };
 

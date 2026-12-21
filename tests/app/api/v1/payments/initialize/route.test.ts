@@ -48,10 +48,12 @@ const verifiedUser = {
 const pendingRental = {
   id: "rental_1",
   renterId: "renter_1",
-  status: "PENDING",
+  status: "AWAITING_PAYMENT",
   totalPrice: 300,
+  createdAt: new Date("2098-12-30T00:00:00.000Z"),
+  holdExpiresAt: new Date("2099-01-09T00:00:00.000Z"),
   startDate: new Date("2099-01-10T00:00:00.000Z"),
-  item: { name: "Camera", status: "AVAILABLE" },
+  item: { name: "Camera", status: "AVAILABLE", listingStatus: "PUBLISHED" },
 };
 
 describe("POST /api/payments/initialize", () => {
@@ -120,7 +122,33 @@ describe("POST /api/payments/initialize", () => {
     expect(res.status).toBe(403);
   });
 
-  it("returns 400 when the rental is not PENDING", async () => {
+  it("returns 409 and starts no checkout before the owner approves", async () => {
+    mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+    mockedRentalFindUnique.mockResolvedValue({ ...pendingRental, status: "REQUESTED" } as any);
+    const res = await POST(
+      makeRequest("/api/payments/initialize", { method: "POST", body: { rentalId: "rental_1" } }),
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "The owner has not approved this request yet" });
+    expect(mockedPaymentCreate).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 and starts no checkout once the hold has run out", async () => {
+    mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+    mockedRentalFindUnique.mockResolvedValue({
+      ...pendingRental,
+      holdExpiresAt: new Date(Date.now() - 1000),
+    } as any);
+    const res = await POST(
+      makeRequest("/api/payments/initialize", { method: "POST", body: { rentalId: "rental_1" } }),
+    );
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/time to pay/i);
+    expect(mockedPaymentCreate).not.toHaveBeenCalled();
+    expect(mockedInitChapa).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when the rental is past its hold, such as CONFIRMED", async () => {
     mockedRequireAuth.mockResolvedValue(verifiedUser as any);
     mockedRentalFindUnique.mockResolvedValue({
       ...pendingRental,
@@ -151,6 +179,23 @@ describe("POST /api/payments/initialize", () => {
             method: "POST",
             body: { rentalId: "rental_1" },
           }),
+        );
+        expect(res.status).toBe(409);
+        expect(mockedPaymentCreate).not.toHaveBeenCalled();
+        expect(mockedInitChapa).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["PAUSED", "WITHDRAWN", "REMOVED"])(
+      "returns 409 and starts no checkout when the listing is now %s",
+      async (listingStatus) => {
+        mockedRequireAuth.mockResolvedValue(verifiedUser as any);
+        mockedRentalFindUnique.mockResolvedValue({
+          ...pendingRental,
+          item: { ...pendingRental.item, listingStatus },
+        } as any);
+        const res = await POST(
+          makeRequest("/api/payments/initialize", { method: "POST", body: { rentalId: "rental_1" } }),
         );
         expect(res.status).toBe(409);
         expect(mockedPaymentCreate).not.toHaveBeenCalled();

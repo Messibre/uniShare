@@ -20,8 +20,8 @@ vi.mock("resend", () => ({
 }));
 
 const mockedRentalFindUnique = vi.mocked(prismaMock.rental.findUnique);
-const mockedRentalUpdate = vi.mocked(prismaMock.rental.update);
-const mockedItemUpdate = vi.mocked(prismaMock.item.update);
+const mockedRentalUpdate = vi.mocked(prismaMock.rental.updateMany);
+const mockedItemUpdate = vi.mocked(prismaMock.item.updateMany);
 const mockedStatusLogCreate = vi.mocked(prismaMock.rentalStatusLog.create);
 const mockedPaymentFindUnique = vi.mocked(prismaMock.payment.findUnique);
 const mockedPaymentUpdateMany = vi.mocked(prismaMock.payment.updateMany);
@@ -40,34 +40,28 @@ beforeEach(() => {
 });
 
 describe("confirmRentalAfterPayment()", () => {
-  it("updates a PENDING rental to CONFIRMED, marks the item RENTED, and logs the transition", async () => {
-    mockedRentalFindUnique.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-      status: "PENDING",
-    } as any);
-    mockedRentalUpdate.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-      status: "CONFIRMED",
-    } as any);
+  it("moves a held rental to CONFIRMED, marks the item RENTED, and logs the transition", async () => {
+    mockedRentalFindUnique
+      .mockResolvedValueOnce({ id: "rental_1", itemId: "item_1", status: "AWAITING_PAYMENT" } as any)
+      .mockResolvedValueOnce({ id: "rental_1", itemId: "item_1", status: "CONFIRMED" } as any);
+    mockedRentalUpdate.mockResolvedValue({ count: 1 });
     mockedItemUpdate.mockResolvedValue({} as any);
     mockedStatusLogCreate.mockResolvedValue({} as any);
 
     const rental = await confirmRentalAfterPayment("rental_1");
 
     expect(mockedRentalUpdate).toHaveBeenCalledWith({
-      where: { id: "rental_1" },
+      where: { id: "rental_1", status: "AWAITING_PAYMENT" },
       data: { status: "CONFIRMED" },
     });
     expect(mockedItemUpdate).toHaveBeenCalledWith({
-      where: { id: "item_1" },
+      where: { id: "item_1", status: "AVAILABLE" },
       data: { status: "RENTED" },
     });
     expect(mockedStatusLogCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         rentalId: "rental_1",
-        oldStatus: "PENDING",
+        oldStatus: "AWAITING_PAYMENT",
         newStatus: "CONFIRMED",
         note: expect.stringContaining("Payment successful"),
       }),
@@ -85,7 +79,7 @@ describe("confirmRentalAfterPayment()", () => {
     expect(mockedItemUpdate).not.toHaveBeenCalled();
   });
 
-  it("leaves a rental that is no longer PENDING untouched", async () => {
+  it("leaves a rental that is no longer waiting for payment untouched", async () => {
     const existing = { id: "rental_1", itemId: "item_1", status: "CONFIRMED" };
     mockedRentalFindUnique.mockResolvedValue(existing as any);
 
@@ -101,7 +95,7 @@ describe("confirmRentalAfterPayment()", () => {
     mockedRentalFindUnique.mockResolvedValue({
       id: "rental_1",
       itemId: "item_1",
-      status: "PENDING",
+      status: "AWAITING_PAYMENT",
     } as any);
     mockedRentalUpdate.mockRejectedValue(new Error("Record not found"));
 
@@ -159,12 +153,12 @@ describe("markPaymentSuccessful()", () => {
     mockedRentalFindUnique.mockResolvedValue({
       id: "rental_1",
       itemId: "item_1",
-      status: "PENDING",
+      status: "AWAITING_PAYMENT",
     } as any);
     mockedRentalUpdate.mockImplementation(
-      track("rental.update", { id: "rental_1", itemId: "item_1" }) as any,
+      track("rental.updateMany", { count: 1 }) as any,
     );
-    mockedItemUpdate.mockImplementation(track("item.update", {}) as any);
+    mockedItemUpdate.mockImplementation(track("item.updateMany", { count: 1 }) as any);
     mockedStatusLogCreate.mockImplementation(track("log.create", {}) as any);
 
     const result = await markPaymentSuccessful("tx_1", "chapa_ref");
@@ -175,19 +169,16 @@ describe("markPaymentSuccessful()", () => {
     expect(writesOutside).toEqual([]);
   });
 
-  it("claims a PENDING payment, flips it to SUCCESS and confirms the rental", async () => {
+  it("claims a PENDING payment, flips it to SUCCESS and confirms the held rental", async () => {
     const pending = { id: "pay_1", status: "PENDING", rentalId: "rental_1" };
     mockedPaymentFindUnique.mockResolvedValue(pending as any);
     mockedPaymentUpdateMany.mockResolvedValue({ count: 1 });
     mockedRentalFindUnique.mockResolvedValue({
       id: "rental_1",
       itemId: "item_1",
-      status: "PENDING",
+      status: "AWAITING_PAYMENT",
     } as any);
-    mockedRentalUpdate.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-    } as any);
+    mockedRentalUpdate.mockResolvedValue({ count: 1 });
     mockedItemUpdate.mockResolvedValue({} as any);
     mockedStatusLogCreate.mockResolvedValue({} as any);
 
@@ -204,7 +195,7 @@ describe("markPaymentSuccessful()", () => {
       }),
     });
     expect(mockedRentalUpdate).toHaveBeenCalledWith({
-      where: { id: "rental_1" },
+      where: { id: "rental_1", status: "AWAITING_PAYMENT" },
       data: { status: "CONFIRMED" },
     });
     expect(result).toEqual({ payment: pending, claimed: true, needsRefund: false });
@@ -282,7 +273,7 @@ describe("handleSuccessfulPayment()", () => {
 });
 
 describe("finalizePayment()", () => {
-  it("confirms a rental left PENDING behind an already successful payment", async () => {
+  it("confirms a hold left unconfirmed behind an already successful payment", async () => {
     mockedPaymentFindUnique.mockResolvedValue({
       id: "pay_1",
       txRef: "tx_1",
@@ -292,13 +283,9 @@ describe("finalizePayment()", () => {
     mockedRentalFindUnique.mockResolvedValue({
       id: "rental_1",
       itemId: "item_1",
-      status: "PENDING",
+      status: "AWAITING_PAYMENT",
     } as any);
-    mockedRentalUpdate.mockResolvedValue({
-      id: "rental_1",
-      itemId: "item_1",
-      status: "CONFIRMED",
-    } as any);
+    mockedRentalUpdate.mockResolvedValue({ count: 1 });
     mockedItemUpdate.mockResolvedValue({} as any);
     mockedStatusLogCreate.mockResolvedValue({} as any);
 
@@ -306,7 +293,7 @@ describe("finalizePayment()", () => {
 
     expect(result).toEqual({ state: "success", rentalId: "rental_1" });
     expect(mockedRentalUpdate).toHaveBeenCalledWith({
-      where: { id: "rental_1" },
+      where: { id: "rental_1", status: "AWAITING_PAYMENT" },
       data: { status: "CONFIRMED" },
     });
   });
@@ -334,7 +321,7 @@ describe("finalizePayment()", () => {
 describe("money that arrives for a rental it can no longer pay for", () => {
   const pending = { id: "pay_1", status: "PENDING", rentalId: "rental_1", txRef: "tx_1", amount: 300 };
 
-  it.each(["CANCELLED", "CONFIRMED"])(
+  it.each(["CANCELLED", "CONFIRMED", "EXPIRED", "REQUESTED"])(
     "marks the payment NEEDS_REFUND when the rental is already %s",
     async (status) => {
       mockedPaymentFindUnique.mockResolvedValue(pending as any);

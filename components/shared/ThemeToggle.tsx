@@ -55,7 +55,7 @@ export function ThemePicker({ className }: { className?: string }) {
       {THEMES.map(({ value, label, icon: Icon }) => (
         <label
           key={value}
-          className="relative flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 border-l border-outline text-body-sm text-on-surface-variant first-of-type:border-l-0 first-of-type:rounded-l-md last:rounded-r-md hover:text-on-surface has-checked:bg-surface-container-high has-checked:font-medium has-checked:text-on-surface has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring"
+          className="relative flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 border-l border-outline px-2 text-body-sm text-on-surface-variant first-of-type:border-l-0 first-of-type:rounded-l-md last:rounded-r-md hover:text-on-surface has-checked:bg-surface-container-high has-checked:font-medium has-checked:text-on-surface has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring"
         >
           <input
             type="radio"

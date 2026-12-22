@@ -162,7 +162,7 @@ describe("RentalPaymentPanel", () => {
     );
     const receipt = screen.getByRole("region", { name: /receipt/i });
     expect(within(receipt).getByText("450 ETB")).toBeInTheDocument();
-    expect(within(receipt).getByText(/jan 1, 2099/i)).toBeInTheDocument();
+    expect(within(receipt).getByText(/1 jan 2099/i)).toBeInTheDocument();
     expect(within(receipt).getByText("abc123")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /pay|try again/i })).not.toBeInTheDocument();
   });

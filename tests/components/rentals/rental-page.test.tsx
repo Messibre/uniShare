@@ -159,8 +159,8 @@ describe("rental page return time", () => {
     signIn("owner_1");
     renderWithProviders(<RentalDetailPage />);
     expect(await screen.findByText("Returned")).toBeInTheDocument();
-    expect(screen.getByText(/Jan 11, 2099/)).toBeInTheDocument();
-    expect(screen.getByText(/Jan 12, 2099/)).toBeInTheDocument();
+    expect(screen.getByText(/11 Jan 2099/)).toBeInTheDocument();
+    expect(screen.getByText(/12 Jan 2099/)).toBeInTheDocument();
   });
 
   it("shows no return time before the item comes back", async () => {

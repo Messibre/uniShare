@@ -3,9 +3,13 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, ShieldAlert } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
+import { ErrorState } from "@/components/shared/States";
+import { StatusLabel } from "@/components/shared/StatusLabel";
 import { buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SUPPORT_EMAIL } from "@/lib/site";
+import { cn } from "@/lib/utils";
 
 type IdentityStatus = {
   enabled: boolean;
@@ -17,14 +21,14 @@ type IdentityStatus = {
 
 // The callback redirects back with ?fayda=<outcome>.
 const OUTCOMES = {
-  success: { ok: true, text: "Your identity is verified with Fayda." },
-  failed: { ok: false, text: "Verification did not complete. Nothing was changed. Please try again." },
-  cancelled: { ok: false, text: "You cancelled verification at Fayda. Nothing was changed." },
+  success: { ok: true, text: "You are verified with Fayda." },
+  failed: { ok: false, text: "Verification did not complete. Nothing changed. Try again." },
+  cancelled: { ok: false, text: "You cancelled verification at Fayda. Nothing changed." },
   duplicate: {
     ok: false,
-    text: "This Fayda identity is already linked to another UniShare account. One national ID can verify only one account. Contact support if this is a mistake.",
+    text: "This Fayda identity already belongs to another UniShare account. One national ID verifies one account. Contact support if this is a mistake.",
   },
-  busy: { ok: false, text: "Too many verification attempts. Wait a few minutes and try again." },
+  busy: { ok: false, text: "Too many attempts. Wait a few minutes, then try again." },
   revoked: { ok: false, text: "Your verification was removed by an admin. Contact support." },
 } as const;
 
@@ -50,60 +54,68 @@ export function FaydaVerification() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [searchParams, pathname, router]);
 
-  const { data: status } = useQuery({
+  const {
+    data: status,
+    isPending,
+    isError,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["identity", "status"],
     queryFn: () => apiClient<IdentityStatus>("/identity/status"),
   });
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {outcome && (
         <p
           role="status"
-          className={`rounded-lg border p-3 text-body-sm font-medium ${
+          className={cn(
+            "rounded-lg border px-4 py-3 text-body-sm",
             OUTCOMES[outcome].ok
-              ? "border-success/30 bg-success/10 text-success"
-              : "border-error/30 bg-error/10 text-error"
-          }`}
+              ? "border-success/50 bg-success/8"
+              : "border-error/50 bg-error/8",
+          )}
         >
           {OUTCOMES[outcome].text}
         </p>
       )}
+      {isPending && <Skeleton className="h-6 w-56" />}
+      {isError && (
+        <ErrorState
+          title="Your verification status didn't load"
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      )}
       {status && (
-        <p className="inline-flex items-center gap-2 text-body-sm text-on-surface">
-          {status.verified ? (
-            <BadgeCheck className="h-4 w-4 text-success" aria-hidden="true" />
-          ) : (
-            <ShieldAlert className="h-4 w-4 text-warning" aria-hidden="true" />
-          )}
-          {status.label}
-        </p>
+        <div>
+          <StatusLabel
+            label={status.label}
+            tone={status.verified ? "good" : status.revoked ? "problem" : "waiting"}
+            className="text-body-md whitespace-normal"
+          />
+          <p className="mt-1 text-pretty text-on-surface-variant">{explain(status)}</p>
+        </div>
       )}
       {/* FAY-15: only an admin can restore a removed verification. */}
-      {status?.revoked && (
-        <p className="text-body-sm text-on-surface-variant">
-          An admin removed your verification. Contact support to restore it.
-        </p>
-      )}
       {status && !status.verified && !status.revoked && status.enabled && (
-        <>
-          <p className="text-body-sm text-on-surface-variant">
-            Verify once with your Fayda national ID to list items and request rentals. You sign
-            in on Fayda&apos;s own pages. UniShare keeps only the identifier Fayda gives it, not
-            your photo, address or birth date.
-          </p>
-          {/* A real link: the start route redirects the whole page to Fayda. */}
-          <a href="/api/v1/identity/fayda/start" className={buttonVariants()}>
-            Verify with Fayda
-          </a>
-        </>
-      )}
-      {status && !status.verified && !status.revoked && !status.enabled && (
-        <p className="text-body-sm text-on-surface-variant">
-          For now an admin verifies accounts. You can list items and request rentals once
-          verified.
-        </p>
+        // A real link: the start route redirects the whole page to Fayda.
+        <a href="/api/v1/identity/fayda/start" className={buttonVariants()}>
+          Verify with Fayda
+        </a>
       )}
     </div>
   );
+}
+
+const SUPPORT = <a href={`mailto:${SUPPORT_EMAIL}`}>contact support</a>;
+
+function explain({ verified, revoked, enabled }: IdentityStatus) {
+  if (verified) return "You can rent and list items.";
+  if (revoked) return <>You can&apos;t rent or list now. To restore it, {SUPPORT}.</>;
+  if (enabled) {
+    return "Verify once with your Fayda national ID. You sign in on Fayda's own pages. UniShare keeps only the identifier Fayda gives it, not your photo, address or birth date.";
+  }
+  return <>For now an admin verifies accounts by hand. If you wait long, {SUPPORT}.</>;
 }

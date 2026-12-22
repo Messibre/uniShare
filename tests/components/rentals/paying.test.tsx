@@ -14,7 +14,9 @@ vi.mock("@/lib/api-client", async () => {
 import { apiClient, ApiError } from "@/lib/api-client";
 const mockedApiClient = vi.mocked(apiClient);
 
-import { RentalPaymentPanel } from "@/components/rentals/RentalPaymentPanel";
+import { MoneyReceipt } from "@/components/rentals/MoneyReceipt";
+import { rentalTurn } from "@/components/rentals/turn";
+import { TurnPanel } from "@/components/rentals/TurnPanel";
 
 const NOW = new Date("2099-01-01T12:00:00Z");
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
@@ -63,10 +65,16 @@ function rental(overrides: Partial<Rental> = {}): Rental {
 }
 
 function renderPanel(r: Rental, { isRenter = true } = {}) {
-  return renderWithProviders(<RentalPaymentPanel rental={r} isRenter={isRenter} />);
+  const turn = rentalTurn(r, { id: isRenter ? "renter_1" : "owner_1" });
+  return renderWithProviders(
+    <>
+      <TurnPanel rental={r} turn={turn} answer={null} now={Date.now()} />
+      <MoneyReceipt rental={r} turn={turn} />
+    </>,
+  );
 }
 
-describe("RentalPaymentPanel", () => {
+describe("paying on the rental page", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
@@ -81,12 +89,12 @@ describe("RentalPaymentPanel", () => {
 
   it("breaks the price down and says how long the renter has to pay", () => {
     renderPanel(rental());
-    expect(screen.getByText("2 days × 200 ETB")).toBeInTheDocument();
-    expect(screen.getByText("Refundable deposit")).toBeInTheDocument();
+    expect(screen.getByText("Rent, 2 days at 200 ETB")).toBeInTheDocument();
+    expect(screen.getByText("Deposit")).toBeInTheDocument();
     expect(screen.getByText(/not paid/i)).toBeInTheDocument();
-    expect(screen.getByText(/pay within 20 minutes/i)).toBeInTheDocument();
+    expect(screen.getByText("20 minutes left")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pay 450 ETB with Chapa" })).toBeEnabled();
-    expect(screen.getByText(/you will leave unishare to pay/i)).toBeInTheDocument();
+    expect(screen.getByText(/you leave unishare to pay/i)).toBeInTheDocument();
   });
 
   it("shows amounts with thousands separators and santim", () => {
@@ -96,7 +104,7 @@ describe("RentalPaymentPanel", () => {
         item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 1250.25, deposit: 50 },
       }),
     );
-    expect(screen.getByText("2 days × 1,250.25 ETB")).toBeInTheDocument();
+    expect(screen.getByText("Rent, 2 days at 1,250.25 ETB")).toBeInTheDocument();
     expect(screen.getByText("2,500.50 ETB")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pay 2,550.50 ETB with Chapa" })).toBeEnabled();
   });
@@ -109,12 +117,13 @@ describe("RentalPaymentPanel", () => {
         item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 19.99, deposit: 0.01 },
       }),
     );
-    expect(screen.getByText("2 days × 19.99 ETB")).toBeInTheDocument();
+    expect(screen.getByText("Rent, 2 days at 19.99 ETB")).toBeInTheDocument();
   });
 
   it("counts down in hours and gives the time of the deadline", () => {
     renderPanel(rental({ holdExpiresAt: minutesAhead(9 * 60 + 5) }));
-    expect(screen.getByText(/pay within 9 hours 5 minutes \(by .*\)/i)).toBeInTheDocument();
+    expect(screen.getByText("9 hours 5 minutes left")).toBeInTheDocument();
+    expect(screen.getByText("Tomorrow, 00:05")).toBeInTheDocument();
   });
 
   it("releases the dates and offers no pay button once the hold ends", () => {
@@ -125,7 +134,7 @@ describe("RentalPaymentPanel", () => {
 
   it("tells the renter they wait for the owner, with nothing to pay yet", () => {
     renderPanel(rental({ status: "REQUESTED", holdExpiresAt: null }));
-    expect(screen.getByText(/waiting for the owner/i)).toBeInTheDocument();
+    expect(screen.getByText(/waiting for the owner|waiting for .* to answer/i)).toBeInTheDocument();
     expect(screen.getByText(/nothing to pay yet/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
   });
@@ -137,16 +146,16 @@ describe("RentalPaymentPanel", () => {
       }),
     );
     expect(screen.getByText(/payment failed/i)).toBeInTheDocument();
-    expect(screen.getByText(/you cancelled the payment on chapa/i)).toBeInTheDocument();
+    expect(screen.getByText(/the payment was cancelled on chapa/i)).toBeInTheDocument();
     expect(screen.getByText(/abc123/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /try again/i })).toBeEnabled();
   });
 
   it("lets the renter go back to a checkout that is still open", () => {
     renderPanel(rental({ payments: [payment({ status: "PENDING" })] }));
-    expect(screen.getByText(/waiting for payment/i)).toBeInTheDocument();
+    expect(screen.getByText(/checkout opened, not finished/i)).toBeInTheDocument();
     // An open checkout does not extend the hold.
-    expect(screen.getByText(/pay within 20 minutes/i)).toBeInTheDocument();
+    expect(screen.getByText("20 minutes left")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /continue to chapa/i })).toBeEnabled();
   });
 
@@ -160,10 +169,10 @@ describe("RentalPaymentPanel", () => {
         ],
       }),
     );
-    const receipt = screen.getByRole("region", { name: /receipt/i });
-    expect(within(receipt).getByText("450 ETB")).toBeInTheDocument();
+    const receipt = screen.getByRole("region", { name: "Money" });
+    expect(within(receipt).getAllByText("450 ETB")).toHaveLength(2);
     expect(within(receipt).getByText(/1 jan 2099/i)).toBeInTheDocument();
-    expect(within(receipt).getByText("abc123")).toBeInTheDocument();
+    expect(within(receipt).getByText(/abc123/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /pay|try again/i })).not.toBeInTheDocument();
   });
 
@@ -171,7 +180,7 @@ describe("RentalPaymentPanel", () => {
     renderPanel(
       rental({ status: "CANCELLED", payments: [payment({ status: "NEEDS_REFUND" })] }),
     );
-    expect(screen.getByText(/refund due/i)).toBeInTheDocument();
+    expect(screen.getByText(/refund owed to you/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
   });
 
@@ -184,10 +193,10 @@ describe("RentalPaymentPanel", () => {
   it("shows an unverified renter how to get verified instead of a pay button", () => {
     useAuthStore.setState({ user: { ...renter, isIdVerified: false } });
     renderPanel(rental());
-    expect(screen.getByText(/your id is not verified/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /verification status/i })).toHaveAttribute(
+    expect(screen.getByText(/your account is not verified/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /get verified/i })).toHaveAttribute(
       "href",
-      "/settings",
+      "/profile#verification",
     );
     expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
   });
@@ -197,12 +206,12 @@ describe("RentalPaymentPanel", () => {
     renderPanel(rental());
     expect(screen.getByRole("link", { name: /fix your phone number/i })).toHaveAttribute(
       "href",
-      "/settings",
+      "/profile#details",
     );
     expect(screen.getByRole("button", { name: /pay 450 etb/i })).toBeEnabled();
   });
 
-  it("points to Settings when Chapa rejects the account's contact details", async () => {
+  it("points to the profile when Chapa rejects the account's contact details", async () => {
     mockedApiClient.mockRejectedValueOnce(
       new ApiError(422, "Chapa did not accept the phone number or email on your account.", {
         code: "CONTACT_INVALID",
@@ -216,7 +225,7 @@ describe("RentalPaymentPanel", () => {
     expect(alert).toHaveTextContent(/did not accept the phone number/i);
     expect(within(alert).getByRole("link", { name: /update your phone/i })).toHaveAttribute(
       "href",
-      "/settings",
+      "/profile#details",
     );
   });
 
@@ -230,6 +239,6 @@ describe("RentalPaymentPanel", () => {
     renderPanel(rental());
 
     await user.click(screen.getByRole("button", { name: /pay 450 etb/i }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/your id is not verified/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/your account is not verified/i);
   });
 });

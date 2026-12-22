@@ -101,6 +101,21 @@ describe("GET /api/rentals/[id]", () => {
     expect(res.status).toBe(200);
   });
 
+  it("sends the refunds without who sent them or the bank reference", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "renter_1", role: "STUDENT" } as any);
+    mockedFindUnique.mockResolvedValue(baseRental as any);
+    await GET(makeRequest("/api/rentals/rental_1"), ctx({ id: "rental_1" }));
+    const { include } = mockedFindUnique.mock.lastCall![0] as any;
+    expect(Object.keys(include.refunds.select).sort()).toEqual([
+      "amount",
+      "createdAt",
+      "id",
+      "reason",
+      "sentAt",
+      "status",
+    ]);
+  });
+
   it("allows the owner to view the rental", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "owner_1",

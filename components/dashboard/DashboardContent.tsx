@@ -1,346 +1,242 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo } from "react";
-import {
-  PlusCircle,
-  Package,
-  Wallet,
-  Clock,
-  ShoppingBag,
-  CheckCircle2,
-  TrendingUp,
-  ArrowRight,
-  Banknote,
-  HandCoins,
-} from "lucide-react";
-import { useAuthStore } from "@/lib/stores/auth-store";
-import { useRentals, type Rental } from "@/lib/hooks/useRentals";
-import { ownerStats as countOwner, renterStats as countRenter } from "@/lib/rentals/dashboard";
+import Link from "next/link";
+import { dueText } from "@/components/rentals/due";
+import { useNow } from "@/components/rentals/use-now";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { EmptyState, ErrorState } from "@/components/shared/States";
+import { LinkButton } from "@/components/rentals/LinkButton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useItems } from "@/lib/hooks/useItems";
 import { useEarnings } from "@/lib/hooks/usePayouts";
-import { getInitials } from "@/lib/utils/format";
-import { addMoney, formatMoney } from "@/lib/money";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
+import { useRentals } from "@/lib/hooks/useRentals";
+import { useAuthStore } from "@/lib/stores/auth-store";
 import { ROUTES } from "@/lib/utils/constants";
-import { StatCard } from "./StatCard";
-import { RentalCard } from "./RentalCard";
-import { OwnedItemCard } from "./OwnedItemCard";
+import { ActionRow } from "./ActionRow";
+import { BoardSkeleton, NeedsSkeleton, RowsSkeleton } from "./DashboardSkeleton";
+import { EarningsSlip } from "./EarningsSlip";
+import { Listings } from "./Listings";
+import { sortRentals, type Row } from "./needs";
+import { PastRentals } from "./PastRentals";
+import { RentalBoard } from "./RentalBoard";
+
+const LIMIT = 100;
 
 export function DashboardContent() {
-  const { user } = useAuthStore();
-  // One list per side, so each tab counts only the viewer's own role.
-  const { data: bookedData } = useRentals({ as: "renter", limit: 50 });
-  const { data: incomingData } = useRentals({ as: "owner", limit: 50 });
-  const { data: itemsData } = useItems({ mine: true, limit: 50 });
-  const { data: earnings } = useEarnings();
+  const user = useAuthStore((s) => s.user);
+  const now = useNow();
+  // One list per side, so each shows only the viewer's own role.
+  const booked = useRentals({ as: "renter", limit: LIMIT });
+  const incoming = useRentals({ as: "owner", limit: LIMIT });
+  const items = useItems({ mine: true, limit: 50 });
+  const earnings = useEarnings();
 
-  const booked = useMemo(() => bookedData?.rentals ?? [], [bookedData]);
-  const incoming = useMemo(() => incomingData?.rentals ?? [], [incomingData]);
-  const ownedItems = useMemo(() => itemsData?.items ?? [], [itemsData]);
-  const userId = user?.id ?? "";
+  const mine = useMemo(
+    () => (user ? sortRentals(booked.data?.rentals ?? [], user, now) : null),
+    [booked.data, user, now],
+  );
+  const theirs = useMemo(
+    () => (user ? sortRentals(incoming.data?.rentals ?? [], user, now) : null),
+    [incoming.data, user, now],
+  );
 
-  const renterStats = useMemo(() => countRenter(booked, userId), [booked, userId]);
-  const requests = useMemo(() => countOwner(incoming, userId).requests, [incoming, userId]);
+  const rentalsLoading = !user || booked.isPending || incoming.isPending;
+  const rentalsFailed = booked.isError || incoming.isError;
+  const listed = items.data?.items ?? [];
+  const earned = (earnings.data?.earnings.owed ?? 0) + (earnings.data?.earnings.paid ?? 0);
+  const isNew =
+    !rentalsLoading &&
+    !rentalsFailed &&
+    items.isSuccess &&
+    booked.data?.rentals.length === 0 &&
+    incoming.data?.rentals.length === 0 &&
+    listed.length === 0 &&
+    !earnings.isPending &&
+    earned === 0;
 
-  const ownerStats = useMemo(() => {
-    const listed = ownedItems.length;
-    const published = ownedItems.filter((i) => i.listingStatus === "PUBLISHED");
-    const available = published.length;
-    const dailyIncome = addMoney(...published.map((i) => i.pricePerDay));
-    return { listed, available, dailyIncome };
-  }, [ownedItems]);
+  if (isNew) return <FirstStep verified={user!.isIdVerified} />;
 
-  const firstName = user?.fullName?.split(" ")[0] || "there";
+  const due = (r: Row) => r.turn.due?.at.getTime() ?? Infinity;
+  const needs = [...(mine?.needs ?? []), ...(theirs?.needs ?? [])].sort((a, b) => due(a) - due(b));
+  const open = [...(mine?.open ?? []), ...(theirs?.open ?? [])];
+  const past = [...(mine?.past ?? []), ...(theirs?.past ?? [])].sort(
+    (a, b) => Date.parse(b.rental.updatedAt) - Date.parse(a.rental.updatedAt),
+  );
+  const next = open
+    .filter((r) => !needs.includes(r) && due(r) > now && due(r) < Infinity)
+    .sort((a, b) => due(a) - due(b))[0];
+  const hidden =
+    Math.max(0, (booked.data?.pagination?.total ?? 0) - LIMIT) +
+    Math.max(0, (incoming.data?.pagination?.total ?? 0) - LIMIT);
+  const retryRentals = () => {
+    if (booked.isError) void booked.refetch();
+    if (incoming.isError) void incoming.refetch();
+  };
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <header className="flex flex-col gap-5 rounded-3xl border border-outline-variant bg-surface-container-low p-6 sm:flex-row sm:items-center sm:justify-between lg:p-8">
-        <div className="flex items-center gap-4">
-          <span
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary text-title-lg font-semibold text-on-primary"
-            aria-hidden="true"
-          >
-            {user?.fullName ? getInitials(user.fullName) : "U"}
-          </span>
-          <div className="space-y-1">
-            <h1 className="text-h2 font-semibold text-on-surface text-pretty">
-              Welcome back, {firstName}
-            </h1>
-            <p className="text-body-sm text-on-surface-variant">
-              Track your rentals and listings in one place.
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-3">
-          <Button
-            variant="outline"
-            render={<Link href={ROUTES.ITEMS}>Browse items</Link>}
-            className="border-outline-variant text-on-surface hover:bg-surface-container"
+    <>
+      <PageHeader
+        title="Dashboard"
+        actions={
+          <>
+            <LinkButton href={ROUTES.ITEMS} variant="outline">Browse gear</LinkButton>
+            <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">List an item</LinkButton>
+          </>
+        }
+      />
+
+      <div className="space-y-14">
+        {rentalsFailed && !rentalsLoading ? (
+          <ErrorState
+            title="Your rentals didn't load"
+            description="Something may need you, but we can't see it now. Check your connection, then try again."
+            onRetry={retryRentals}
+            retrying={booked.isFetching || incoming.isFetching}
           />
-          <Button
-            render={
-              <Link href={ROUTES.CREATE_ITEM}>
-                <PlusCircle className="mr-2 h-4 w-4" aria-hidden="true" />
-                List an item
-              </Link>
-            }
-            className="bg-primary-container text-on-primary-container hover:bg-primary-container/90"
-          />
-        </div>
-      </header>
-
-      {/* Needs attention */}
-      {renterStats.awaitingPayment > 0 || requests > 0 ? (
-        <section
-          aria-labelledby="attention-heading"
-          className="flex flex-col gap-3 rounded-xl border border-warning/30 bg-warning/10 p-5 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex items-start gap-3">
-            <Clock
-              className="mt-0.5 h-5 w-5 shrink-0 text-warning"
-              aria-hidden="true"
-            />
-            <div>
-              <h2
-                id="attention-heading"
-                className="text-body-md font-semibold text-on-surface"
-              >
-                Needs your attention
-              </h2>
-              {renterStats.awaitingPayment > 0 && (
-                <p className="text-body-sm text-on-surface-variant">
-                  {plural(renterStats.awaitingPayment, "approved booking")} to pay
-                  before the hold ends.
+        ) : (
+          <>
+            <section aria-labelledby="needs">
+              <h2 id="needs">Needs you now</h2>
+              {rentalsLoading ? (
+                <NeedsSkeleton />
+              ) : needs.length > 0 ? (
+                <ul className="mt-3 divide-y divide-outline border-y border-outline">
+                  {needs.map((row, i) => (
+                    <ActionRow key={row.rental.id} row={row} now={now} first={i === 0} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-on-surface-variant">
+                  Nothing right now.
+                  {next && (
+                    <>
+                      {" "}
+                      Next: <Link href={`/rentals/${next.rental.id}`}>{next.turn.headline}</Link>,{" "}
+                      {next.rental.item?.name},{" "}
+                      {dueText(next.turn.due!, now).left.replace(/^./, (c) => c.toLowerCase())}.
+                    </>
+                  )}
                 </p>
               )}
-              {requests > 0 && (
-                <p className="text-body-sm text-on-surface-variant">
-                  {plural(requests, "request")} for your items to approve or
-                  decline within 24 hours.
-                </p>
+            </section>
+
+            <section aria-labelledby="open">
+              <h2 id="open">Open rentals</h2>
+              {rentalsLoading ? (
+                <BoardSkeleton />
+              ) : (
+                <div className="mt-3">
+                  <RentalBoard
+                    now={now}
+                    groups={[
+                      {
+                        title: "You rent from others",
+                        rows: mine!.open,
+                        empty: (
+                          <>
+                            You are not renting anything now.{" "}
+                            <Link href={ROUTES.ITEMS}>Find something</Link>
+                          </>
+                        ),
+                      },
+                      {
+                        title: "Others rent from you",
+                        rows: theirs!.open,
+                        empty:
+                          listed.length > 0
+                            ? "Nobody asked for your items yet. Requests appear here."
+                            : "You list nothing yet, so nobody can ask.",
+                      },
+                    ]}
+                  />
+                </div>
               )}
-            </div>
-          </div>
-        </section>
-      ) : null}
+            </section>
+          </>
+        )}
 
-      <Tabs defaultValue="renter" className="flex w-full flex-col">
-        <TabsList className="grid w-full max-w-md grid-cols-2 bg-surface-container-low">
-          <TabsTrigger value="renter">As renter</TabsTrigger>
-          <TabsTrigger value="owner">As owner</TabsTrigger>
-        </TabsList>
-
-        {/* RENTER TAB */}
-        <TabsContent value="renter" className="mt-6 space-y-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <StatCard
-              label="Active rentals"
-              value={String(renterStats.active)}
-              hint="Paid or in progress"
-              icon={Package}
-            />
-            <StatCard
-              label="Awaiting payment"
-              value={String(renterStats.awaitingPayment)}
-              hint={
-                renterStats.awaitingOwner > 0
-                  ? `${renterStats.awaitingOwner} more waiting for the owner`
-                  : "Approved, needs your payment"
-              }
-              icon={Clock}
-              accent={renterStats.awaitingPayment > 0}
-            />
-            <StatCard
-              label="Total spent"
-              value={formatMoney(renterStats.spent)}
-              hint="Paid bookings, refunds excluded"
-              icon={Wallet}
-            />
-          </div>
-
-          <div className="flex items-center justify-between">
-            <h2 className="text-title-md font-semibold text-on-surface">
-              Your rentals
-            </h2>
-          </div>
-
-          {booked.length === 0 ? (
-            <EmptyState
-              icon={ShoppingBag}
-              title="No rentals yet"
-              description="Browse the catalog and book your first item from a fellow student."
-              actionHref={ROUTES.ITEMS}
-              actionLabel="Browse items"
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {booked.map((rental) => (
-                <RentalCardFor key={rental.id} rental={rental} side="renter" />
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        {/* OWNER TAB */}
-        <TabsContent value="owner" className="mt-6 space-y-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <StatCard
-              label="Items listed"
-              value={String(ownerStats.listed)}
-              hint="Your catalog"
-              icon={Package}
-            />
-            <StatCard
-              label="Available now"
-              value={String(ownerStats.available)}
-              hint="Ready to rent"
-              icon={CheckCircle2}
-            />
-            <StatCard
-              label="Daily earning potential"
-              value={formatMoney(ownerStats.dailyIncome)}
-              hint="If all available items rent"
-              icon={TrendingUp}
-            />
-          </div>
-
-          {earnings && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <StatCard
-                  label="Owed to you"
-                  value={formatMoney(earnings.earnings.owed)}
-                  hint="Completed rentals, after the 10% commission"
-                  icon={HandCoins}
-                />
-                <StatCard
-                  label="Paid to you"
-                  value={formatMoney(earnings.earnings.paid)}
-                  hint="Sent in the weekly payouts"
-                  icon={Banknote}
-                />
-              </div>
-              {!earnings.hasAccount && earnings.earnings.owed > 0 && (
-                <p className="text-body-sm text-on-surface-variant">
-                  Add a payout account in{" "}
-                  <Link href={ROUTES.SETTINGS} className="font-medium text-primary hover:underline">
-                    Settings
-                  </Link>{" "}
-                  so we can send you what you are owed.
-                </p>
-              )}
-            </div>
-          )}
-
-          {incoming.length > 0 && (
-            <>
-              <h2 className="text-title-md font-semibold text-on-surface">
-                Requests and bookings for your items
-              </h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {incoming.map((rental) => (
-                  <RentalCardFor key={rental.id} rental={rental} side="owner" />
-                ))}
-              </div>
-            </>
-          )}
-
-          <div className="flex items-center justify-between">
-            <h2 className="text-title-md font-semibold text-on-surface">
+        <div className="grid grid-cols-1 items-start gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <section aria-labelledby="listings">
+            <h2 id="listings" className="mb-3">
               Your listings
             </h2>
-            {ownedItems.length > 0 ? (
-              <Link
-                href={ROUTES.CREATE_ITEM}
-                className="inline-flex items-center gap-1 text-label-lg font-medium text-primary hover:underline"
-              >
-                Add another
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            ) : null}
-          </div>
+            {items.isPending ? (
+              <RowsSkeleton />
+            ) : items.isError ? (
+              <ErrorState
+                title="Your listings didn't load"
+                onRetry={() => void items.refetch()}
+                retrying={items.isFetching}
+              />
+            ) : listed.length > 0 ? (
+              <Listings items={listed} />
+            ) : (
+              <EmptyState
+                title="You list nothing yet"
+                description="You set the price and the deposit, and you say yes to each request."
+                action={
+                  <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">List an item</LinkButton>
+                }
+              />
+            )}
+          </section>
 
-          {ownedItems.length === 0 ? (
-            <EmptyState
-              icon={Package}
-              title="You haven't listed anything yet"
-              description="Turn the gear you already own into income. Listing takes less than a minute."
-              actionHref={ROUTES.CREATE_ITEM}
-              actionLabel="List an item"
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {ownedItems.map((item) => (
-                <OwnedItemCard
-                  key={item.id}
-                  id={item.id}
-                  name={item.name}
-                  category={item.category}
-                  pricePerDay={item.pricePerDay}
-                  listingStatus={item.listingStatus}
-                  imageUrl={item.imageUrl}
-                />
-              ))}
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
-    </div>
+          <section aria-labelledby="earnings">
+            <h2 id="earnings" className="mb-3">
+              Earnings
+            </h2>
+            {earnings.isPending ? (
+              <div className="space-y-4 border-y border-input py-4">
+                <Skeleton className="h-6 w-full" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+            ) : earnings.isError ? (
+              <ErrorState
+                title="Your earnings didn't load"
+                onRetry={() => void earnings.refetch()}
+                retrying={earnings.isFetching}
+              />
+            ) : (
+              <EarningsSlip {...earnings.data} />
+            )}
+          </section>
+        </div>
+
+        {!rentalsLoading && !rentalsFailed && <PastRentals rows={past} hidden={hidden} />}
+      </div>
+    </>
   );
 }
 
-function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
-function RentalCardFor({ rental, side }: { rental: Rental; side: "renter" | "owner" }) {
+/** Someone with no rentals and no listings: the one step that gets them going. */
+function FirstStep({ verified }: { verified: boolean }) {
   return (
-    <RentalCard
-      id={rental.id}
-      status={rental.status}
-      startDate={rental.startDate}
-      endDate={rental.endDate}
-      totalPrice={rental.totalPrice}
-      createdAt={rental.createdAt}
-      holdExpiresAt={rental.holdExpiresAt}
-      item={rental.item}
-      side={side}
-    />
-  );
-}
-
-function EmptyState({
-  icon: Icon,
-  title,
-  description,
-  actionHref,
-  actionLabel,
-}: {
-  icon: typeof Package;
-  title: string;
-  description: string;
-  actionHref: string;
-  actionLabel: string;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-outline-variant bg-surface-container-low px-6 py-16 text-center">
-      <span
-        className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-surface-container text-on-surface-variant"
-        aria-hidden="true"
-      >
-        <Icon className="h-6 w-6" />
-      </span>
-      <h3 className="text-body-lg font-semibold text-on-surface">{title}</h3>
-      <p className="mt-1 max-w-sm text-body-sm text-on-surface-variant text-pretty">
-        {description}
-      </p>
-      <Button
-        render={<Link href={actionHref}>{actionLabel}</Link>}
-        className="mt-5 bg-primary-container text-on-primary-container hover:bg-primary-container/90"
-      />
-    </div>
+    <>
+      <PageHeader title="Dashboard" />
+      {verified ? (
+        <EmptyState
+          title="Find something to rent"
+          description="Ask for the days you need. It costs nothing until the owner says yes. Your rentals then appear here."
+          action={
+            <>
+              <LinkButton href={ROUTES.ITEMS}>Browse gear</LinkButton>
+              <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">List an item</LinkButton>
+            </>
+          }
+        />
+      ) : (
+        <EmptyState
+          title="Get your account verified first"
+          description="Only verified people can rent or list here. You can look around while you wait."
+          action={
+            <>
+              <LinkButton href={`${ROUTES.PROFILE}#verification`}>Get verified</LinkButton>
+              <LinkButton href={ROUTES.ITEMS} variant="outline">Browse gear</LinkButton>
+            </>
+          }
+        />
+      )}
+    </>
   );
 }

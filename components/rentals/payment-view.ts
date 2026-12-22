@@ -1,5 +1,6 @@
+import { COMMISSION_BASIS_POINTS } from "@/lib/commission";
 import type { Payment, Rental } from "@/lib/hooks/useRentals";
-import { moneyEquals, rentalPrice } from "@/lib/money";
+import { addMoney, multiplyMoney, percentOf, rentAndDeposit } from "@/lib/money";
 import { respondBy } from "@/lib/rentals/transitions";
 
 /** What the renter needs to know about paying for one rental. */
@@ -39,7 +40,7 @@ export function paymentView(
 }
 
 const FAILURE_REASONS: Record<string, string> = {
-  cancelled: "You cancelled the payment on Chapa.",
+  cancelled: "The payment was cancelled on Chapa.",
   failed: "Chapa could not take the payment.",
 };
 
@@ -68,16 +69,49 @@ export function timeLeft(deadline: Date, now: number) {
   return minutes === 0 ? plural(hours, "hour") : `${plural(hours, "hour")} ${plural(minutes, "minute")}`;
 }
 
-/** `days x price` when the stored total still matches the item's prices. */
-export function priceBreakdown(
-  rental: Pick<Rental, "startDate" | "endDate" | "totalPrice" | "item">,
-) {
-  if (!rental.item) return null;
-  const days = Math.ceil(
-    (Date.parse(rental.endDate) - Date.parse(rental.startDate)) / 86_400_000,
+export type Price = {
+  days: number;
+  /** Null when the price per day is no longer known. */
+  pricePerDay: number | null;
+  rent: number | null;
+  deposit: number | null;
+  total: number;
+};
+
+/**
+ * What the rental costs. A payment stored its own rent and deposit, so those
+ * win; before payment they come from the item's prices, as long as those
+ * still add up to the total the renter was shown.
+ */
+export function priceOf(
+  rental: Pick<Rental, "startDate" | "endDate" | "totalPrice" | "item" | "payments">,
+): Price {
+  const days = Math.max(
+    1,
+    Math.ceil((Date.parse(rental.endDate) - Date.parse(rental.startDate)) / 86_400_000),
   );
-  const { subtotal, deposit, total } = rentalPrice(rental.item, days);
-  // The owner may have changed the price since the booking.
-  if (!moneyEquals(total, rental.totalPrice)) return null;
-  return { days, pricePerDay: rental.item.pricePerDay, subtotal, deposit };
+  const total = rental.totalPrice;
+  const paid = rental.payments?.find(
+    (p) => (p.status === "SUCCESS" || p.status === "NEEDS_REFUND") && p.rentAmount != null,
+  );
+  const parts = paid
+    ? { rent: paid.rentAmount!, deposit: paid.depositAmount ?? 0 }
+    : rental.item
+      ? rentAndDeposit({
+          startDate: new Date(rental.startDate),
+          endDate: new Date(rental.endDate),
+          totalPrice: total,
+          item: rental.item,
+        })
+      : null;
+  if (!parts) return { days, pricePerDay: null, rent: null, deposit: null, total };
+  const perDay = rental.item?.pricePerDay ?? null;
+  const known = perDay !== null && multiplyMoney(perDay, days) === parts.rent;
+  return { days, pricePerDay: known ? perDay : null, ...parts, total };
+}
+
+/** What the owner earns from a completed rental's rent, after the commission. */
+export function ownerShare(rent: number) {
+  const commission = percentOf(rent, COMMISSION_BASIS_POINTS);
+  return { commission, earns: addMoney(rent, -commission) };
 }

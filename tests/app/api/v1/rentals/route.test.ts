@@ -372,6 +372,15 @@ describe("GET /api/rentals", () => {
     });
   });
 
+  it("lists open reviews and refunds, without the notes people wrote", async () => {
+    mockedRentalFindMany.mockResolvedValue([]);
+    mockedRentalCount.mockResolvedValue(0);
+    await GET(makeRequest("/api/rentals", { headers: { "x-user-id": "u1" } }));
+    const { include } = mockedRentalFindMany.mock.lastCall![0] as any;
+    expect(include.disputes.select).toEqual({ kind: true, status: true });
+    expect(include.refunds.select).toEqual({ amount: true, reason: true, status: true });
+  });
+
   it("clamps limit to a maximum of 100", async () => {
     mockedRentalFindMany.mockResolvedValue([]);
     mockedRentalCount.mockResolvedValue(0);

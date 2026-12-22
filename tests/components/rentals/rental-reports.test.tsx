@@ -3,6 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/tests/helpers/render";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { addDays, todayKey } from "@/lib/utils/calendar";
 
 vi.mock("@/lib/api-client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api-client")>("@/lib/api-client");
@@ -72,7 +73,7 @@ describe("rental page after payment", () => {
 
     serve({ status: "AWAITING_PAYMENT", holdExpiresAt: new Date(Date.now() + HOUR).toISOString(), owner: { ...base.owner, phone: null } });
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByText(/phone number shows once the booking is paid/i)).toBeInTheDocument();
+    expect(await screen.findByText(/phone number shows once the rental is paid/i)).toBeInTheDocument();
   });
 
   it("lets either side report a no-show with new dates from the start day", async () => {
@@ -80,12 +81,17 @@ describe("rental page after payment", () => {
     serve({});
     const user = userEvent.setup();
     renderWithProviders(<RentalDetailPage />);
-    await user.click(await screen.findByRole("button", { name: /report no-show/i }));
-    await user.type(screen.getByLabelText(/new start date/i), "2099-02-01");
-    await user.click(screen.getByRole("button", { name: /reschedule/i }));
+    await user.click(await screen.findByRole("button", { name: /report a no-show/i }));
+    // The calendar opens on tomorrow's month: pick a day in the next one.
+    const next = new Date(`${addDays(todayKey(), 1).slice(0, 7)}-15T00:00:00.000Z`);
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    const name = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    await user.click(await screen.findByRole("button", { name: "Next month" }));
+    await user.click(await screen.findByRole("button", { name: new RegExp(name.format(next)) }));
+    await user.click(screen.getByRole("button", { name: /move the days/i }));
     await waitFor(() =>
       expect(reportsSent()).toEqual([
-        { type: "NO_SHOW", newStartDate: "2099-02-01T00:00:00.000Z", note: undefined },
+        { type: "NO_SHOW", newStartDate: next.toISOString(), note: undefined },
       ]),
     );
   });
@@ -94,7 +100,7 @@ describe("rental page after payment", () => {
     serve({ rescheduledAt: ago(24 * HOUR) });
     const user = userEvent.setup();
     renderWithProviders(<RentalDetailPage />);
-    await user.click(await screen.findByRole("button", { name: /report no-show/i }));
+    await user.click(await screen.findByRole("button", { name: /report a no-show/i }));
     await user.click(screen.getByRole("button", { name: /send to an admin/i }));
     await waitFor(() => expect(reportsSent()).toEqual([{ type: "NO_SHOW", note: undefined }]));
   });
@@ -114,7 +120,7 @@ describe("rental page after payment", () => {
   it("offers no objection after 24 hours", async () => {
     serve({ status: "ACTIVE", handoverAt: ago(25 * HOUR) });
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByRole("button", { name: /record return/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /record the return/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /object to the handover/i })).not.toBeInTheDocument();
   });
 
@@ -124,7 +130,7 @@ describe("rental page after payment", () => {
     renderWithProviders(<RentalDetailPage />);
     await user.click(await screen.findByLabelText(/there is a problem/i));
     await user.type(screen.getByLabelText(/what is wrong/i), "Lens scratched");
-    await user.click(screen.getByRole("button", { name: /confirm condition/i }));
+    await user.click(screen.getByRole("button", { name: /send your answer/i }));
     await waitFor(() =>
       expect(reportsSent()).toEqual([
         { type: "CONDITION", verdict: "PROBLEM", note: "Lens scratched", photoUrl: undefined },
@@ -137,7 +143,7 @@ describe("rental page after payment", () => {
     serve({ status: "OVERDUE", handoverAt: ago(96 * HOUR) });
     const user = userEvent.setup();
     renderWithProviders(<RentalDetailPage />);
-    await user.click(await screen.findByRole("button", { name: /report item not returned/i }));
+    await user.click(await screen.findByRole("button", { name: /report it missing/i }));
     await user.type(screen.getByLabelText(/what happened/i), "No reply for days");
     await user.click(screen.getByRole("button", { name: /send to an admin/i }));
     await waitFor(() =>
@@ -166,7 +172,7 @@ describe("rental page after payment", () => {
       ],
     });
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByText(/20 ETB of the deposit goes to the owner/i)).toBeInTheDocument();
+    expect(await screen.findByText(/20 ETB of the deposit goes to Abel/i)).toBeInTheDocument();
     expect(screen.getByText(/photos show the tear/i)).toBeInTheDocument();
   });
 });

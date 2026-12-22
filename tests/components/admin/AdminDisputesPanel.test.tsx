@@ -159,6 +159,28 @@ describe("admin disputes page", () => {
     ).toBeInTheDocument();
   });
 
+  // 500 - 166.67 is 333.33000000000004 in plain numbers.
+  it("splits a deposit to the santim", async () => {
+    decided = [
+      { ...dispute, status: "RESOLVED", resolution: "PARTIAL_REFUND", depositToLender: 166.67 },
+    ];
+    const user = userEvent.setup();
+    renderWithProviders(<AdminDisputesPage />);
+    const split = await screen.findByRole("radio", { name: /split the deposit/i });
+    await waitFor(() => expect(split).toBeEnabled());
+    await user.click(split);
+    await user.type(screen.getByLabelText("To Dawit, in ETB"), "166.67");
+    expect(screen.getByText("Rahel gets the other 333.33 ETB.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Reason"), "Shared");
+    await user.click(screen.getByRole("button", { name: "Review decision" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("To Rahel").nextSibling).toHaveTextContent("333.33 ETB");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await user.click(screen.getByRole("tab", { name: "Decided" }));
+    expect(await screen.findByText(/split: 333\.33 ETB to Rahel/)).toBeInTheDocument();
+  });
+
   it("shows who decided what, and why", async () => {
     decided = [
       {

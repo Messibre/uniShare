@@ -262,26 +262,29 @@ function PayoutRow({ payout, readOnly, onSend }: RowProps & { payout: AdminPayou
       aside={
         payout.status === "SENT" ? (
           <Sent row={payout} name={name} />
-        ) : account ? (
-          <MarkSent
-            name={name}
-            amount={amount}
-            readOnly={readOnly}
-            onSend={(reference) =>
-              onSend({
-                kind: "payouts",
-                id: payout.id,
-                amount,
-                name,
-                to: `${method} ${account.accountNumber}`,
-                reference,
-              })
-            }
-          />
         ) : (
-          <Notice tone="warning" title="No payout account">
-            There is nowhere to send this. Ask {name} to add one in Settings.
-          </Notice>
+          <>
+            {!account && (
+              <Notice tone="warning" title="No payout account" className="mb-4">
+                Ask {name} to add one in Settings. If you sent the money another way, mark it here.
+              </Notice>
+            )}
+            <MarkSent
+              name={name}
+              amount={amount}
+              readOnly={readOnly}
+              onSend={(reference) =>
+                onSend({
+                  kind: "payouts",
+                  id: payout.id,
+                  amount,
+                  name,
+                  to: account ? `${method} ${account.accountNumber}` : (lender.phone ?? lender.email),
+                  reference,
+                })
+              }
+            />
+          </>
         )
       }
     >
@@ -303,6 +306,9 @@ function PayoutRow({ payout, readOnly, onSend }: RowProps & { payout: AdminPayou
               name={`account name of ${name}`}
             />
           </>
+        )}
+        {lender.phone && (
+          <Copyable label="Phone" value={lender.phone} copy={lender.phone} name={`phone number of ${name}`} />
         )}
         <Copyable label="Email" value={lender.email} copy={lender.email} name={`email of ${name}`} />
       </dl>

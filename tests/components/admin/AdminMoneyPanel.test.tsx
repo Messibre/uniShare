@@ -116,11 +116,12 @@ describe("admin money to send (F5)", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
-  it("gives a payout without an account no way to be marked sent", async () => {
+  it("says when a payout has no account, and still lets it be marked sent", async () => {
     served = { ...money, payouts: [{ ...money.payouts[0], account: null }] };
     renderWithProviders(<AdminMoneyPage />);
     expect(await screen.findByText("No payout account")).toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: /to Dawit sent/ })).not.toBeInTheDocument();
+    // The owner may have deleted their account after the batch was built.
+    expect(screen.getByRole("form", { name: /to Dawit sent/ })).toBeInTheDocument();
   });
 
   it("names the owners and the amounts before it builds the batch", async () => {

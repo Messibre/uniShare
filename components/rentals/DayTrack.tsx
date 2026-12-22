@@ -90,6 +90,10 @@ export function DayTrack({
   const { first, length, start, end, late, today } = trackOf(rental, stage, now);
   const bar = BARS[stage];
   const share = (end - start) / length;
+  // The today line must not run through the bar's name, so the name starts
+  // after the line while the longer part of the bar is still ahead.
+  const passed = today === null ? 0 : (today - start) / (end - start);
+  const nameAt = passed > 0 && passed < 0.5 ? passed : 0;
   // The names of the days are drawn only: the page says the dates in words.
   return (
     <div aria-hidden="true" className="relative h-25 overflow-x-clip sm:h-29">
@@ -107,8 +111,8 @@ export function DayTrack({
             <span
               className={cn(
                 // The state is also in words above, so a short bar goes without.
-                share < 0.28 && "max-sm:hidden",
-                share < 0.09 && "hidden",
+                share * (1 - nameAt) < 0.22 && "max-sm:hidden",
+                share * (1 - nameAt) < 0.09 && "hidden",
                 "rounded-sm px-1.5 py-0.5 text-label-sm whitespace-nowrap",
                 bar.state === "booked"
                   ? bar.neutral
@@ -116,6 +120,7 @@ export function DayTrack({
                     : "text-on-primary-container"
                   : "bg-surface text-on-surface",
               )}
+              style={{ marginLeft: percent(nameAt, 1) }}
             >
               {bar.label}
             </span>

@@ -60,6 +60,7 @@ export async function GET(req: NextRequest) {
       ...rental,
       payment: PAYMENT_ORDER.find((s) => payments?.some((p) => p.status === s)) ?? null,
       refundOwed: refunds?.some((r) => r.status === "OWED") ?? false,
+      refundSent: refunds?.some((r) => r.status === "SENT") ?? false,
     }));
 
     return NextResponse.json({ rentals, nextCursor }, { status: 200 });

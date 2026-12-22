@@ -139,7 +139,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          You can correct your details in <Link href={ROUTES.SETTINGS}>Settings</Link>. To get a copy
+          You can correct your details in your <Link href={ROUTES.PROFILE}>profile</Link>. To get a copy
           of your data or delete your account, email us at <SupportLink />.
         </p>
         <p>

@@ -9,7 +9,7 @@ import { Notice } from "@/components/shared/States";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { formatMoney, parseMoney, toMoney } from "@/lib/money";
+import { addMoney, formatMoney, parseMoney } from "@/lib/money";
 import { RESOLUTIONS } from "@/lib/rentals/outcomes";
 import type { DisputeResolution } from "@/lib/generated/prisma";
 import { ConfirmDialog, Receipt } from "./ConfirmDialog";
@@ -68,7 +68,7 @@ export function decidedWords(resolution: DisputeResolution, dispute: AdminDisput
     return `${resolution === "FULL_REFUND" ? renter : owner} was right. There was no deposit.`;
   }
   if (resolution === "PARTIAL_REFUND") {
-    const toRenter = toMoney(rental.deposit - toOwner);
+    const toRenter = addMoney(rental.deposit, -toOwner);
     return `The deposit was split: ${formatMoney(toRenter)} to ${renter}, ${formatMoney(toOwner)} to ${owner}.`;
   }
   const all = formatMoney(rental.deposit);
@@ -100,7 +100,7 @@ function consequences(dispute: AdminDispute, draft: Draft) {
   return {
     lines: [
       { label: "Deposit", value: formatMoney(deposit) },
-      { label: `To ${renter}`, value: formatMoney(toMoney(deposit - toOwner)), strong: true },
+      { label: `To ${renter}`, value: formatMoney(addMoney(deposit, -toOwner)), strong: true },
       { label: `To ${owner}`, value: formatMoney(toOwner), strong: true },
     ],
     after: [
@@ -218,7 +218,7 @@ export function DisputeDecision({
                     hint={
                       <span aria-live="polite">
                         {splits
-                          ? `${rental.renter.fullName} gets the other ${formatMoney(toMoney(rental.deposit - part))}.`
+                          ? `${rental.renter.fullName} gets the other ${formatMoney(addMoney(rental.deposit, -part))}.`
                           : `The deposit is ${formatMoney(rental.deposit)}.`}
                       </span>
                     }

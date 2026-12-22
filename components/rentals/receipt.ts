@@ -59,28 +59,28 @@ function paymentPart(rental: Rental, { viewer, stage }: Pick<Turn, "viewer" | "s
   if (view.state === "paid" || view.state === "refund_due") {
     const { payment } = view;
     const refund = refundOf(rental);
-    const lines: Line[] = [
-      {
-        label: "Paid through Chapa",
-        detail: `${formatDateTime(payment.updatedAt)}, ref ${shortRef(payment)}`,
-        amount: payment.amount,
-      },
+    const payments = [
+      payment,
+      ...(rental.payments ?? []).filter((p) => p.status === "NEEDS_REFUND" && p !== payment),
     ];
-    if (refund) {
-      const sentAt = rental.refunds?.[0]?.sentAt;
-      lines.push({
-        label: refund.sent
-          ? you
-            ? "Refund sent to you"
-            : "Refund sent to the renter"
-          : you
-            ? "Refund owed to you"
-            : "Refund owed to the renter",
-        detail: refund.sent && sentAt ? formatDateTime(sentAt) : undefined,
-        amount: -refund.amount,
-      });
-    }
+    const lines: Line[] = [
+      ...payments.map((p, i) => ({
+        label: i === 0 ? "Paid through Chapa" : "Extra payment, not used",
+        detail: `${formatDateTime(p.updatedAt)}, ref ${shortRef(p)}`,
+        amount: p.amount,
+      })),
+      ...refundLines(rental, you),
+    ];
     return { title, lines, note: moneyNote(rental, { viewer, stage }, refund) };
+  }
+
+  // A payment of the wrong amount, while the days are still held.
+  if (rental.payments?.some((p) => p.status === "NEEDS_REFUND")) {
+    return {
+      title,
+      lines: refundLines(rental, you),
+      note: "A payment did not match the price, so nothing is booked with it.",
+    };
   }
 
   switch (view.state) {
@@ -128,6 +128,21 @@ function paymentPart(rental: Rental, { viewer, stage }: Pick<Turn, "viewer" | "s
     case "closed":
       return { title, lines: [], note: isOver(stage) ? "Nothing was paid." : "No payment is recorded." };
   }
+}
+
+/** Every refund on its own line: there is one for each payment that goes back. */
+function refundLines(rental: Rental, you: boolean): Line[] {
+  const to = you ? "you" : "the renter";
+  const recorded = rental.refunds ?? [];
+  if (recorded.length === 0) {
+    const refund = refundOf(rental);
+    return refund ? [{ label: `Refund owed to ${to}`, amount: -refund.amount }] : [];
+  }
+  return recorded.map(({ status, sentAt, amount }) => ({
+    label: status === "SENT" ? `Refund sent to ${to}` : `Refund owed to ${to}`,
+    detail: status === "SENT" && sentAt ? formatDateTime(sentAt) : undefined,
+    amount: -amount,
+  }));
 }
 
 function moneyNote(

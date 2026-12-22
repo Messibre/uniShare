@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { requestErrorMessage } from "@/components/auth/form-errors";
@@ -32,6 +32,19 @@ export function TurnPanel({
   now: number;
 }) {
   const { label, tone } = rentalStatus(turn.status);
+
+  // A step that worked takes its button or form away, and the focus with it.
+  // Then the new state gets the focus, so it is read out and in view. Someone
+  // busy elsewhere on the page is left alone.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(turn.headline);
+  useEffect(() => {
+    if (shown.current === turn.headline) return;
+    shown.current = turn.headline;
+    const { activeElement } = document;
+    if (!activeElement || activeElement === document.body) heading.current?.focus();
+  }, [turn.headline]);
+
   return (
     <section
       aria-labelledby="turn"
@@ -43,7 +56,12 @@ export function TurnPanel({
             <StatusLabel label={label} tone={tone} />
             {turn.turn && <span>{turn.turn}</span>}
           </p>
-          <h2 id="turn" className="mt-1.5 text-h1 text-balance">
+          <h2
+            id="turn"
+            ref={heading}
+            tabIndex={-1}
+            className="mt-1.5 scroll-mt-32 text-h1 text-balance outline-none"
+          >
             {turn.headline}
           </h2>
           <p className="mt-1.5 max-w-[56ch] text-pretty text-on-surface-variant">{turn.text}</p>
@@ -87,7 +105,18 @@ function NextStep({
   const { step } = turn;
   if (!step) return null;
   if (step.kind === "pay") return <PayStep rental={rental} now={now} />;
-  if (step.kind === "condition") return <ConditionForm rental={rental} viewer={turn.viewer} />;
+  if (step.kind === "condition") {
+    return (
+      <>
+        <ConditionForm rental={rental} viewer={turn.viewer} />
+        {turn.viewer === "PLATFORM" && rental.status === "DISPUTED" && (
+          <LinkButton href="/admin/disputes" variant="link" className="mt-3">
+            Open the review
+          </LinkButton>
+        )}
+      </>
+    );
+  }
   if (step.kind === "link") {
     return (
       <LinkButton href={step.href} className="w-full sm:w-auto">

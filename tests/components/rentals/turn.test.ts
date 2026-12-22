@@ -150,6 +150,15 @@ describe("whose turn it is", () => {
     expect(movesFor(rental, actorFor(rental, PEOPLE.ADMIN), turn, NOW)).toEqual([]);
   });
 
+  it("asks an admin for UniShare's own answer before the review is decided", () => {
+    const item = { ...base.item!, ownerType: "PLATFORM" as const };
+    const returned = { item, returnedAt: at(-2), renterCondition: "PROBLEM" as const };
+    expect(turnAt("DISPUTED", "PLATFORM", returned).step?.kind).toBe("condition");
+    expect(turnAt("DISPUTED", "PLATFORM", { ...returned, ownerCondition: "OK" }).step).toMatchObject({
+      href: "/admin/disputes",
+    });
+  });
+
   it("uses full names when both sides share a first name", () => {
     const owner = { ...base.owner!, fullName: "Jane Alemu" };
     expect(turnAt("HELD", "OWNER", { owner }).turn).toBe("Jane Doe's turn");

@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ default: {} }));
 
-import { ownerShare } from "@/components/rentals/payment-view";
+import { ownerShare, paymentView } from "@/components/rentals/payment-view";
 import { receiptOf } from "@/components/rentals/receipt";
+import { refundOf } from "@/components/rentals/turn";
 import type { Payment, Rental } from "@/lib/hooks/useRentals";
 import { percentOf } from "@/lib/money";
 import { COMMISSION_BASIS_POINTS } from "@/lib/settlement/settle";
@@ -67,6 +68,50 @@ describe("the money receipt", () => {
     };
     expect(lines(receiptOf({ ...cancelled, refunds: [sent] }, view))).toMatchObject({
       "Refund sent to you": -450,
+    });
+  });
+
+  describe("with a second payment that booked nothing", () => {
+    const stray: Payment = { ...paid, id: "p0", status: "NEEDS_REFUND", txRef: "ush_stray0" };
+    const refund = (reason: "LATE_PAYMENT" | "CANCELLED", status: "OWED" | "SENT") => ({
+      amount: 450,
+      reason,
+      status,
+      sentAt: null,
+    });
+
+    it("never calls a live booking refunded", () => {
+      const live = { ...rental, payments: [paid, stray], refunds: [refund("LATE_PAYMENT", "SENT")] };
+      expect(refundOf(live)).toBeNull();
+      expect(lines(receiptOf(live, { viewer: "RENTER", stage: "BOOKED" }))).toMatchObject({
+        "Paid through Chapa": 450,
+        "Extra payment, not used": 450,
+        "Refund sent to you": -450,
+      });
+    });
+
+    it("still says what is owed after the extra one was sent back", () => {
+      const cancelled = {
+        ...rental,
+        status: "CANCELLED" as const,
+        payments: [paid, stray],
+        refunds: [refund("LATE_PAYMENT", "SENT"), refund("CANCELLED", "OWED")],
+      };
+      expect(refundOf(cancelled)).toEqual({ amount: 450, sent: false });
+      expect(lines(receiptOf(cancelled, { viewer: "RENTER", stage: "CANCELLED" }))).toMatchObject({
+        "Refund sent to you": -450,
+        "Refund owed to you": -450,
+      });
+    });
+
+    it("lets the renter pay again while the days are held", () => {
+      const held = {
+        ...rental,
+        status: "AWAITING_PAYMENT" as const,
+        holdExpiresAt: "2099-01-01T00:00:00.000Z",
+        payments: [stray],
+      };
+      expect(paymentView(held).state).toBe("not_paid");
     });
   });
 

@@ -56,8 +56,9 @@ function stateOf(rental: AdminRental): { label: string; tone: Tone } {
   return rentalStatus(status);
 }
 
-function payment({ payment, refundOwed }: AdminRental) {
+function payment({ payment, refundOwed, refundSent }: AdminRental) {
   if (refundOwed) return "Paid, refund to send";
+  if (refundSent) return payment === "SUCCESS" ? "Paid, refund sent" : "Refund sent";
   if (payment === "SUCCESS") return "Paid";
   if (payment === "NEEDS_REFUND") return "Paid, needs a refund";
   if (payment === "PENDING") return "Payment started";

@@ -35,6 +35,7 @@ export interface AdminRental {
   returnedAt?: string | null;
   payment?: "SUCCESS" | "NEEDS_REFUND" | "PENDING" | "FAILED" | null;
   refundOwed?: boolean;
+  refundSent?: boolean;
   item: { id: string; name: string; ownerType?: "PLATFORM" | "USER" };
   renter: { id: string; fullName: string; email: string };
   owner: { id: string; fullName: string; email: string };
@@ -163,7 +164,7 @@ export function useAdminAttention() {
     },
     staleTime: 30 * 1000,
     // Three or four admins share this queue, so it keeps itself up to date.
-    refetchInterval: 60 * 1000,
+    refetchInterval: 2 * 60 * 1000,
     refetchOnWindowFocus: true,
   });
 }

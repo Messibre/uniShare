@@ -4,7 +4,7 @@
 
 import type { Rental } from "@/lib/hooks/useRentals";
 import { campusName } from "@/lib/campuses";
-import { formatMoney } from "@/lib/money";
+import { addMoney, formatMoney } from "@/lib/money";
 import {
   actorFor,
   conditionDueBy,
@@ -199,14 +199,22 @@ function factsOf(rental: Rental, viewer: Viewer, now: number): Facts {
  * always owed back in full (C1), and so is money that came too late.
  */
 export function refundOf(rental: Rental): { amount: number; sent: boolean } | null {
-  const [recorded] = rental.refunds ?? [];
-  if (recorded) return { amount: recorded.amount, sent: recorded.status === "SENT" };
-  const owed = rental.payments?.find(
-    (p) =>
-      p.status === "NEEDS_REFUND" || (p.status === "SUCCESS" && rental.status === "CANCELLED"),
-  );
+  const paid = rental.payments?.find((p) => p.status === "SUCCESS");
+  // On a paid rental, a stray payment's refund says nothing about the rental.
+  const recorded = (rental.refunds ?? []).filter((r) => !paid || !isStray(r));
+  const unsent = recorded.filter((r) => r.status === "OWED");
+  const shown = unsent.length > 0 ? unsent : recorded;
+  if (shown.length > 0) {
+    return { amount: addMoney(...shown.map((r) => r.amount)), sent: unsent.length === 0 };
+  }
+  if (paid) return rental.status === "CANCELLED" ? { amount: paid.amount, sent: false } : null;
+  const owed = rental.payments?.find((p) => p.status === "NEEDS_REFUND");
   return owed ? { amount: owed.amount, sent: false } : null;
 }
+
+/** A refund of a payment that never booked anything: too late, or the wrong amount. */
+export const isStray = (refund: { reason: string }) =>
+  refund.reason === "LATE_PAYMENT" || refund.reason === "AMOUNT_MISMATCH";
 
 const move = (to: UserAction): Step => ({ kind: "move", to });
 const DECIDE: Step = { kind: "link", href: "/admin/disputes", label: "Open the review" };
@@ -280,7 +288,9 @@ const TURNS: Record<Stage, Row> = {
       headline: f.payFailed ? "Your payment didn't go through" : "Pay to book these days",
       text: f.payFailed
         ? "Nothing was booked. Try again before the time runs out, or the days are released."
-        : `${f.owner} said yes. The days are held for you while you pay.`,
+        : f.refund
+          ? `Your last payment did not match the price, so nothing is booked. ${refundLine(f, "you")} Pay again to book these days.`
+          : `${f.owner} said yes. The days are held for you while you pay.`,
       due: { label: "Pay by", at: f.payBy, unit: "time" },
       step: { kind: "pay" },
     }),
@@ -556,10 +566,17 @@ const TURNS: Record<Stage, Row> = {
       }),
     }),
     PLATFORM: (f) => ({
-      whose: "admin",
+      whose: f.owes ? "you" : "admin",
       headline: "This UniShare rental needs a decision",
-      text: `${reviewText(f)} An admin decides, with a reason both sides can read.`,
-      step: DECIDE,
+      text: f.owes
+        ? `${reviewText(f)} First say how UniShare's item came back. Then an admin decides.`
+        : `${reviewText(f)} An admin decides, with a reason both sides can read.`,
+      ...(f.owes
+        ? {
+            due: { label: "Answer by", at: f.answerBy, unit: "time" as const },
+            step: { kind: "condition" as const },
+          }
+        : { step: DECIDE }),
     }),
     ADMIN: (f) => ({
       whose: "admin",

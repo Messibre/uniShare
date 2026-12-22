@@ -25,7 +25,8 @@ export function paymentView(
   const paid = payments.find((p) => p.status === "SUCCESS");
   if (paid) return { state: "paid", payment: paid };
   const refund = payments.find((p) => p.status === "NEEDS_REFUND");
-  if (refund) return { state: "refund_due", payment: refund };
+  // While the days are still held, the renter can pay again.
+  if (refund && rental.status !== "AWAITING_PAYMENT") return { state: "refund_due", payment: refund };
   if (rental.status === "REQUESTED") {
     return { state: "awaiting_approval", deadline: respondBy(rental.createdAt) };
   }

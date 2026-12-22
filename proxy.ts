@@ -39,10 +39,36 @@ export const config = {
   matcher: [
     // monitoring$ is the Sentry tunnel (next.config tunnelRoute): its POSTs
     // carry no session and must not be redirected to /login.
-    "/((?!_next/static|_next/image|favicon.ico|monitoring$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$|opengraph-image|twitter-image|sitemap|robots).*)",
+    "/((?!_next/static|_next/image|favicon.ico|monitoring$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$|opengraph-image|twitter-image|sitemap|robots|manifest\\.webmanifest$).*)",
     "/api/admin/:path*",
   ],
 };
+
+// Pages that need a session. Any other page path is public or does not exist,
+// and a wrong address should get the 404 page, not the sign-in form.
+// tests/lib/proxy-pages.test.ts fails when a new page is in neither list.
+const PROTECTED_PAGE_PREFIXES = [
+  "/admin",
+  "/dashboard",
+  "/items",
+  "/profile",
+  "/rentals",
+  "/settings",
+];
+
+function isUnknownPage(rawPath: string): boolean {
+  let path: string;
+  try {
+    // "/%64ashboard" opens the dashboard, so it needs a session too.
+    path = decodeURIComponent(rawPath);
+  } catch {
+    return false;
+  }
+  return (
+    !path.startsWith("/api") &&
+    !PROTECTED_PAGE_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))
+  );
+}
 
 /**
  * Check if a path is publicly accessible (no authentication required)
@@ -57,6 +83,9 @@ function isPublicPath(path: string): boolean {
       return true;
     }
   }
+
+  // The emailed link has to open without a session.
+  if (path.startsWith("/reset-password/")) return true;
 
   if (path.startsWith("/items/")) {
     const rest = path.replace("/items/", "");
@@ -113,7 +142,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  if (isPublicPath(path)) {
+  if (isPublicPath(path) || isUnknownPage(path)) {
     return NextResponse.next();
   }
 
@@ -165,6 +194,9 @@ function handleUnauthorized(request: NextRequest) {
   }
 
   const loginUrl = new URL("/login", request.url);
-  loginUrl.searchParams.set("redirect", request.nextUrl.pathname);
+  loginUrl.searchParams.set(
+    "redirect",
+    request.nextUrl.pathname + request.nextUrl.search,
+  );
   return NextResponse.redirect(loginUrl);
 }

@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
+import { toast } from "sonner";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { apiClient } from "@/lib/api-client";
+import { SIGNED_OUT_KEY } from "@/lib/hooks/useAuth";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { setUser, setLoading } = useAuthStore();
@@ -21,6 +23,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     loadUser();
   }, [setUser, setLoading]);
+
+  useEffect(() => {
+    if (!sessionStorage.getItem(SIGNED_OUT_KEY)) return;
+    sessionStorage.removeItem(SIGNED_OUT_KEY);
+    toast.success("You're signed out");
+  }, []);
 
   return <>{children}</>;
 }

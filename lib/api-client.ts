@@ -77,7 +77,7 @@ function handleSessionExpired() {
   if (!store.isAuthenticated) return;
 
   store.logout();
-  toast.error("Your session has expired. Please sign in again.");
+  toast.error("You were signed out after a while away. Sign in to continue.");
   const here = window.location.pathname + window.location.search;
   window.location.assign(
     `/login?expired=1&redirect=${encodeURIComponent(here)}`,
@@ -109,6 +109,20 @@ export async function apiClient<T = any>(
     responseData = response.ok
       ? {}
       : { message: response.statusText || "Unknown error" };
+  }
+
+  // On a full page load this is the first call. If the short access token ran
+  // out but the person was signed in, refresh instead of showing them as signed
+  // out. A failed refresh stays quiet: it only means there is no session.
+  if (
+    response.status === 401 &&
+    path === "/auth/me" &&
+    !_retry &&
+    typeof window !== "undefined" &&
+    useAuthStore.getState().isAuthenticated &&
+    (await refreshSession())
+  ) {
+    return apiClient<T>(path, { ...options, _retry: true });
   }
 
   // Auth endpoints report their own 401s (bad credentials, no session yet).

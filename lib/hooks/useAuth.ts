@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { toast } from "sonner";
 import { useAuthStore } from "@/lib/stores/auth-store";
+
+/** Set before the reload that ends a session, so the next page can say so. */
+export const SIGNED_OUT_KEY = "signed-out";
 
 interface User {
   id: string;
@@ -105,9 +109,13 @@ export function useLogout() {
     mutationFn: async () => {
       await apiClient("/auth/logout", { method: "POST" });
     },
-    onSettled: () => {
+    onError: () => {
+      toast.error("You're still signed in. Check your connection and try again.");
+    },
+    onSuccess: () => {
       setUser(null);
       queryClient.clear(); // Clear all cached queries
+      sessionStorage.setItem(SIGNED_OUT_KEY, "1");
       // Hard navigation drops every in-memory page so nothing private stays rendered
       window.location.replace("/items");
     },

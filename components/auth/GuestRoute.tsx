@@ -29,11 +29,9 @@ export function GuestRoute({
     }
   }, [isLoading, isAuthenticated, router, redirectTo]);
 
-  // Show loading state while checking authentication
-  if (isLoading) {
-    return <PageLoader />;
-  }
+  // A visitor gets the form at once. Someone who was signed in waits for the
+  // session check, so the form doesn't flash before they are sent on.
+  if (isAuthenticated) return <PageLoader />;
 
-  // If user is not authenticated, render children (the public page)
   return <>{children}</>;
 }

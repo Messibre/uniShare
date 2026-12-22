@@ -124,6 +124,7 @@ describe("createItemSchema", () => {
     name: "Bicycle",
     category: "Sports",
     pricePerDay: 50,
+    meetingPoint: "Main library entrance",
   };
 
   it("accepts a minimal valid payload (optional fields omitted)", () => {
@@ -154,6 +155,17 @@ describe("createItemSchema", () => {
     expect(createItemSchema.safeParse({ ...valid, deposit: -1 }).success).toBe(false);
     expect(updateItemSchema.safeParse({ deposit: -1 }).success).toBe(false);
     expect(createItemSchema.safeParse({ ...valid, deposit: 0 }).success).toBe(true);
+  });
+
+  it("rejects amounts finer than one santim, which the database would round", () => {
+    expect(createItemSchema.safeParse({ ...valid, pricePerDay: 12.345 }).success).toBe(false);
+    expect(createItemSchema.safeParse({ ...valid, deposit: 0.001 }).success).toBe(false);
+    expect(updateItemSchema.safeParse({ pricePerDay: 12.345 }).success).toBe(false);
+    expect(createItemSchema.safeParse({ ...valid, pricePerDay: 12.35 }).success).toBe(true);
+  });
+
+  it("rejects amounts too large to store", () => {
+    expect(createItemSchema.safeParse({ ...valid, pricePerDay: 1e10 }).success).toBe(false);
   });
 
   it("rejects a non-numeric pricePerDay", () => {
@@ -211,14 +223,14 @@ describe("updateItemSchema", () => {
     expect(updateItemSchema.safeParse({}).success).toBe(true);
   });
 
-  it("accepts a valid status enum value", () => {
+  it("accepts a listing status an owner may set", () => {
     expect(
-      updateItemSchema.safeParse({ status: "MAINTENANCE" }).success,
+      updateItemSchema.safeParse({ listingStatus: "PAUSED" }).success,
     ).toBe(true);
   });
 
-  it("rejects an invalid status enum value", () => {
-    const result = updateItemSchema.safeParse({ status: "DELETED" });
+  it("rejects an invalid listing status", () => {
+    const result = updateItemSchema.safeParse({ listingStatus: "DELETED" });
     expect(result.success).toBe(false);
   });
 
@@ -275,7 +287,7 @@ describe("createRentalSchema", () => {
 describe("updateRentalStatusSchema", () => {
   it("accepts a valid status with no note", () => {
     expect(
-      updateRentalStatusSchema.safeParse({ status: "CONFIRMED" }).success,
+      updateRentalStatusSchema.safeParse({ status: "AWAITING_PAYMENT" }).success,
     ).toBe(true);
   });
 
@@ -287,7 +299,7 @@ describe("updateRentalStatusSchema", () => {
   });
 
   it("rejects an invalid status value", () => {
-    const result = updateRentalStatusSchema.safeParse({ status: "PENDING" });
+    const result = updateRentalStatusSchema.safeParse({ status: "CONFIRMED" });
     expect(result.success).toBe(false);
   });
 
@@ -297,7 +309,7 @@ describe("updateRentalStatusSchema", () => {
   });
 
   it("is case-sensitive about the status enum", () => {
-    const result = updateRentalStatusSchema.safeParse({ status: "confirmed" });
+    const result = updateRentalStatusSchema.safeParse({ status: "declined" });
     expect(result.success).toBe(false);
   });
 });

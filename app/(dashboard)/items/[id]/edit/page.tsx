@@ -6,10 +6,12 @@ import Link from "next/link";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { parseMoney } from "@/lib/money";
 import { Loader2 } from "lucide-react";
 import { useItem, useUpdateItem } from "@/lib/hooks/useItems";
 import { useUnsavedChanges } from "@/lib/hooks/useUnsavedChanges";
-import { ITEM_CATEGORIES, ITEM_STATUSES } from "@/lib/utils/constants";
+import { CampusSelect } from "@/components/items/CampusSelect";
+import { ITEM_CATEGORIES } from "@/lib/utils/constants";
 import { ROUTES } from "@/lib/utils/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,15 +28,36 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { toast } from "sonner";
 
+const AMOUNT_ERROR = "Enter an amount like 15 or 15.50";
+
 const editItemSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters"),
   description: z.string().optional(),
   category: z.string().min(1, "Please select a category"),
-  pricePerDay: z.string().min(1, "Price is required"),
-  deposit: z.string().optional(),
+  campusId: z.string(),
+  meetingPoint: z
+    .string()
+    .trim()
+    .min(3, "Say where to meet, like \"Main library entrance\"")
+    .max(120, "Keep the meeting point under 120 characters"),
+  pricePerDay: z
+    .string()
+    .min(1, "Price is required")
+    .refine((v) => parseMoney(v) !== null, AMOUNT_ERROR),
+  deposit: z
+    .string()
+    .optional()
+    .refine((v) => !v || parseMoney(v) !== null, AMOUNT_ERROR),
   imageUrl: z.string().optional(),
-  status: z.enum(["AVAILABLE", "RENTED", "MAINTENANCE", "REMOVED"]),
+  listingStatus: z.string(),
 });
+
+// What an owner can set. REMOVED is an admin's call.
+const LISTING_OPTIONS = [
+  { value: "PUBLISHED", label: "Published" },
+  { value: "PAUSED", label: "Paused (hidden, no new requests)" },
+  { value: "WITHDRAWN", label: "Withdrawn" },
+];
 
 type EditItemFormData = z.infer<typeof editItemSchema>;
 
@@ -57,10 +80,12 @@ export default function EditItemPage() {
       name: "",
       description: "",
       category: "",
+      campusId: "",
+      meetingPoint: "",
       pricePerDay: "",
       deposit: "",
       imageUrl: "",
-      status: "AVAILABLE",
+      listingStatus: "PUBLISHED",
     },
   });
 
@@ -72,10 +97,12 @@ export default function EditItemPage() {
       setValue("name", item.name);
       setValue("description", item.description || "");
       setValue("category", item.category);
+      setValue("campusId", item.campusId ?? "");
+      setValue("meetingPoint", item.meetingPoint ?? "");
       setValue("pricePerDay", String(item.pricePerDay));
       setValue("deposit", item.deposit ? String(item.deposit) : "");
       setValue("imageUrl", item.imageUrl || "");
-      setValue("status", item.status);
+      setValue("listingStatus", item.listingStatus);
     }
   }, [item, setValue]);
 
@@ -88,16 +115,27 @@ export default function EditItemPage() {
           name: data.name,
           description: data.description,
           category: data.category,
-          pricePerDay: parseFloat(data.pricePerDay),
-          deposit: data.deposit ? parseFloat(data.deposit) : 0,
+          campusId: data.campusId || undefined,
+          meetingPoint: data.meetingPoint,
+          pricePerDay: parseMoney(data.pricePerDay) as number,
+          deposit: data.deposit ? (parseMoney(data.deposit) as number) : 0,
           imageUrl: data.imageUrl || undefined,
-          status: data.status,
+          // Sent only when changed: withdrawing is refused while a rental is
+          // confirmed or active.
+          listingStatus:
+            data.listingStatus !== item?.listingStatus
+              ? (data.listingStatus as "PUBLISHED" | "PAUSED" | "WITHDRAWN")
+              : undefined,
         },
       });
       toast.success("Item updated successfully!");
       router.push(`/items/${id}`);
     } catch (error) {
-      toast.error("Failed to update item. Please try again.");
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : "Failed to update item. Please try again.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -192,29 +230,67 @@ export default function EditItemPage() {
           )}
         </div>
 
-        {/* Status */}
+        {/* Listing */}
         <div className="space-y-1.5">
-          <Label htmlFor="status">Status</Label>
+          <Label htmlFor="listingStatus">Listing</Label>
+          {item.listingStatus === "REMOVED" ? (
+            <p className="text-body-sm text-on-surface-variant">
+              An admin removed this listing.
+            </p>
+          ) : (
+            <Controller
+              name="listingStatus"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  items={LISTING_OPTIONS}
+                  onValueChange={field.onChange}
+                  value={field.value || null}
+                >
+                  <SelectTrigger id="listingStatus">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LISTING_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          )}
+        </div>
+
+        {/* Campus */}
+        <div className="space-y-1.5">
+          <Label htmlFor="campusId">Pickup campus</Label>
           <Controller
-            name="status"
+            name="campusId"
             control={control}
             render={({ field }) => (
-              <Select onValueChange={field.onChange} value={field.value || ""}>
-                <SelectTrigger id="status">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(ITEM_STATUSES).map(([key, value]) => (
-                    <SelectItem key={key} value={value}>
-                      {value}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <CampusSelect
+                id="campusId"
+                value={field.value}
+                onChange={field.onChange}
+              />
             )}
           />
-          {errors.status && (
-            <p className="text-label-sm text-error">{errors.status.message}</p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="meetingPoint">Meeting point</Label>
+          <Input
+            id="meetingPoint"
+            placeholder="e.g., Main library entrance"
+            maxLength={120}
+            {...register("meetingPoint")}
+          />
+          {errors.meetingPoint && (
+            <p className="text-label-sm text-error">
+              {errors.meetingPoint.message}
+            </p>
           )}
         </div>
 
@@ -232,7 +308,7 @@ export default function EditItemPage() {
         {/* Price & Deposit */}
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <Label htmlFor="pricePerDay">Price per Day ($)</Label>
+            <Label htmlFor="pricePerDay">Price per Day (ETB)</Label>
             <Input
               id="pricePerDay"
               type="number"
@@ -247,7 +323,7 @@ export default function EditItemPage() {
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="deposit">Deposit ($)</Label>
+            <Label htmlFor="deposit">Deposit (ETB)</Label>
             <Input
               id="deposit"
               type="number"
@@ -255,6 +331,11 @@ export default function EditItemPage() {
               placeholder="50.00"
               {...register("deposit")}
             />
+            {errors.deposit && (
+              <p className="text-label-sm text-error">
+                {errors.deposit.message}
+              </p>
+            )}
           </div>
         </div>
 

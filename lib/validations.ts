@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { parseMoney } from "@/lib/money";
+import { campusIdSchema } from "@/lib/campuses";
+import { USER_ACTION_TARGETS } from "@/lib/rentals/transitions";
 
 // Only images uploaded to our own Cloudinary account are accepted. The host
 // alone is not enough: anyone can serve images from their own account on
@@ -77,14 +80,29 @@ export const loginSchema = z.object({
   email: z.email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
 });
+// An ETB amount the money columns hold exactly: whole santim, at most
+// 9,999,999,999.99.
+const amountSchema = z
+  .number()
+  .refine((value) => parseMoney(value) !== null, "Use at most two decimals");
+
 // Item schemas
+const meetingPointSchema = z
+  .string()
+  .trim()
+  .min(3, "Say where to meet, like \"Main library entrance\"")
+  .max(120, "Keep the meeting point under 120 characters");
+
 export const createItemSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters").max(120),
   description: z.string().max(2000).optional(),
   category: z.string().min(1, "Category is required"),
-  pricePerDay: z.number().positive("Price must be greater than 0"),
-  deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
+  pricePerDay: amountSchema.positive("Price must be greater than 0"),
+  deposit: amountSchema.nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
+  // Omitted: the owner's campus. A platform item has no owner, so it must name one.
+  campusId: campusIdSchema.optional(),
+  meetingPoint: meetingPointSchema,
   ownerType: z.enum(["PLATFORM", "USER"]).default("USER"),
 });
 
@@ -92,10 +110,13 @@ export const updateItemSchema = z.object({
   name: z.string().min(3).max(120).optional(),
   description: z.string().max(2000).optional(),
   category: z.string().optional(),
-  pricePerDay: z.number().positive().optional(),
-  deposit: z.number().nonnegative("Deposit cannot be negative").optional(),
+  pricePerDay: amountSchema.positive().optional(),
+  deposit: amountSchema.nonnegative("Deposit cannot be negative").optional(),
   imageUrl: optionalImageUrlSchema,
-  status: z.enum(["AVAILABLE", "MAINTENANCE", "REMOVED"]).optional(),
+  campusId: campusIdSchema.optional(),
+  meetingPoint: meetingPointSchema.optional(),
+  // REMOVED is admin-only (DELETE /admin/items/[id]).
+  listingStatus: z.enum(["PUBLISHED", "PAUSED", "WITHDRAWN"]).optional(),
 });
 
 // Rental schemas
@@ -106,8 +127,47 @@ export const createRentalSchema = z.object({
 });
 
 export const updateRentalStatusSchema = z.object({
-  status: z.enum(["CONFIRMED", "ACTIVE", "RETURNED", "CANCELLED"]),
+  status: z.enum(USER_ACTION_TARGETS),
   note: z.string().optional(),
+});
+
+// What a side tells us about a paid rental (lib/rentals/reports.ts).
+const reportNoteSchema = z
+  .string()
+  .trim()
+  .min(1, "Say what happened")
+  .max(1000, "Keep it under 1000 characters");
+
+export const rentalReportSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("HANDOVER_OBJECTION"), note: reportNoteSchema }),
+  z.object({
+    type: z.literal("NO_SHOW"),
+    // Needed for the first no-show only: the one reschedule (C4).
+    newStartDate: z.iso.datetime("Invalid start date").optional(),
+    note: reportNoteSchema.optional(),
+  }),
+  z
+    .object({
+      type: z.literal("CONDITION"),
+      verdict: z.enum(["OK", "PROBLEM"]),
+      note: reportNoteSchema.optional(),
+      photoUrl: optionalImageUrlSchema,
+    })
+    .refine((r) => r.verdict === "OK" || r.note, {
+      message: "Say what is wrong with the item",
+      path: ["note"],
+    }),
+  z.object({ type: z.literal("MISSING_ITEM"), note: reportNoteSchema }),
+]);
+
+export type RentalReport = z.infer<typeof rentalReportSchema>;
+
+// An admin's decision on a dispute (lib/rentals/disputes.ts).
+export const resolveDisputeSchema = z.object({
+  resolution: z.enum(["FULL_REFUND", "PARTIAL_REFUND", "NO_REFUND", "HANDED_OVER", "CANCELLED"]),
+  // ETB, for PARTIAL_REFUND only. Checked against the deposit there.
+  depositToLender: z.union([z.number(), z.string()]).optional(),
+  reason: z.string().trim().min(1, "Give a reason").max(1000, "Keep it under 1000 characters"),
 });
 
 // Chapa Payment Schemas

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import type { RentalStatus, UserAction } from "@/lib/rentals/transitions";
 
 export interface Rental {
   id: string;
@@ -8,14 +9,25 @@ export interface Rental {
   ownerId: string;
   startDate: string;
   endDate: string;
+  returnedAt?: string | null;
   totalPrice: number;
-  status:
-    | "PENDING"
-    | "CONFIRMED"
-    | "ACTIVE"
-    | "RETURNED"
-    | "OVERDUE"
-    | "CANCELLED";
+  status: RentalStatus;
+  /** End of the payment hold, set when the owner approves. */
+  holdExpiresAt?: string | null;
+  /** When the owner confirmed the handover; the renter may object for 24 h. */
+  handoverAt?: string | null;
+  /** The one no-show reschedule was used. */
+  rescheduledAt?: string | null;
+  renterCondition?: Verdict;
+  renterConditionNote?: string | null;
+  renterConditionPhotoUrl?: string | null;
+  ownerCondition?: Verdict;
+  ownerConditionNote?: string | null;
+  ownerConditionPhotoUrl?: string | null;
+  /** The decided deposit outcome; completion settles it. */
+  depositOutcome?: "FULL_REFUND" | "PARTIAL_REFUND" | "NO_REFUND" | null;
+  depositToLender?: number | null;
+  disputes?: Dispute[];
   createdAt: string;
   updatedAt: string;
   item?: Item;
@@ -25,11 +37,34 @@ export interface Rental {
   payments?: Payment[];
 }
 
+type Verdict = "OK" | "PROBLEM" | null;
+
 interface User {
   id: string;
   fullName: string;
   email: string;
+  /** Null until the booking is paid (H3). */
+  phone?: string | null;
 }
+
+export interface Dispute {
+  id: string;
+  kind: "HANDOVER" | "NO_SHOW" | "RETURN_CONDITION" | "MISSING_ITEM";
+  status: "OPEN" | "RESOLVED";
+  notes: string;
+  resolution: string | null;
+  depositToLender: number | null;
+  reason: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+/** What a side reports about a paid rental (POST /rentals/[id]/reports). */
+export type RentalReport =
+  | { type: "HANDOVER_OBJECTION"; note: string }
+  | { type: "NO_SHOW"; newStartDate?: string; note?: string }
+  | { type: "CONDITION"; verdict: "OK" | "PROBLEM"; note?: string; photoUrl?: string }
+  | { type: "MISSING_ITEM"; note: string };
 
 interface Item {
   id: string;
@@ -38,6 +73,7 @@ interface Item {
   pricePerDay: number;
   deposit?: number | null;
   imageUrl?: string;
+  ownerType?: "PLATFORM" | "USER";
 }
 
 interface StatusLog {
@@ -77,7 +113,7 @@ interface CreateRentalData {
 }
 
 interface UpdateStatusData {
-  status: Rental["status"];
+  status: UserAction;
   note?: string;
 }
 
@@ -91,6 +127,8 @@ export const rentalKeys = {
 };
 
 export function useRentals(filters?: {
+  /** One side only: rentals the user booked, or rentals of their items. */
+  as?: "renter" | "owner";
   status?: Rental["status"];
   startDate?: string;
   endDate?: string;
@@ -168,6 +206,24 @@ export function useUpdateRentalStatus() {
           body: data,
         },
       );
+      return response.rental;
+    },
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: rentalKeys.detail(id) });
+      queryClient.invalidateQueries({ queryKey: rentalKeys.lists() });
+    },
+  });
+}
+
+export function useRentalReport() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, report }: { id: string; report: RentalReport }) => {
+      const response = await apiClient<{ rental: Rental }>(`/rentals/${id}/reports`, {
+        method: "POST",
+        body: report,
+      });
       return response.rental;
     },
     onSuccess: (_, { id }) => {

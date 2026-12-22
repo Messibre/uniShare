@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useRental, useUpdateRentalStatus } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { formatDate } from "@/lib/utils/format";
+import { formatDate, formatDateTime } from "@/lib/utils/format";
 import { ROUTES } from "@/lib/utils/constants";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,53 +21,88 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { SafeImage } from "@/components/shared/SafeImage";
+import {
+  actionsFor,
+  actorFor,
+  isPastDeadline,
+  USER_ACTIONS,
+  type UserAction,
+} from "@/lib/rentals/transitions";
 import { RentalPaymentPanel } from "@/components/rentals/RentalPaymentPanel";
+import { RentalReportPanel } from "@/components/rentals/RentalReportPanel";
 import { ArrowLeft, Package } from "lucide-react";
 import { toast } from "sonner";
 
+const WAITING = "bg-warning/15 text-warning border-warning/30";
+const CLOSED = "bg-surface-container-high text-on-surface-variant border-outline";
+const PROBLEM = "bg-error/15 text-error border-error/30";
+
 const STATUS_COLORS: Record<string, string> = {
-  PENDING: "bg-warning/15 text-warning border-warning/30",
+  REQUESTED: WAITING,
+  AWAITING_PAYMENT: WAITING,
   CONFIRMED: "bg-primary-container/15 text-primary border-primary-container/30",
   ACTIVE: "bg-success/15 text-success border-success/30",
-  RETURNED: "bg-surface-container-high text-on-surface-variant border-outline",
-  OVERDUE: "bg-error/15 text-error border-error/30",
-  CANCELLED: "bg-error/15 text-error border-error/30",
+  RETURN_PENDING: CLOSED,
+  COMPLETED: CLOSED,
+  DECLINED: CLOSED,
+  EXPIRED: CLOSED,
+  WITHDRAWN: CLOSED,
+  OVERDUE: PROBLEM,
+  DISPUTED: PROBLEM,
+  CANCELLED: PROBLEM,
 };
 
-const STATUS_ACTIONS: Record<
-  string,
-  Array<{
-    label: string;
-    value: string;
-    allowed: ("owner" | "renter" | "admin")[];
-  }>
-> = {
-  PENDING: [
-    {
-      label: "Cancel",
-      value: "CANCELLED",
-      allowed: ["owner", "renter", "admin"],
-    },
-  ],
-  CONFIRMED: [
-    {
-      label: "Activate (Pickup)",
-      value: "ACTIVE",
-      allowed: ["owner", "admin"],
-    },
-    {
-      label: "Cancel",
-      value: "CANCELLED",
-      allowed: ["owner", "renter", "admin"],
-    },
-  ],
-  ACTIVE: [{ label: "Return", value: "RETURNED", allowed: ["owner", "admin"] }],
-  OVERDUE: [
-    { label: "Return", value: "RETURNED", allowed: ["owner", "admin"] },
-  ],
-  RETURNED: [],
-  CANCELLED: [],
+// Moves that close the rental for good ask first.
+const CONFIRM: Partial<Record<UserAction, { title: string; body: string; keep: string }>> = {
+  CANCELLED: {
+    title: "Cancel this rental?",
+    body: "This can't be undone. The booking will be closed for both the owner and the renter.",
+    keep: "Keep rental",
+  },
+  DECLINED: {
+    title: "Decline this request?",
+    body: "This can't be undone. The renter is told the dates are not available.",
+    keep: "Keep request",
+  },
+  WITHDRAWN: {
+    title: "Withdraw this request?",
+    body: "This can't be undone. The owner will no longer see it, and any held dates are released.",
+    keep: "Keep request",
+  },
 };
+
+/** A side of the rental. The phone number arrives only once paid (H3). */
+function Party({
+  label,
+  person,
+  isOther,
+}: {
+  label: string;
+  person?: { fullName: string; email: string; phone?: string | null };
+  isOther: boolean;
+}) {
+  return (
+    <Field label={label}>
+      <span className="block truncate">{person?.fullName || "Unknown"}</span>
+      {person?.email && (
+        <span className="block truncate text-label-sm font-normal text-on-surface-variant">
+          {person.email}
+        </span>
+      )}
+      {person?.phone ? (
+        <span className="block truncate text-label-sm font-normal text-on-surface-variant">
+          {person.phone}
+        </span>
+      ) : (
+        isOther && (
+          <span className="block text-label-sm font-normal text-on-surface-variant">
+            Phone number shows once the booking is paid
+          </span>
+        )
+      )}
+    </Field>
+  );
+}
 
 function Field({
   label,
@@ -90,15 +125,15 @@ export default function RentalDetailPage() {
   const { user } = useAuthStore();
   const { data: rental, isLoading } = useRental(id);
   const updateStatus = useUpdateRentalStatus();
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirming, setConfirming] = useState<UserAction | null>(null);
 
-  const handleStatusChange = async (newStatus: string) => {
+  const handleStatusChange = async (newStatus: UserAction) => {
     try {
       await updateStatus.mutateAsync({
         id,
-        data: { status: newStatus as any },
+        data: { status: newStatus },
       });
-      toast.success(`Rental ${newStatus.toLowerCase()}`);
+      toast.success(`${USER_ACTIONS[newStatus]}: done`);
     } catch (error) {
       toast.error(
         error instanceof Error && error.message
@@ -131,17 +166,13 @@ export default function RentalDetailPage() {
     );
   }
 
-  const isOwner = user?.id === rental.ownerId;
-  const isRenter = user?.id === rental.renterId;
-  const isAdmin = user?.role === "ADMIN";
+  const actor = actorFor(rental, user);
+  const isOwner = actor === "OWNER";
+  const isRenter = actor === "RENTER";
 
-  const actions = STATUS_ACTIONS[rental.status] || [];
-  const availableActions = actions.filter(
-    (action) =>
-      (action.allowed.includes("admin") && isAdmin) ||
-      (action.allowed.includes("owner") && isOwner) ||
-      (action.allowed.includes("renter") && isRenter),
-  );
+  // A request or hold past its deadline only waits for the expiry job.
+  const availableActions = isPastDeadline(rental) ? [] : actionsFor(rental.status, actor);
+  const confirm = confirming ? CONFIRM[confirming] : undefined;
 
   const statusClass =
     STATUS_COLORS[rental.status] ||
@@ -212,33 +243,35 @@ export default function RentalDetailPage() {
           <div className="grid grid-cols-2 gap-4 border-t border-outline/60 pt-4">
             <Field label="Start date">{formatDate(rental.startDate)}</Field>
             <Field label="End date">{formatDate(rental.endDate)}</Field>
-            <Field label="Renter">
-              <span className="block truncate">
-                {rental.renter?.fullName || "Unknown"}
-              </span>
-              {rental.renter?.email && (
-                <span className="block truncate text-label-sm font-normal text-on-surface-variant">
-                  {rental.renter.email}
-                </span>
-              )}
-            </Field>
+            {rental.handoverAt && (
+              <Field label="Handed over">{formatDateTime(rental.handoverAt)}</Field>
+            )}
+            {rental.returnedAt && (
+              <Field label="Returned">{formatDateTime(rental.returnedAt)}</Field>
+            )}
+            <Party label="Renter" person={rental.renter} isOther={isOwner} />
+            {rental.owner && (
+              <Party label="Owner" person={rental.owner} isOther={isRenter} />
+            )}
           </div>
 
           <RentalPaymentPanel rental={rental} isRenter={isRenter} />
+
+          <RentalReportPanel rental={rental} actor={actor} />
 
           {availableActions.length > 0 && (
             <div className="mt-auto flex flex-wrap gap-3 border-t border-outline/60 pt-4">
               {availableActions.map((action) => (
                 <Button
-                  key={action.value}
+                  key={action}
                   onClick={() =>
-                    action.value === "CANCELLED"
-                      ? setConfirmCancel(true)
-                      : handleStatusChange(action.value)
+                    CONFIRM[action]
+                      ? setConfirming(action)
+                      : handleStatusChange(action)
                   }
                   disabled={updateStatus.isPending}
                   className={
-                    action.value === "CANCELLED"
+                    CONFIRM[action]
                       ? "bg-error text-on-error hover:bg-error/90"
                       : "bg-primary-container text-on-primary-container hover:bg-primary-container/90"
                   }
@@ -249,29 +282,29 @@ export default function RentalDetailPage() {
                       Processing...
                     </span>
                   ) : (
-                    action.label
+                    USER_ACTIONS[action]
                   )}
                 </Button>
               ))}
             </div>
           )}
 
-          <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
+          <AlertDialog
+            open={confirming !== null}
+            onOpenChange={(open) => !open && setConfirming(null)}
+          >
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Cancel this rental?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This can&apos;t be undone. The booking will be closed for
-                  both the owner and the renter.
-                </AlertDialogDescription>
+                <AlertDialogTitle>{confirm?.title}</AlertDialogTitle>
+                <AlertDialogDescription>{confirm?.body}</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Keep rental</AlertDialogCancel>
+                <AlertDialogCancel>{confirm?.keep}</AlertDialogCancel>
                 <AlertDialogAction
-                  onClick={() => handleStatusChange("CANCELLED")}
+                  onClick={() => confirming && handleStatusChange(confirming)}
                   className="bg-error text-on-error hover:bg-error/90"
                 >
-                  Cancel rental
+                  {confirming ? USER_ACTIONS[confirming] : null}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

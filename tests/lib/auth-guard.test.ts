@@ -10,7 +10,13 @@ vi.mock("@/lib/auth", () => ({
 
 import prisma from "@/lib/prisma";
 import { verifyAccessToken } from "@/lib/auth";
-import { getCurrentUser, requireAuth, requireAdmin } from "@/lib/auth-guard";
+import {
+  getCurrentUser,
+  guardErrorResponse,
+  LAST_ADMIN,
+  requireAuth,
+  requireAdmin,
+} from "@/lib/auth-guard";
 import { makeRequest } from "@/tests/test/helpers";
 
 const mockedVerify = vi.mocked(verifyAccessToken);
@@ -127,5 +133,17 @@ describe("requireAdmin()", () => {
   it("throws 'Unauthorized' (not 'Forbidden') when there's no session at all", async () => {
     const req = makeRequest("/api/whatever");
     await expect(requireAdmin(req)).rejects.toThrow("Unauthorized");
+  });
+});
+
+describe("guardErrorResponse()", () => {
+  it("answers 409 when the last admin would be removed", async () => {
+    const res = guardErrorResponse(new Error(LAST_ADMIN));
+    expect(res?.status).toBe(409);
+    expect(await res?.json()).toEqual({ error: LAST_ADMIN });
+  });
+
+  it("returns null for an error that is not a guard error", () => {
+    expect(guardErrorResponse(new Error("db down"))).toBeNull();
   });
 });

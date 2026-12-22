@@ -53,7 +53,7 @@ const mockRentalsPage = {
   rentals: [
     {
       id: "rental-1",
-      status: "PENDING",
+      status: "REQUESTED",
       totalPrice: 500,
       startDate: "2026-01-01T00:00:00.000Z",
       endDate: "2026-01-05T00:00:00.000Z",
@@ -72,7 +72,7 @@ const mockItem = {
   pricePerDay: 250,
   ownerType: "PLATFORM",
   ownerId: null,
-  status: "AVAILABLE",
+  listingStatus: "PUBLISHED",
 };
 
 describe("useAdmin hooks", () => {
@@ -203,13 +203,13 @@ describe("useAdmin hooks", () => {
 
       const { result } = renderHookWithProviders(() => useVerifyUser());
 
-      await result.current.mutateAsync({ userId: "user-1", verified: true });
+      await result.current.mutateAsync({ userId: "user-1", verified: true, reason: "Checked" });
 
       expect(mockedApiClient).toHaveBeenCalledWith(
         "/admin/users/user-1/verify",
         {
           method: "PATCH",
-          body: { verified: true },
+          body: { verified: true, reason: "Checked" },
         },
       );
     });
@@ -221,13 +221,13 @@ describe("useAdmin hooks", () => {
 
       const { result } = renderHookWithProviders(() => useVerifyUser());
 
-      await result.current.mutateAsync({ userId: "user-1", verified: false });
+      await result.current.mutateAsync({ userId: "user-1", verified: false, reason: "Duplicate" });
 
       expect(mockedApiClient).toHaveBeenCalledWith(
         "/admin/users/user-1/verify",
         {
           method: "PATCH",
-          body: { verified: false },
+          body: { verified: false, reason: "Duplicate" },
         },
       );
     });
@@ -240,7 +240,7 @@ describe("useAdmin hooks", () => {
       );
       const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
-      await result.current.mutateAsync({ userId: "user-1", verified: true });
+      await result.current.mutateAsync({ userId: "user-1", verified: true, reason: "Checked" });
 
       expect(invalidateSpy).toHaveBeenCalledWith({
         queryKey: adminKeys.users(),
@@ -256,7 +256,7 @@ describe("useAdmin hooks", () => {
       const { result } = renderHookWithProviders(() => useVerifyUser());
 
       await expect(
-        result.current.mutateAsync({ userId: "missing", verified: true }),
+        result.current.mutateAsync({ userId: "missing", verified: true, reason: "Checked" }),
       ).rejects.toThrow("User not found");
     });
   });
@@ -278,7 +278,7 @@ describe("useAdmin hooks", () => {
       mockedApiClient.mockResolvedValueOnce(mockRentalsPage);
 
       const filters = {
-        status: "PENDING",
+        status: "REQUESTED",
         userId: "user-1",
         sort: "totalPrice:desc",
         limit: 10,
@@ -319,6 +319,8 @@ describe("useAdmin hooks", () => {
         deposit: 1000,
         description: "High quality",
         imageUrl: "https://example.com/img.jpg",
+        campusId: "aastu",
+        meetingPoint: "AASTU main gate",
       });
 
       expect(mockedApiClient).toHaveBeenCalledWith("/admin/items", {
@@ -330,6 +332,8 @@ describe("useAdmin hooks", () => {
           deposit: 1000,
           description: "High quality",
           imageUrl: "https://example.com/img.jpg",
+          campusId: "aastu",
+        meetingPoint: "AASTU main gate",
         },
       });
     });
@@ -343,6 +347,8 @@ describe("useAdmin hooks", () => {
         name: "Platform Camera",
         category: "Electronics",
         pricePerDay: 250,
+        campusId: "aastu",
+        meetingPoint: "AASTU main gate",
       });
 
       expect(created).toEqual(mockItem);
@@ -360,6 +366,8 @@ describe("useAdmin hooks", () => {
         name: "Platform Camera",
         category: "Electronics",
         pricePerDay: 250,
+        campusId: "aastu",
+        meetingPoint: "AASTU main gate",
       });
 
       expect(invalidateSpy).toHaveBeenCalledWith({
@@ -376,7 +384,13 @@ describe("useAdmin hooks", () => {
       const { result } = renderHookWithProviders(() => useCreatePlatformItem());
 
       await expect(
-        result.current.mutateAsync({ name: "", category: "", pricePerDay: 0 }),
+        result.current.mutateAsync({
+          name: "",
+          category: "",
+          pricePerDay: 0,
+          campusId: "",
+          meetingPoint: "",
+        }),
       ).rejects.toThrow("Validation failed");
     });
   });

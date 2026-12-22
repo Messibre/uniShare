@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithProviders } from "@/tests/helpers/render";
+import userEvent from "@testing-library/user-event";
 import { useAuthStore } from "@/lib/stores/auth-store";
 
 vi.mock("@/lib/api-client", async () => {
@@ -27,7 +28,8 @@ const rental = {
   startDate: "2099-01-10T00:00:00.000Z",
   endDate: "2099-01-12T00:00:00.000Z",
   totalPrice: 450,
-  status: "PENDING",
+  status: "AWAITING_PAYMENT",
+  holdExpiresAt: new Date(Date.now() + 5 * 3600_000).toISOString(),
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
   item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 200, deposit: 50 },
@@ -95,12 +97,79 @@ describe("rental page status actions", () => {
     signIn("renter_1");
     renderWithProviders(<RentalDetailPage />);
     expect(await screen.findByRole("button", { name: /^cancel$/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /activate/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /confirm handover/i })).not.toBeInTheDocument();
   });
 
   it("shows an admin the owner's actions too", async () => {
     signIn("admin_1", "ADMIN");
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByRole("button", { name: /activate/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /confirm handover/i })).toBeInTheDocument();
+  });
+});
+
+describe("rental page request", () => {
+  const requested = { ...rental, status: "REQUESTED", holdExpiresAt: null, payments: [] };
+
+  beforeEach(() => {
+    mockedApiClient.mockReset();
+    mockedApiClient.mockResolvedValue({ rental: requested });
+  });
+
+  it("lets the owner approve, and asks before declining", async () => {
+    signIn("owner_1");
+    const user = userEvent.setup();
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Decline" }));
+    expect(await screen.findByText("Decline this request?")).toBeInTheDocument();
+  });
+
+  it("shows the renter they are waiting, with a way to withdraw", async () => {
+    signIn("renter_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByText(/waiting for the owner/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /withdraw request/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("lets any admin answer a request for a platform item", async () => {
+    mockedApiClient.mockResolvedValue({
+      rental: { ...requested, ownerId: "admin_1", item: { ...requested.item, ownerType: "PLATFORM" } },
+    });
+    signIn("admin_2", "ADMIN");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
+  });
+});
+
+describe("rental page return time", () => {
+  beforeEach(() => {
+    mockedApiClient.mockReset();
+  });
+
+  it("shows when the item came back, next to the agreed end date", async () => {
+    mockedApiClient.mockResolvedValue({
+      rental: {
+        ...rental,
+        status: "COMPLETED",
+        payments: [],
+        returnedAt: "2099-01-11T14:30:00.000Z",
+      },
+    });
+    signIn("owner_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByText("Returned")).toBeInTheDocument();
+    expect(screen.getByText(/Jan 11, 2099/)).toBeInTheDocument();
+    expect(screen.getByText(/Jan 12, 2099/)).toBeInTheDocument();
+  });
+
+  it("shows no return time before the item comes back", async () => {
+    mockedApiClient.mockResolvedValue({
+      rental: { ...rental, status: "ACTIVE", payments: [], returnedAt: null },
+    });
+    signIn("owner_1");
+    renderWithProviders(<RentalDetailPage />);
+    expect(await screen.findByText("End date")).toBeInTheDocument();
+    expect(screen.queryByText("Returned")).not.toBeInTheDocument();
   });
 });

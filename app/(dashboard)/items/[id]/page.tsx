@@ -14,7 +14,8 @@ import { format, differenceInDays } from "date-fns";
 import { useItem } from "@/lib/hooks/useItems";
 import { useCreateRental } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { formatCurrency } from "@/lib/utils/format";
+import { formatMoney, rentalPrice } from "@/lib/money";
+import { campusName } from "@/lib/campuses";
 import { ROUTES } from "@/lib/utils/constants";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -49,7 +50,7 @@ export default function ItemDetailPage() {
     const days = differenceInDays(end, start);
     return {
       days,
-      total: days * item.pricePerDay + (item.deposit || 0),
+      total: rentalPrice(item, days).total,
     };
   }, [startDate, endDate, item]);
 
@@ -164,7 +165,10 @@ export default function ItemDetailPage() {
   }
 
   const isOwner = user?.id === item.ownerId;
-  const isAvailable = item.status === "AVAILABLE";
+  // A published listing takes requests; the dates are checked when asked.
+  // A paused, withdrawn or removed one reads as that.
+  const shownStatus = item.listingStatus;
+  const isAvailable = shownStatus === "PUBLISHED";
   const hasDeposit = item.deposit !== undefined && item.deposit > 0;
 
   return (
@@ -193,7 +197,7 @@ export default function ItemDetailPage() {
                 : "border-outline/50 bg-on-surface-variant/10 text-on-surface-variant"
             } px-3 py-1 text-label-sm backdrop-blur-sm`}
           >
-            {isAvailable ? "Available" : item.status}
+            {isAvailable ? "Available" : shownStatus}
           </Badge>
         </div>
         {isOwner && (
@@ -251,7 +255,7 @@ export default function ItemDetailPage() {
           </div>
           <div className="shrink-0 text-right">
             <span className="text-h2 font-h2 text-primary">
-              {formatCurrency(item.pricePerDay)}
+              {formatMoney(item.pricePerDay)}
             </span>
             <span className="block text-body-sm text-on-surface-variant">
               per day
@@ -263,11 +267,40 @@ export default function ItemDetailPage() {
           {item.description || "No description provided."}
         </p>
 
+        {campusName(item.campusId) && (
+          <div className="flex items-center justify-between rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
+            <span className="text-on-surface-variant">Pickup campus</span>
+            <span className="font-medium text-on-surface">
+              {campusName(item.campusId)}
+            </span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
+          <span className="shrink-0 text-on-surface-variant">Meeting point</span>
+          {item.meetingPoint ? (
+            <span className="text-right font-medium text-on-surface">
+              {item.meetingPoint}
+            </span>
+          ) : !isAuthenticated ? (
+            <Link
+              href={`/login?redirect=${encodeURIComponent(`/items/${id}`)}`}
+              className="text-right font-medium text-primary hover:underline"
+            >
+              Sign in to see the meeting point
+            </Link>
+          ) : (
+            <span className="text-right text-on-surface-variant">
+              Ask the owner
+            </span>
+          )}
+        </div>
+
         {hasDeposit && (
           <div className="flex items-center justify-between rounded-lg border border-outline bg-surface-container-low px-4 py-2.5 text-body-sm">
             <span className="text-on-surface-variant">Refundable deposit</span>
             <span className="font-medium text-on-surface">
-              {formatCurrency(item.deposit as number)}
+              {formatMoney(item.deposit as number)}
             </span>
           </div>
         )}
@@ -279,7 +312,7 @@ export default function ItemDetailPage() {
               <p className="text-body-md text-on-surface-variant">
                 This item is currently{" "}
                 <span className="font-semibold capitalize text-on-surface">
-                  {item.status.toLowerCase()}
+                  {shownStatus.toLowerCase()}
                 </span>
               </p>
               <Button
@@ -369,7 +402,7 @@ export default function ItemDetailPage() {
                       {hasDeposit ? " + deposit" : ""}
                     </span>
                     <span className="text-body-lg font-semibold text-on-surface">
-                      {formatCurrency(total.total)}
+                      {formatMoney(total.total)}
                     </span>
                   </>
                 ) : (

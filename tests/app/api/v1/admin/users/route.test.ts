@@ -95,6 +95,7 @@ describe("GET /api/admin/users – List Users", () => {
     expect(mockedFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
+          deletedAt: null,
           OR: [
             { fullName: { contains: "alice", mode: "insensitive" } },
             { email: { contains: "alice", mode: "insensitive" } },
@@ -122,7 +123,7 @@ describe("GET /api/admin/users – List Users", () => {
 
     expect(mockedFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { isIdVerified: false },
+        where: { deletedAt: null, isIdVerified: false },
       }),
     );
   });
@@ -147,7 +148,20 @@ describe("GET /api/admin/users – List Users", () => {
 
     expect(mockedFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { role: "ADMIN" },
+        where: { deletedAt: null, role: "ADMIN" },
+      }),
+    );
+  });
+
+  it("leaves deleted accounts out, so they can't be verified from the list", async () => {
+    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
+    (mockedFindMany as any).mockResolvedValue(mockUsers);
+
+    await GET(new NextRequest("http://localhost:3000/api/admin/users"));
+
+    expect(mockedFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ deletedAt: null }),
       }),
     );
   });

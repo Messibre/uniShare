@@ -1,9 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { AlertTriangle, ChevronRight, CircleCheck } from "lucide-react";
 import { useAdminAttention } from "@/lib/hooks/useAdmin";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency, formatDate } from "@/lib/utils/format";
 
 function plural(count: number, one: string, many: string) {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
@@ -22,16 +22,26 @@ export function AdminAttentionQueue({
 
   const links = [
     data.pendingRentals > 0 && {
-      label: `${plural(data.pendingRentals, "rental", "rentals")} waiting for the owner to confirm`,
-      open: () => onOpen("rentals", "PENDING"),
+      label: `${plural(data.pendingRentals, "request", "requests")} waiting for an answer`,
+      open: () => onOpen("rentals", "REQUESTED"),
     },
     data.unverifiedUsers > 0 && {
       label: `${plural(data.unverifiedUsers, "user", "users")} not verified yet`,
       open: () => onOpen("users", "pending"),
     },
+    data.overdueRentals > 0 && {
+      label: `${plural(data.overdueRentals, "rental", "rentals")} overdue`,
+      open: () => onOpen("rentals", "OVERDUE"),
+    },
   ].filter((link) => link !== false);
   const quiet =
-    links.length === 0 && data.needsRefund === 0 && data.failedPayments24h === 0;
+    links.length === 0 &&
+    data.openDisputes === 0 &&
+    data.refundsOwed === 0 &&
+    data.payoutsOwed === 0 &&
+    data.failedPayments24h === 0;
+  const rowClass =
+    "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-body-md text-on-surface hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-primary";
 
   return (
     <section
@@ -56,12 +66,40 @@ export function AdminAttentionQueue({
         </p>
       ) : (
         <ul className="space-y-2">
+          {data.openDisputes > 0 && (
+            <li>
+              <Link href="/admin/disputes" className={rowClass}>
+                <span>
+                  {plural(data.openDisputes, "dispute", "disputes")} waiting for
+                  a decision
+                </span>
+                <ChevronRight
+                  className="h-4 w-4 text-on-surface-variant"
+                  aria-hidden="true"
+                />
+              </Link>
+            </li>
+          )}
+          {data.refundsOwed + data.payoutsOwed > 0 && (
+            <li>
+              <Link href="/admin/money" className={rowClass}>
+                <span>
+                  {plural(data.refundsOwed, "refund", "refunds")} and{" "}
+                  {plural(data.payoutsOwed, "payout", "payouts")} to send
+                </span>
+                <ChevronRight
+                  className="h-4 w-4 text-on-surface-variant"
+                  aria-hidden="true"
+                />
+              </Link>
+            </li>
+          )}
           {links.map((link) => (
             <li key={link.label}>
               <button
                 type="button"
                 onClick={link.open}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-body-md text-on-surface hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-primary"
+                className={rowClass}
               >
                 <span>{link.label}</span>
                 <ChevronRight
@@ -71,27 +109,6 @@ export function AdminAttentionQueue({
               </button>
             </li>
           ))}
-
-          {data.needsRefund > 0 && (
-            <li className="space-y-1 px-3 py-2">
-              <p className="text-body-md font-medium text-error">
-                {plural(data.needsRefund, "payment needs", "payments need")} a
-                refund
-              </p>
-              <p className="text-label-sm text-on-surface-variant">
-                Money arrived for a rental that was cancelled or already paid.
-                Oldest first:
-              </p>
-              <ul className="space-y-0.5 text-label-sm text-on-surface-variant">
-                {data.refunds.map((p) => (
-                  <li key={p.id} className="tabular-nums">
-                    {p.txRef} · {formatCurrency(p.amount)} · {p.EndUser.fullName}{" "}
-                    ({p.EndUser.email}) · {formatDate(p.createdAt)}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          )}
 
           {data.failedPayments24h > 0 && (
             <li className="px-3 py-2 text-body-md text-on-surface">

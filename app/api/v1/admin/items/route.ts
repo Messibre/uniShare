@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { createItemSchema } from "@/lib/validations";
+import { toMoney } from "@/lib/money";
 import { logger } from "@/lib/logger";
 import { recordAdminChange } from "@/lib/admin-audit";
 import { pageQuery, parseListParams, toPage } from "@/lib/admin-pagination";
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
         category: true,
         pricePerDay: true,
         deposit: true,
-        status: true,
+        listingStatus: true,
         isSynthetic: true,
         createdAt: true,
       },
@@ -63,8 +64,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { name, description, category, pricePerDay, deposit, imageUrl } =
-      parsed.data;
+    const {
+      name,
+      description,
+      category,
+      pricePerDay,
+      deposit,
+      imageUrl,
+      campusId,
+      meetingPoint,
+    } = parsed.data;
+    if (!campusId) {
+      return NextResponse.json(
+        { error: "Choose the campus where the item is picked up" },
+        { status: 400 },
+      );
+    }
 
     const item = await prisma.$transaction(async (tx) => {
       const created = await tx.item.create({
@@ -75,9 +90,10 @@ export async function POST(req: NextRequest) {
           pricePerDay,
           deposit: deposit || 0,
           imageUrl,
+          campusId,
+          meetingPoint,
           ownerType: "PLATFORM",
           ownerId: null,
-          status: "AVAILABLE",
         },
       });
       await recordAdminChange(tx, req, admin.id, {
@@ -87,9 +103,9 @@ export async function POST(req: NextRequest) {
         after: {
           name: created.name,
           category: created.category,
-          pricePerDay: created.pricePerDay,
-          deposit: created.deposit,
-          status: created.status,
+          pricePerDay: toMoney(created.pricePerDay),
+          deposit: created.deposit === null ? null : toMoney(created.deposit),
+          listingStatus: created.listingStatus,
         },
       });
       return created;

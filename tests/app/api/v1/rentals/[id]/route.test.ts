@@ -30,7 +30,7 @@ const baseRental = {
   id: "rental_1",
   renterId: "renter_1",
   ownerId: "owner_1",
-  status: "PENDING",
+  status: "REQUESTED",
   deletedAt: null,
   itemId: "item_1",
   item: { id: "item_1" },
@@ -127,6 +127,39 @@ describe("GET /api/rentals/[id]", () => {
     expect(res.status).toBe(200);
   });
 
+  describe("phone numbers (H3)", () => {
+    const withPhones = (status: string) => ({
+      ...baseRental,
+      status,
+      renter: { id: "renter_1", fullName: "R", email: "r@x.et", phone: "0911000001" },
+      owner: { id: "owner_1", fullName: "O", email: "o@x.et", phone: "0911000002" },
+    });
+    const read = async (status: string, user = { id: "renter_1", role: "STUDENT" }) => {
+      mockedRequireAuth.mockResolvedValue(user as any);
+      mockedFindUnique.mockResolvedValue(withPhones(status) as any);
+      const res = await GET(makeRequest("/api/rentals/rental_1"), ctx({ id: "rental_1" }));
+      return (await res.json()).rental;
+    };
+
+    it.each(["REQUESTED", "AWAITING_PAYMENT", "DECLINED", "EXPIRED", "WITHDRAWN"])(
+      "hides both phone numbers while %s",
+      async (status) => {
+        const rental = await read(status);
+        expect(rental.owner.phone).toBeNull();
+        expect(rental.renter.phone).toBeNull();
+      },
+    );
+
+    it.each(["CONFIRMED", "ACTIVE", "OVERDUE", "RETURN_PENDING", "DISPUTED", "COMPLETED"])(
+      "shows them once paid (%s)",
+      async (status) => {
+        const rental = await read(status);
+        expect(rental.owner.phone).toBe("0911000002");
+        expect(rental.renter.phone).toBe("0911000001");
+      },
+    );
+  });
+
   it("returns 500 on unexpected database errors", async () => {
     mockedRequireAuth.mockResolvedValue({
       id: "renter_1",
@@ -191,7 +224,7 @@ describe("DELETE /api/rentals/[id]", () => {
     expect(res.status).toBe(403);
   });
 
-  it("frees the item back to AVAILABLE when deleting a CONFIRMED rental", async () => {
+  it("never writes the item when deleting a CONFIRMED rental: the dates free themselves", async () => {
     mockedRequireAdmin.mockResolvedValue({
       id: "admin_1",
       role: "ADMIN",
@@ -209,9 +242,10 @@ describe("DELETE /api/rentals/[id]", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(mockedItemUpdate).toHaveBeenCalledWith({
-      where: { id: "item_1" },
-      data: { status: "AVAILABLE" },
+    expect(mockedItemUpdate).not.toHaveBeenCalled();
+    expect(mockedRentalUpdate).toHaveBeenCalledWith({
+      where: { id: "rental_1" },
+      data: { deletedAt: expect.any(Date) },
     });
   });
 
@@ -222,7 +256,7 @@ describe("DELETE /api/rentals/[id]", () => {
     } as any);
     mockedFindUnique.mockResolvedValue({
       ...baseRental,
-      status: "PENDING",
+      status: "REQUESTED",
     } as any);
     mockedRentalUpdate.mockResolvedValue({} as any);
 
@@ -241,7 +275,7 @@ describe("DELETE /api/rentals/[id]", () => {
     } as any);
     mockedFindUnique.mockResolvedValue({
       ...baseRental,
-      status: "PENDING",
+      status: "REQUESTED",
     } as any);
     mockedRentalUpdate.mockResolvedValue({} as any);
 

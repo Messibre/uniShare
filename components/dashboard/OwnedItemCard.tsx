@@ -2,8 +2,8 @@ import Link from "next/link";
 import { Package, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatCurrency } from "@/lib/utils/format";
-import { getItemStatusColor } from "@/lib/utils/status";
+import { formatMoney } from "@/lib/money";
+import { getListingStatusColor } from "@/lib/utils/status";
 import { SafeImage } from "@/components/shared/SafeImage";
 
 interface OwnedItemCardProps {
@@ -11,7 +11,7 @@ interface OwnedItemCardProps {
   name: string;
   category: string;
   pricePerDay: number;
-  status: string;
+  listingStatus: string;
   imageUrl?: string;
 }
 
@@ -20,7 +20,7 @@ export function OwnedItemCard({
   name,
   category,
   pricePerDay,
-  status,
+  listingStatus,
   imageUrl,
 }: OwnedItemCardProps) {
   return (
@@ -46,9 +46,9 @@ export function OwnedItemCard({
               {name}
             </h3>
             <Badge
-              className={`shrink-0 border text-label-sm font-medium ${getItemStatusColor(status)}`}
+              className={`shrink-0 border text-label-sm font-medium ${getListingStatusColor(listingStatus)}`}
             >
-              {status}
+              {listingStatus}
             </Badge>
           </div>
           <p className="mt-0.5 truncate text-label-sm text-on-surface-variant">
@@ -58,7 +58,7 @@ export function OwnedItemCard({
       </div>
       <div className="mt-auto flex items-center justify-between border-t border-outline-variant px-4 py-3">
         <span className="text-body-lg font-semibold text-primary">
-          {formatCurrency(pricePerDay)}
+          {formatMoney(pricePerDay)}
           <span className="text-label-sm font-normal text-on-surface-variant">
             {" "}
             / day

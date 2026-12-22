@@ -13,7 +13,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCurrency, formatDate } from "@/lib/utils/format";
+import { formatDate } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
 import {
   LoadMore,
   SearchBox,
@@ -83,10 +84,10 @@ export function AdminPlatformItemsPanel() {
                     {item.category}
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline">{item.status}</Badge>
+                    <Badge variant="outline">{item.listingStatus}</Badge>
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-on-surface">
-                    {formatCurrency(item.pricePerDay)}
+                    {formatMoney(item.pricePerDay)}
                   </TableCell>
                   <TableCell className="text-label-sm text-on-surface-variant">
                     {formatDate(item.createdAt)}

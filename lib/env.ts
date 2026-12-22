@@ -1,3 +1,5 @@
+import { parseFaydaConfig, type FaydaConfig } from "./fayda/config";
+
 export interface EnvConfig {
   DATABASE_URL: string;
 
@@ -13,9 +15,8 @@ export interface EnvConfig {
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
 
-  FAYDA_CLIENT_ID?: string;
-  FAYDA_CLIENT_SECRET?: string;
-  FAYDA_REDIRECT_URI?: string;
+  // Null while FAYDA_ENABLED is off. See lib/fayda/config.ts for the variables.
+  fayda: FaydaConfig | null;
 }
 
 const REQUIRED_ENV_VARS: (keyof EnvConfig)[] = [
@@ -30,9 +31,6 @@ const OPTIONAL_ENV_VARS: (keyof EnvConfig)[] = [
   "CHAPA_WEBHOOK_SECRET",
   "RESEND_API_KEY",
   "EMAIL_FROM",
-  "FAYDA_CLIENT_ID",
-  "FAYDA_CLIENT_SECRET",
-  "FAYDA_REDIRECT_URI",
 ];
 
 const DEFAULTS: Partial<EnvConfig> = {
@@ -57,7 +55,10 @@ export function validateEnv(source: EnvSource = process.env): EnvConfig {
     throw new Error(
       `Missing required environment variables:\n${missing
         .map((key) => `  - ${key}`)
-        .join("\n")}\n\n` + `Please add them to your .env.local file.`,
+        .join("\n")}\n\n` +
+        // prisma.config.ts imports this file, and the Prisma CLI reads only .env.
+        `Add them to .env, which Next.js and the Prisma CLI both read. ` +
+        `.env.local overrides .env for Next.js only.`,
     );
   }
 
@@ -86,9 +87,7 @@ export function validateEnv(source: EnvSource = process.env): EnvConfig {
     NODE_ENV: (source.NODE_ENV as EnvConfig["NODE_ENV"]) || "development",
     RESEND_API_KEY: source.RESEND_API_KEY,
     EMAIL_FROM: source.EMAIL_FROM || DEFAULTS.EMAIL_FROM,
-    FAYDA_CLIENT_ID: source.FAYDA_CLIENT_ID,
-    FAYDA_CLIENT_SECRET: source.FAYDA_CLIENT_SECRET,
-    FAYDA_REDIRECT_URI: source.FAYDA_REDIRECT_URI,
+    fayda: parseFaydaConfig(source),
   };
 
   return config;

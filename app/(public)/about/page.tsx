@@ -7,6 +7,7 @@ import {
   Mail,
 } from "lucide-react";
 import { ROUTES } from "@/lib/utils/constants";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
 const VALUES = [
   {
@@ -17,12 +18,12 @@ const VALUES = [
   {
     icon: BadgeDollarSign,
     title: "Earn extra",
-    desc: "List the items sitting idle in your dorm and earn money whenever another student needs them.",
+    desc: "List the items sitting idle in your dorm and set your own daily price and deposit. For now, our team sends owner payouts by hand.",
   },
   {
     icon: ShieldCheck,
     title: "Trust & safety",
-    desc: "An admin verifies every account before it can rent or list, and payments go through Chapa.",
+    desc: "Every account must be verified before it can rent or list, and payments go through Chapa.",
   },
 ];
 
@@ -39,9 +40,9 @@ export default function AboutPage() {
             Campus gear, shared the smart way
           </h1>
           <p className="mt-4 max-w-2xl text-pretty text-body-lg text-on-surface-variant">
-            UniShare is a peer-to-peer rental platform built for university
-            students. We connect students who need academic and everyday gear
-            with students who have items sitting idle.
+            UniShare is a rental platform for students at campuses in Addis
+            Ababa. Students rent academic and everyday gear from each other,
+            and UniShare lists some items of its own.
           </p>
         </div>
       </section>
@@ -50,8 +51,7 @@ export default function AboutPage() {
         <p className="max-w-2xl text-pretty text-body-lg text-on-surface-variant">
           Whether you need a graphing calculator for an exam, a camera for a
           project, or furniture for your dorm, UniShare makes it easy to rent
-          what you need, when you need it &mdash; at a fraction of the cost of
-          buying new.
+          what you need, when you need it, without buying it new.
         </p>
 
         {/* Values */}
@@ -87,11 +87,11 @@ export default function AboutPage() {
               <p className="mt-2 text-body-md text-on-surface-variant">
                 Questions or feedback? Reach us at{" "}
                 <a
-                  href="mailto:support@unishare.com"
+                  href={`mailto:${SUPPORT_EMAIL}`}
                   className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                 >
                   <Mail className="h-4 w-4" aria-hidden="true" />
-                  support@unishare.com
+                  {SUPPORT_EMAIL}
                 </a>
               </p>
             </div>

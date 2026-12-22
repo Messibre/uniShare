@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "./env";
 import { logger } from "./logger";
+import { moneyEquals, moneyString, parseMoney, type Money } from "./money";
 
 const CHAPA_BASE_URL = "https://api.chapa.co/v1";
 const CHAPA_SECRET_KEY = env.CHAPA_SECRET_KEY;
@@ -38,7 +39,7 @@ export function verifyWebhookSignature(
 }
 
 export interface InitializePaymentParams {
-  amount: number;
+  amount: Money;
   currency: string;
   tx_ref: string; //  unique reference
   email: string;
@@ -66,6 +67,10 @@ export interface VerifyPaymentResponse {
   currency: string;
   tx_ref: string;
   payment_method?: string;
+  /** Chapa's own reference for the transaction. */
+  reference?: string | null;
+  /** Chapa's fee, when its response states one. */
+  charge?: string | number | null;
 }
 
 /**
@@ -95,7 +100,7 @@ export async function initializeChapaPayment(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      amount: amount.toString(),
+      amount: moneyString(amount),
       currency,
       tx_ref,
       email,
@@ -159,6 +164,8 @@ export async function verifyChapaPayment(
       currency: data.data.currency,
       tx_ref: data.data.tx_ref,
       payment_method: data.data.payment_method,
+      reference: data.data.reference ?? null,
+      charge: data.data.charge ?? null,
     };
   } catch (error) {
     logger.error({ err: error, txRef }, "Error verifying Chapa v1 payment");
@@ -171,15 +178,15 @@ export async function verifyChapaPayment(
  */
 export function isPaymentValid(
   verification: VerifyPaymentResponse,
-  expectedAmount: number,
+  expectedAmount: Money,
   expectedCurrency: string = "ETB",
 ): boolean {
   if (verification.status !== "success") {
     return false;
   }
 
-  const verifiedAmount = parseFloat(verification.amount);
-  if (verifiedAmount !== expectedAmount) {
+  const verifiedAmount = parseMoney(verification.amount);
+  if (verifiedAmount === null || !moneyEquals(verifiedAmount, expectedAmount)) {
     return false;
   }
 
@@ -188,4 +195,13 @@ export function isPaymentValid(
   }
 
   return true;
+}
+
+/**
+ * Chapa's fee on a verified transaction (F4), or null when the response
+ * states none we can read as whole santim. We never estimate one.
+ */
+export function processorFee(verification: VerifyPaymentResponse): number | null {
+  const fee = verification.charge == null ? null : parseMoney(verification.charge);
+  return fee !== null && fee > 0 ? fee : null;
 }

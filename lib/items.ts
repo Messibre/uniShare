@@ -1,4 +1,28 @@
 import prisma from "@/lib/prisma";
+import { parseMoney, toMoney } from "@/lib/money";
+import { isCampusId } from "@/lib/campuses";
+import type { ListingStatus, Prisma } from "@/lib/generated/prisma";
+
+/**
+ * Whether a listing takes new rental requests. It says nothing about dates:
+ * the caller still checks overlapping rentals. POST /rentals must refuse a
+ * request when this is false.
+ */
+export function isListingRequestable(item: { listingStatus: ListingStatus }) {
+  return item.listingStatus === "PUBLISHED";
+}
+
+/**
+ * Takes a listing off the site after its item was lost (H6): nobody can hand
+ * it over again. The owner relists it if it comes back. A removed listing
+ * stays removed.
+ */
+export async function withdrawLostListing(tx: Prisma.TransactionClient, itemId: string) {
+  await tx.item.updateMany({
+    where: { id: itemId, listingStatus: { in: ["PUBLISHED", "PAUSED"] } },
+    data: { listingStatus: "WITHDRAWN" },
+  });
+}
 
 export type GetItemsFilters = {
   search?: string | null;
@@ -8,9 +32,11 @@ export type GetItemsFilters = {
   // Opaque token from a previous response's nextCursor.
   cursor?: string | null;
   limit?: string | number | null;
-  // When set, scope results to a single owner and return items of every
-  // status (a user's own listings include RENTED/MAINTENANCE, not just
-  // AVAILABLE). Left unset for the public catalog, which stays AVAILABLE-only.
+  // An unknown campus is ignored, so a stale link still shows items.
+  campus?: string | null;
+  // When set, scope results to a single owner and return listings of every
+  // listingStatus. Left unset for the public catalog: published listings
+  // only, booked or not, since dates decide availability.
   ownerId?: string | null;
 };
 
@@ -84,7 +110,7 @@ export async function getItems(filters: GetItemsFilters = {}) {
 
   const where: any = ownerId
     ? { ownerId }
-    : { status: "AVAILABLE" };
+    : { listingStatus: "PUBLISHED" };
 
   if (search) {
     where.OR = [
@@ -97,10 +123,16 @@ export async function getItems(filters: GetItemsFilters = {}) {
     where.category = category;
   }
 
-  if (minPrice || maxPrice) {
+  if (isCampusId(filters.campus)) {
+    where.campusId = filters.campus;
+  }
+
+  const min = parseMoney(minPrice);
+  const max = parseMoney(maxPrice);
+  if (min !== null || max !== null) {
     where.pricePerDay = {};
-    if (minPrice) where.pricePerDay.gte = parseFloat(String(minPrice));
-    if (maxPrice) where.pricePerDay.lte = parseFloat(String(maxPrice));
+    if (min !== null) where.pricePerDay.gte = min;
+    if (max !== null) where.pricePerDay.lte = max;
   }
 
   const cursor = filters.cursor
@@ -123,19 +155,27 @@ export async function getItems(filters: GetItemsFilters = {}) {
           },
         },
       },
-      // Matches items_browse_idx: curated (lower sortRank) first, then newest.
+      // Matches items_published_idx: curated (lower sortRank) first, then newest.
       // id breaks createdAt ties, which a bulk seed produces.
       orderBy: ownerId
         ? [{ createdAt: "desc" }, { id: "desc" }]
         : [{ sortRank: "asc" }, { createdAt: "desc" }, { id: "desc" }],
       // One extra row tells us whether another page exists.
       take: limit + 1,
+      // The meeting point is for signed-in users (and the owner's own list).
+      omit: ownerId ? undefined : { meetingPoint: true },
     }),
     cursor ? null : prisma.item.count({ where, take: TOTAL_CAP + 1 }),
     cursor ? null : prisma.item.count({ where: { ...where, isSynthetic: false } }),
   ]);
 
-  const items = rows.slice(0, limit);
+  // Plain numbers: the items page hands these to a client component, which
+  // cannot take Decimal objects.
+  const items = rows.slice(0, limit).map((item) => ({
+    ...item,
+    pricePerDay: toMoney(item.pricePerDay),
+    deposit: item.deposit === null ? null : toMoney(item.deposit),
+  }));
   const last = items[items.length - 1];
   const nextCursor =
     rows.length > limit && last

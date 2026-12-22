@@ -26,7 +26,7 @@ const TRUST = [
   {
     icon: ShieldCheck,
     title: "Verified accounts",
-    detail: "An admin verifies each student before they can rent or list.",
+    detail: "Every account must be verified before it can rent or list.",
   },
   {
     icon: BadgeDollarSign,
@@ -49,7 +49,7 @@ const JOURNEY = [
   {
     icon: MapPin,
     title: "Meet on campus",
-    detail: "Hand the item over to a student with a verified account.",
+    detail: "Hand the item over at the campus and meeting point on the listing.",
   },
   {
     icon: Repeat,
@@ -124,7 +124,7 @@ export function HeroPage() {
           <div className="mx-auto grid max-w-6xl items-start gap-10 px-4 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:px-6 lg:py-16">
             <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-3 motion-safe:duration-700">
               <p className="text-body-sm font-medium text-on-surface-variant">
-                Campus rentals, student to student
+                Campus rentals between students, plus items we own
               </p>
               <h1
                 id="hero-heading"
@@ -134,7 +134,7 @@ export function HeroPage() {
                 <span className="text-primary">Skip the purchase.</span>
               </h1>
               <p className="mt-5 max-w-xl text-pretty text-body-lg leading-relaxed text-on-surface-variant">
-                Cameras, calculators, furniture, and event kit from students in
+                Cameras, calculators, furniture, and event kit at campuses in
                 Addis Ababa. Look around without an account. Create one when
                 you reserve or list.
               </p>
@@ -296,7 +296,7 @@ export function HeroPage() {
                   Borrow what is already on campus
                 </h3>
                 <p className="mt-4 max-w-[65ch] text-pretty text-body-lg leading-relaxed text-on-surface-variant">
-                  Look through live listings before you create an account.
+                  Look through the listings before you create an account.
                   Reserve only when the dates and the price work.
                 </p>
                 <ul className="mt-6 grid gap-2 text-body-md text-on-surface sm:grid-cols-2">
@@ -322,8 +322,8 @@ export function HeroPage() {
                   List what you are not using
                 </h3>
                 <p className="mt-4 text-pretty text-body-md leading-relaxed text-on-surface-variant">
-                  A camera, a calculator, a chair. Publish it once. An account
-                  is required before a listing goes live.
+                  A camera, a calculator, a chair. Publish it once. A verified
+                  account is required before a listing goes live.
                 </p>
                 <div className="mt-8 flex flex-col items-start gap-3">
                   <Link href={ROUTES.REGISTER} className={primaryLink}>

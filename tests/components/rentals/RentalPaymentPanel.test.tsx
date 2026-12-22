@@ -18,6 +18,7 @@ import { RentalPaymentPanel } from "@/components/rentals/RentalPaymentPanel";
 
 const NOW = new Date("2099-01-01T12:00:00Z");
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
+const minutesAhead = (m: number) => minutesAgo(-m);
 
 const renter = {
   id: "renter_1",
@@ -51,7 +52,8 @@ function rental(overrides: Partial<Rental> = {}): Rental {
     startDate: "2099-01-10T00:00:00.000Z",
     endDate: "2099-01-12T00:00:00.000Z",
     totalPrice: 450,
-    status: "PENDING",
+    status: "AWAITING_PAYMENT",
+    holdExpiresAt: minutesAhead(20),
     createdAt: minutesAgo(10),
     updatedAt: minutesAgo(10),
     item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 200, deposit: 50 },
@@ -87,10 +89,45 @@ describe("RentalPaymentPanel", () => {
     expect(screen.getByText(/you will leave unishare to pay/i)).toBeInTheDocument();
   });
 
-  it("warns that the request can be cancelled once the 30 minutes are up", () => {
-    renderPanel(rental({ createdAt: minutesAgo(45) }));
-    expect(screen.getByText(/can be cancelled at any moment/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /pay 450 etb/i })).toBeEnabled();
+  it("shows amounts with thousands separators and santim", () => {
+    renderPanel(
+      rental({
+        totalPrice: 2550.5,
+        item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 1250.25, deposit: 50 },
+      }),
+    );
+    expect(screen.getByText("2 days × 1,250.25 ETB")).toBeInTheDocument();
+    expect(screen.getByText("2,500.50 ETB")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pay 2,550.50 ETB with Chapa" })).toBeEnabled();
+  });
+
+  it("still breaks the price down when float maths would drift", () => {
+    // As floats, 2 * 19.99 + 0.01 is 39.989999999999995, not 39.99.
+    renderPanel(
+      rental({
+        totalPrice: 39.99,
+        item: { id: "i1", name: "Camera", category: "Electronics", pricePerDay: 19.99, deposit: 0.01 },
+      }),
+    );
+    expect(screen.getByText("2 days × 19.99 ETB")).toBeInTheDocument();
+  });
+
+  it("counts down in hours and gives the time of the deadline", () => {
+    renderPanel(rental({ holdExpiresAt: minutesAhead(9 * 60 + 5) }));
+    expect(screen.getByText(/pay within 9 hours 5 minutes \(by .*\)/i)).toBeInTheDocument();
+  });
+
+  it("releases the dates and offers no pay button once the hold ends", () => {
+    renderPanel(rental({ holdExpiresAt: minutesAgo(1) }));
+    expect(screen.getByText(/time to pay ran out/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
+  });
+
+  it("tells the renter they wait for the owner, with nothing to pay yet", () => {
+    renderPanel(rental({ status: "REQUESTED", holdExpiresAt: null }));
+    expect(screen.getByText(/waiting for the owner/i)).toBeInTheDocument();
+    expect(screen.getByText(/nothing to pay yet/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
   });
 
   it("explains a failed attempt, shows its reference and offers to try again", () => {
@@ -108,8 +145,8 @@ describe("RentalPaymentPanel", () => {
   it("lets the renter go back to a checkout that is still open", () => {
     renderPanel(rental({ payments: [payment({ status: "PENDING" })] }));
     expect(screen.getByText(/waiting for payment/i)).toBeInTheDocument();
-    // The open checkout started 5 minutes ago and holds the request for 30.
-    expect(screen.getByText(/pay within 25 minutes/i)).toBeInTheDocument();
+    // An open checkout does not extend the hold.
+    expect(screen.getByText(/pay within 20 minutes/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /continue to chapa/i })).toBeEnabled();
   });
 

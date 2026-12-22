@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ShieldCheck, Star, Quote } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { ROUTES } from "@/lib/utils/constants";
 
 export default function AuthLayout({
@@ -41,36 +41,15 @@ export default function AuthLayout({
           </Link>
 
           <div className="max-w-md">
-            <Quote
-              className="h-8 w-8 text-white/70"
-              aria-hidden="true"
-            />
-            <p className="mt-4 text-balance text-h3 font-semibold leading-snug text-white">
-              UniShare turned the gear gathering dust in my dorm into real
-              income &mdash; and got me a camera for finals week.
+            <p className="text-balance text-h3 font-semibold leading-snug text-white">
+              Rent gear from other students and from UniShare, or list what
+              you are not using.
             </p>
-            <div className="mt-6 flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-body-md font-semibold text-white backdrop-blur-sm">
-                LM
-              </span>
-              <div>
-                <p className="text-body-sm font-semibold text-white">
-                  Liya Mekonnen
-                </p>
-                <p className="text-label-sm text-white/70">
-                  Addis Ababa University
-                </p>
-              </div>
-            </div>
 
             <div className="mt-8 flex flex-wrap gap-3">
               <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-label-sm font-medium text-white backdrop-blur-sm">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                ID verified
-              </span>
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-label-sm font-medium text-white backdrop-blur-sm">
-                <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                4.9 average rating
+                Only verified accounts can rent or list
               </span>
             </div>
           </div>

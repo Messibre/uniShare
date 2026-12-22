@@ -5,7 +5,8 @@ import { usePayNow } from "@/lib/hooks/usePayments";
 import type { Rental } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { chapaPhone } from "@/lib/payment-contact";
-import { formatCurrency, formatDateTime } from "@/lib/utils/format";
+import { formatDateTime } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import {
   CheckoutFallbackLink,
@@ -23,6 +24,7 @@ import {
 } from "./payment-view";
 
 const STATUS: Record<PaymentView["state"], { label: string; className: string }> = {
+  awaiting_approval: { label: "Waiting for the owner", className: "text-warning" },
   not_paid: { label: "Not paid", className: "text-warning" },
   waiting: { label: "Waiting for payment", className: "text-warning" },
   failed: { label: "Payment failed", className: "text-error" },
@@ -66,11 +68,13 @@ export function RentalPaymentPanel({
   const breakdown = priceBreakdown(rental);
   const status = STATUS[view.state];
 
+  const left = "deadline" in view ? timeLeft(view.deadline, now) : null;
+  // Only inside the hold: once it ends the dates are released.
   const canPay =
     isRenter &&
+    left !== null &&
     (view.state === "not_paid" || view.state === "waiting" || view.state === "failed");
-  const left = "deadline" in view ? timeLeft(view.deadline, now) : null;
-  const total = formatCurrency(rental.totalPrice);
+  const total = formatMoney(rental.totalPrice);
   const payLabel =
     view.state === "failed"
       ? "Try again"
@@ -84,11 +88,11 @@ export function RentalPaymentPanel({
         {breakdown && (
           <>
             <Row
-              label={`${breakdown.days} day${breakdown.days === 1 ? "" : "s"} × ${formatCurrency(breakdown.pricePerDay)}`}
-              value={formatCurrency(breakdown.subtotal)}
+              label={`${breakdown.days} day${breakdown.days === 1 ? "" : "s"} × ${formatMoney(breakdown.pricePerDay)}`}
+              value={formatMoney(breakdown.subtotal)}
             />
             {breakdown.deposit > 0 && (
-              <Row label="Refundable deposit" value={formatCurrency(breakdown.deposit)} />
+              <Row label="Refundable deposit" value={formatMoney(breakdown.deposit)} />
             )}
           </>
         )}
@@ -105,7 +109,7 @@ export function RentalPaymentPanel({
         <section aria-label="Receipt" className="rounded-lg border border-success/30 bg-success/5 p-3">
           <h3 className="mb-2 text-body-md font-semibold text-on-surface">Receipt</h3>
           <dl className="space-y-1">
-            <Row label="Amount" value={formatCurrency(view.payment.amount)} />
+            <Row label="Amount" value={formatMoney(view.payment.amount)} />
             <Row label="Paid on" value={formatDateTime(view.payment.updatedAt)} />
             <Row label="Reference" value={shortRef(view.payment)} />
           </dl>
@@ -141,11 +145,19 @@ export function RentalPaymentPanel({
 }
 
 function PaymentDetail({ view, left }: { view: PaymentView; left: string | null }) {
+  const at = "deadline" in view ? formatDateTime(view.deadline) : "";
   const deadline = left
-    ? `Pay within ${left} or this request expires.`
-    : "The 30 minutes to pay are up. This request can be cancelled at any moment.";
+    ? `The owner approved. Pay within ${left} (by ${at}) or the dates are released.`
+    : "The time to pay ran out and the dates were released. Request them again to book.";
   const lines: string[] = [];
   switch (view.state) {
+    case "awaiting_approval":
+      lines.push(
+        left
+          ? `Nothing to pay yet. The owner has until ${at} to approve or decline.`
+          : "The owner did not answer in time, so this request expired.",
+      );
+      break;
     case "not_paid":
       lines.push(deadline);
       break;

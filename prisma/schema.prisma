@@ -22,26 +22,82 @@ enum OwnerType {
 
 }
 
-enum ItemStatus {
-  AVAILABLE
-  RENTED
-  MAINTENANCE
+// Whether a listing is shown and takes new requests, set by its owner.
+// Date availability is separate (status above, and the rentals). REMOVED is
+// set by admins only.
+enum ListingStatus {
+  PUBLISHED
+  PAUSED
+  WITHDRAWN
   REMOVED
 
     @@schema("uniShare")
 
 }
 
+// One rental row carries the request, the hold and the booking. Who may move
+// it from one state to another: lib/rentals/transitions.ts.
 enum RentalStatus {
-  PENDING
-  CONFIRMED
-  ACTIVE
-  RETURNED
-  OVERDUE
+  REQUESTED        // waiting for the owner (or an admin, for platform items)
+  AWAITING_PAYMENT // approved: the dates are held until holdExpiresAt
+  CONFIRMED        // paid
+  ACTIVE           // handed over
+  RETURN_PENDING   // back with the owner; condition and deposit to settle
+  COMPLETED
+  DECLINED
+  EXPIRED
+  WITHDRAWN
   CANCELLED
+  OVERDUE
+  DISPUTED
 
     @@schema("uniShare")
 
+}
+
+enum ConditionVerdict {
+  OK
+  PROBLEM
+
+  @@schema("uniShare")
+}
+
+// FULL_REFUND: depositToLender is 0. NO_REFUND: it is the whole deposit.
+enum DepositOutcome {
+  FULL_REFUND
+  PARTIAL_REFUND
+  NO_REFUND
+
+  @@schema("uniShare")
+}
+
+enum DisputeKind {
+  HANDOVER         // the renter objected to the handover
+  NO_SHOW          // a second no-show, after the one reschedule
+  RETURN_CONDITION // a side reported a problem, or stayed silent for 24 hours
+  MISSING_ITEM     // the item was never returned
+
+  @@schema("uniShare")
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
+
+  @@schema("uniShare")
+}
+
+// The first three decide the deposit and send the rental back to
+// RETURN_PENDING. HANDED_OVER makes it ACTIVE; CANCELLED cancels it with a
+// full refund (C1).
+enum DisputeResolution {
+  FULL_REFUND
+  PARTIAL_REFUND
+  NO_REFUND
+  HANDED_OVER
+  CANCELLED
+
+  @@schema("uniShare")
 }
 
 enum PaymentType {
@@ -65,6 +121,15 @@ enum PaymentStatus {
 
 }
 
+// How a user became verified. NONE exactly when isIdVerified is false.
+enum VerificationMethod {
+  NONE
+  FAYDA
+  ADMIN_MANUAL
+
+  @@schema("uniShare")
+}
+
 model EndUser {
   id                   String         @id @default(cuid())
   fullName             String
@@ -73,6 +138,11 @@ model EndUser {
   passwordHash         String
   role                 Role           @default(STUDENT)
   isIdVerified         Boolean        @default(false)
+  verificationMethod   VerificationMethod @default(NONE)
+  verifiedAt           DateTime?
+  // FAY-15: set when an admin unverifies, cleared only when an admin verifies.
+  // While set, Fayda refuses to verify the account. The reason is in the audit log.
+  verificationRevokedAt DateTime?
   // An admin login for visitors: sees every admin screen, changes nothing.
   isDemoAdmin          Boolean        @default(false)
   campusId             String?
@@ -88,6 +158,10 @@ model EndUser {
   identityVerification IdentityVerification?
   payments             Payment[]      // Payments made by this EndUser
   adminAuditLogs       AdminAuditLog[] // Changes this admin made
+  faydaAuthAttempts    FaydaAuthAttempt[]
+  notifications        Notification[]
+  payoutAccount        PayoutAccount?
+  payouts              Payout[]
 
   @@index([campusId])
   @@map("EndUsers")
@@ -137,12 +211,16 @@ model Item {
   ownerType   OwnerType
   ownerId     String?    // If ownerType = EndUser, this is the EndUserId; if PLATFORM, null
   owner       EndUser?      @relation(fields: [ownerId], references: [id])
-  status      ItemStatus @default(AVAILABLE)
+  // Whether the listing is shown and takes requests. Whether the item is free
+  // on given dates comes from rentals and availability blocks, never from here.
+  listingStatus ListingStatus @default(PUBLISHED)
   campusId    String?    // Pickup campus; null for generated items
   campus      Campus?    @relation(fields: [campusId], references: [id])
+  // Where to hand the item over. Shown to signed-in users only.
+  meetingPoint String?
   imageUrl    String?    // Simple URL field for now (stretch goal: file upload)
-  pricePerDay Float      // Rental price in ETB per day
-  deposit     Float?     // Refundable deposit amount (optional)
+  pricePerDay Decimal    @db.Decimal(12, 2) // Rental price in ETB per day
+  deposit     Decimal?   @db.Decimal(12, 2) // Refundable deposit amount (optional)
   // Browse order: 0 = featured demo, 1 = other curated, 2 = generated load-test data
   sortRank    Int        @default(1) @db.SmallInt
   isSynthetic Boolean    @default(false)
@@ -155,9 +233,9 @@ model Item {
   rentals     Rental[]
 
   // Browse: the column order must match the browse ORDER BY exactly.
-  @@index([sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_browse_idx", where: raw("status = 'AVAILABLE'"))
-  @@index([category, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_browse_cat_idx", where: raw("status = 'AVAILABLE'"))
-  @@index([campusId, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_browse_campus_idx", where: raw("status = 'AVAILABLE'"))
+  @@index([sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_published_idx", where: raw("\"listingStatus\" = 'PUBLISHED'"))
+  @@index([category, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_published_cat_idx", where: raw("\"listingStatus\" = 'PUBLISHED'"))
+  @@index([campusId, sortRank, createdAt(sort: Desc), id(sort: Desc)], map: "items_published_campus_idx", where: raw("\"listingStatus\" = 'PUBLISHED'"))
   @@index([ownerId, createdAt(sort: Desc)], map: "items_owner_idx")
   // Tiny: only the curated rows. Keeps "N curated" counts off a full scan.
   @@index([category], map: "items_curated_idx", where: raw("\"isSynthetic\" = false"))
@@ -176,8 +254,28 @@ model Rental {
   owner        EndUser         @relation("OwnerRentals", fields: [ownerId], references: [id])
   startDate    DateTime
   endDate      DateTime
-  totalPrice   Float        // Rental fee + deposit, computed at creation
-  status       RentalStatus @default(PENDING)
+  returnedAt   DateTime?    // When the item actually came back; endDate stays the agreed date
+  totalPrice   Decimal      @db.Decimal(12, 2) // Rental fee + deposit, computed at creation
+  status       RentalStatus @default(REQUESTED)
+  // Set on approval. A hold past this time blocks nothing, even before the
+  // expiry job moves it to EXPIRED.
+  holdExpiresAt DateTime?
+  // The lender confirmed the handover (H1). The renter may object for 24 hours.
+  handoverAt   DateTime?
+  // The one reschedule after a no-show (C4). A second no-show goes to an admin.
+  rescheduledAt DateTime?
+  // Each side's verdict on the returned item (H5), due within 24 hours of
+  // returnedAt. Null until that side answers.
+  renterCondition         ConditionVerdict?
+  renterConditionNote     String?
+  renterConditionPhotoUrl String?
+  ownerCondition          ConditionVerdict?
+  ownerConditionNote      String?
+  ownerConditionPhotoUrl  String?
+  // What happens to the deposit, once decided: both sides said OK, or an
+  // admin resolved a dispute. Settling it (refund, payout) is not done here.
+  depositOutcome  DepositOutcome?
+  depositToLender Decimal?  @db.Decimal(12, 2)
   deletedAt    DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
@@ -185,6 +283,11 @@ model Rental {
   // Relations
   statusLogs   RentalStatusLog[]
   payments     Payment[]
+  notifications Notification[]
+  ledgerEntries LedgerEntry[]
+  disputes     Dispute[]
+  refunds      Refund[]
+  payoutLine   PayoutLine?
 
   @@index([itemId, status], map: "rentals_item_status_idx")
   @@index([renterId, createdAt(sort: Desc)], map: "rentals_renter_idx")
@@ -196,6 +299,31 @@ model Rental {
 
 }
 
+// A rental an admin has to decide. Opened in the same transaction that moves
+// the rental to DISPUTED, so a rental has at most one OPEN dispute. User ids
+// have no relation fields, like AvailabilityBlock.createdById.
+model Dispute {
+  id              String             @id @default(cuid())
+  rentalId        String
+  rental          Rental             @relation(fields: [rentalId], references: [id])
+  kind            DisputeKind
+  status          DisputeStatus      @default(OPEN)
+  // Null when the system opened it (24 hours of silence after a return).
+  openedById      String?
+  notes           String
+  resolution      DisputeResolution?
+  depositToLender Decimal?           @db.Decimal(12, 2)
+  reason          String?
+  resolvedById    String?
+  resolvedAt      DateTime?
+  createdAt       DateTime           @default(now())
+
+  @@index([status, createdAt], map: "disputes_status_idx")
+  @@index([rentalId], map: "disputes_rental_idx")
+  @@map("disputes")
+  @@schema("uniShare")
+}
+
 model RentalStatusLog {
   id         String       @id @default(cuid())
   rentalId   String
@@ -203,6 +331,8 @@ model RentalStatusLog {
   oldStatus  RentalStatus?
   newStatus  RentalStatus
   note       String?      // Optional note (e.g., "Item damaged on return")
+  // The user who made the change; null for the system (payments, expiry).
+  actorId    String?
   createdAt  DateTime     @default(now())
 
   @@map("rental_status_logs")
@@ -217,12 +347,18 @@ model Payment {
   EndUserId       String
   EndUser         EndUser           @relation(fields: [EndUserId], references: [id])
   txRef        String         @unique // Chapa transaction reference
-  amount       Float
+  amount       Decimal        @db.Decimal(12, 2)
+  // The two parts of amount (F1). Null on payments started before they were
+  // stored apart.
+  rentAmount    Decimal?      @db.Decimal(12, 2)
+  depositAmount Decimal?      @db.Decimal(12, 2)
   type         PaymentType
   status       PaymentStatus  @default(PENDING)
   metadata     Json?          // Extra data from Chapa (e.g., `ref_id`, `payment_method`)
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
+  ledgerEntries LedgerEntry[]
+  refund        Refund?
 
   @@index([rentalId, status], map: "payments_rental_status_idx")
   @@map("payments")
@@ -230,27 +366,126 @@ model Payment {
 
 }
 
+// What a ledger entry records (F9). All are defined up front so later slices
+// add behaviour, not migrations; lib/ledger.ts says which balances each moves.
+enum LedgerEntryType {
+  RENT_RECEIVED     // the borrower paid the rental fee
+  DEPOSIT_RECEIVED  // the borrower paid the deposit
+  PROCESSOR_FEE     // Chapa's fee, a platform cost (F4)
+  REFUND_OWED       // money the platform must send back to the borrower
+  REFUND_SENT       // an admin sent a refund (F5)
+  DEPOSIT_RELEASED  // the deposit goes back to the borrower
+  DEPOSIT_TO_LENDER // the deposit goes to the lender (H6)
+  COMMISSION        // the platform's share of the rental fee (F2)
+  LENDER_EARNING    // the lender's share of the rental fee
+  PAYOUT_SENT       // an admin paid the lender (F5, F6)
+  PLATFORM_RENT     // the rental fee of a platform item, all platform revenue (F3)
+  PLATFORM_DEPOSIT  // a platform item's deposit kept by the platform (H6, F3)
+
+  @@schema("uniShare")
+}
+
+enum LedgerParty {
+  PLATFORM
+  LENDER
+  BORROWER
+
+  @@schema("uniShare")
+}
+
+// Every money movement on a rental (F9). Rows are only ever added: a mistake
+// is corrected by a new entry, and a trigger refuses UPDATE and DELETE.
+model LedgerEntry {
+  id             String          @id @default(cuid())
+  rentalId       String
+  rental         Rental          @relation(fields: [rentalId], references: [id])
+  paymentId      String?
+  payment        Payment?        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  type           LedgerEntryType
+  // Positive moves money the way the type says; negative corrects an
+  // earlier entry. Never zero.
+  amount         Decimal         @db.Decimal(12, 2)
+  party          LedgerParty
+  // The borrower or lender; null exactly when party is PLATFORM.
+  partyUserId    String?
+  // Unique, so a replayed webhook or a retried job cannot write twice.
+  idempotencyKey String          @unique
+  note           String?
+  // The user who recorded it; null for the system (payments, jobs).
+  createdBy      String?
+  createdAt      DateTime        @default(now())
+
+  @@index([rentalId, createdAt], map: "ledger_entries_rental_idx")
+  @@index([paymentId], map: "ledger_entries_payment_idx")
+  @@index([partyUserId, type], map: "ledger_entries_party_idx")
+  @@map("ledger_entries")
+  @@schema("uniShare")
+}
+
 model IdentityVerification {
   id           String   @id @default(cuid())
   EndUserId       String   @unique
   EndUser         EndUser     @relation(fields: [EndUserId], references: [id], onDelete: Cascade)
   provider     String   // "FAYDA"
-  externalId   String   // The unique ID from Fayda
+  externalId   String   // The provider's subject id (personal data)
+  environment  String   // "sandbox" or "production"
   verifiedAt   DateTime @default(now())
   createdAt    DateTime @default(now())
 
+  // One national ID verifies one account.
+  @@unique([provider, externalId])
   @@map("identity_verifications")
     @@schema("uniShare")
 
 }
+// One Fayda sign-in in flight. Only hashes of state and nonce are kept; the
+// PKCE verifier lives in a sealed httpOnly cookie, never in the database.
+model FaydaAuthAttempt {
+  id        String    @id @default(cuid())
+  userId    String
+  user      EndUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stateHash String    @unique
+  nonceHash String
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  @@index([userId])
+  @@map("fayda_auth_attempts")
+  @@schema("uniShare")
+}
+
 enum AdminAction {
   USER_VERIFY
   USER_UNVERIFY
   USER_DELETE
   ITEM_CREATE
   ITEM_REMOVE
+  ITEM_BLOCK_DATES
+  ITEM_UNBLOCK_DATES
   RENTAL_DELETE
+  DISPUTE_RESOLVE
+  REFUND_SEND
+  PAYOUT_BATCH
+  PAYOUT_SEND
 
+  @@schema("uniShare")
+}
+
+// Dates an admin took an item off rent, such as for maintenance. Requests and
+// approvals refuse to overlap one. itemId has no relation field: the Item
+// model belongs to the listings work.
+model AvailabilityBlock {
+  id          String   @id @default(cuid())
+  itemId      String
+  startDate   DateTime
+  endDate     DateTime
+  reason      String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([itemId, startDate])
+  @@map("availability_blocks")
   @@schema("uniShare")
 }
 
@@ -258,6 +493,8 @@ enum AdminTarget {
   USER
   ITEM
   RENTAL
+  REFUND
+  PAYOUT
 
   @@schema("uniShare")
 }
@@ -292,4 +529,141 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 
    @@schema("uniShare")
+}
+
+// In-app notices for rental events (N1: email is only for payment events).
+// The client writes the text from the type and the rental's item.
+enum NotificationType {
+  REQUEST_RECEIVED
+  REQUEST_APPROVED
+  REQUEST_DECLINED
+  REQUEST_EXPIRED
+  HOLD_EXPIRING
+  BOOKING_CONFIRMED
+  HANDED_OVER
+  RETURN_STARTED
+  DISPUTE_OPENED
+  RENTAL_COMPLETED
+  RENTAL_CANCELLED
+  @@schema("uniShare")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      EndUser          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  rentalId  String?
+  rental    Rental?          @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  // Names the event and the recipient, so the same event never notifies twice.
+  dedupeKey String           @unique
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt], map: "notifications_user_unread_idx")
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)], map: "notifications_user_created_idx")
+  @@map("notifications")
+  @@schema("uniShare")
+}
+
+// Money the platform sends by hand (F5): refunds to borrowers and payouts to
+// lenders. An admin sends it outside the app and marks it SENT with the
+// provider's reference.
+enum SendStatus {
+  OWED
+  SENT
+
+  @@schema("uniShare")
+}
+
+enum RefundReason {
+  CANCELLED       // cancelled before the handover: rent and deposit (C1)
+  LATE_PAYMENT    // paid after the hold ended, or for a rental already paid
+  AMOUNT_MISMATCH // Chapa took a different amount or currency
+  DEPOSIT         // the deposit, or what the lender did not get of it (H5, H6)
+
+  @@schema("uniShare")
+}
+
+// One refund per payment: each refund sends back (part of) one payment, and
+// REFUND_SENT:<paymentId> in the ledger records that it went. Its ledger
+// entries are written when the row is: an OWED row is money in owedToBorrower.
+model Refund {
+  id        String       @id @default(cuid())
+  rentalId  String
+  rental    Rental       @relation(fields: [rentalId], references: [id])
+  paymentId String       @unique
+  payment   Payment      @relation(fields: [paymentId], references: [id])
+  amount    Decimal      @db.Decimal(12, 2)
+  reason    RefundReason
+  status    SendStatus   @default(OWED)
+  reference String?
+  sentById  String?
+  sentAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([status, createdAt], map: "refunds_status_idx")
+  @@index([rentalId], map: "refunds_rental_idx")
+  @@map("refunds")
+  @@schema("uniShare")
+}
+
+enum PayoutMethod {
+  TELEBIRR
+  CBE_BIRR
+  BANK
+
+  @@schema("uniShare")
+}
+
+// Where a lender is paid (F7). Required before a payout is built for them.
+// The full number is shown only to its owner and on the admin money page.
+model PayoutAccount {
+  userId        String       @id
+  user          EndUser      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method        PayoutMethod
+  accountName   String
+  // A phone number for telebirr and CBE Birr, an account number for a bank.
+  accountNumber String
+  // BANK only.
+  bankName      String?
+  updatedAt     DateTime     @updatedAt
+
+  @@map("payout_accounts")
+  @@schema("uniShare")
+}
+
+// What one lender is paid in one weekly batch (F6).
+model Payout {
+  id          String       @id @default(cuid())
+  lenderId    String
+  lender      EndUser      @relation(fields: [lenderId], references: [id])
+  amount      Decimal      @db.Decimal(12, 2)
+  // Monday 00:00 UTC of the week the batch was built.
+  periodStart DateTime
+  status      SendStatus   @default(OWED)
+  reference   String?
+  sentById    String?
+  sentAt      DateTime?
+  createdAt   DateTime     @default(now())
+  lines       PayoutLine[]
+
+  @@index([status, createdAt], map: "payouts_status_idx")
+  @@index([lenderId], map: "payouts_lender_idx")
+  @@map("payouts")
+  @@schema("uniShare")
+}
+
+// One rental's lender money (LENDER_EARNING plus DEPOSIT_TO_LENDER) inside a
+// payout. Keyed by the rental, so no rental is ever paid out twice.
+model PayoutLine {
+  rentalId String  @id
+  rental   Rental  @relation(fields: [rentalId], references: [id])
+  payoutId String
+  payout   Payout  @relation(fields: [payoutId], references: [id])
+  amount   Decimal @db.Decimal(12, 2)
+
+  @@index([payoutId], map: "payout_lines_payout_idx")
+  @@map("payout_lines")
+  @@schema("uniShare")
 }

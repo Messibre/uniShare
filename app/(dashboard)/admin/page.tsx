@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Eye, ShieldAlert } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useAdminReadOnly, useAdminStats } from "@/lib/hooks/useAdmin";
@@ -53,6 +54,14 @@ export default function AdminPage() {
         <p className="text-body-md text-on-surface-variant">
           Manage users, monitor rentals, and maintain the platform catalog.
         </p>
+        <nav aria-label="Admin pages" className="flex gap-4 text-label-lg font-medium">
+          <Link href="/admin/money" className="text-primary hover:underline">
+            Money to send
+          </Link>
+          <Link href="/admin/disputes" className="text-primary hover:underline">
+            Disputes
+          </Link>
+        </nav>
       </header>
 
       {readOnly && (

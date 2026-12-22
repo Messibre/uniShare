@@ -33,7 +33,7 @@ export interface AdminPlatformItem {
   category: string;
   pricePerDay: number;
   deposit: number | null;
-  status: string;
+  listingStatus: string;
   isSynthetic: boolean;
   createdAt: string;
 }
@@ -91,15 +91,13 @@ export interface AdminAuditEntry {
 export interface AdminAttention {
   pendingRentals: number;
   unverifiedUsers: number;
-  needsRefund: number;
-  refunds: {
-    id: string;
-    txRef: string;
-    amount: number;
-    createdAt: string;
-    EndUser: { fullName: string; email: string };
-  }[];
+  /** Refunds and lender payouts waiting to be sent by hand (F5). */
+  refundsOwed: number;
+  payoutsOwed: number;
   failedPayments24h: number;
+  openDisputes: number;
+  /** Marked OVERDUE, or active past the end day (C2). */
+  overdueRentals: number;
 }
 
 export const adminKeys = {
@@ -187,15 +185,18 @@ export function useVerifyUser() {
     mutationFn: async ({
       userId,
       verified,
+      reason,
     }: {
       userId: string;
       verified: boolean;
+      // Required by the server: the override is audited (FAY-13).
+      reason: string;
     }) => {
       const response = await apiClient<{ user: AdminUser }>(
         `/admin/users/${userId}/verify`,
         {
           method: "PATCH",
-          body: { verified },
+          body: { verified, reason },
         },
       );
       return response.user;
@@ -241,6 +242,8 @@ export function useCreatePlatformItem() {
       pricePerDay: number;
       deposit?: number;
       imageUrl?: string;
+      campusId: string;
+      meetingPoint: string;
     }) => {
       const response = await apiClient<{ item: any }>("/admin/items", {
         method: "POST",

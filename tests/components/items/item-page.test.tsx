@@ -23,7 +23,7 @@ const item = {
   category: "Electronics",
   pricePerDay: 200,
   deposit: 50,
-  status: "AVAILABLE",
+  listingStatus: "PUBLISHED",
   ownerId: "owner_1",
   owner: { fullName: "Owner" },
 };
@@ -72,5 +72,49 @@ describe("item page booking panel", () => {
     await user.click(screen.getByRole("button", { name: /rent now/i }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/rentals/r_new"));
+  });
+
+  it("names the pickup campus", async () => {
+    signIn(true);
+    mockedApiClient.mockResolvedValue({ item: { ...item, campusId: "aastu" } });
+    renderWithProviders(<ItemDetailPage />);
+
+    expect(await screen.findByText("Pickup campus")).toBeInTheDocument();
+    expect(
+      screen.getByText("Addis Ababa Science and Technology University"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the meeting point to a signed-in user", async () => {
+    signIn(true);
+    mockedApiClient.mockResolvedValue({
+      item: { ...item, meetingPoint: "Library main entrance" },
+    });
+    renderWithProviders(<ItemDetailPage />);
+
+    expect(await screen.findByText("Library main entrance")).toBeInTheDocument();
+  });
+
+  it("asks a signed-out visitor to sign in to see the meeting point", async () => {
+    useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
+    mockedApiClient.mockResolvedValue({ item });
+    renderWithProviders(<ItemDetailPage />);
+
+    expect(
+      await screen.findByText(/sign in to see the meeting point/i),
+    ).toBeInTheDocument();
+  });
+
+  it("says a paused listing is paused and offers no Rent button", async () => {
+    signIn(true);
+    mockedApiClient.mockResolvedValue({
+      item: { ...item, listingStatus: "PAUSED" },
+    });
+    renderWithProviders(<ItemDetailPage />);
+
+    expect(await screen.findByText(/this item is currently/i)).toHaveTextContent(
+      /paused/i,
+    );
+    expect(screen.queryByRole("button", { name: /rent now/i })).not.toBeInTheDocument();
   });
 });

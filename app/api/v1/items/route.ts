@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireAuth, guardErrorResponse } from "@/lib/auth-guard";
+import { verificationRequired } from "@/lib/verification";
 import { createItemSchema } from "@/lib/validations";
-import { OwnerType, ItemStatus } from "@/lib/generated/prisma";
+import { OwnerType } from "@/lib/generated/prisma";
 import { getItems, InvalidCursorError } from "@/lib/items";
 import { logger } from "@/lib/logger";
 
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
       maxPrice: url.searchParams.get("maxPrice"),
       cursor: url.searchParams.get("cursor"),
       limit: url.searchParams.get("limit"),
+      campus: url.searchParams.get("campus"),
       ownerId,
     });
 
@@ -48,12 +50,8 @@ export async function POST(req: NextRequest) {
   try {
     const user = await requireAuth(req);
 
-    if (!user.isIdVerified) {
-      return NextResponse.json(
-        { error: "Must verify your ID before listing items" },
-        { status: 403 },
-      );
-    }
+    const unverified = verificationRequired(user, "Must verify your ID before listing items");
+    if (unverified) return unverified;
 
     const body = await req.json();
     const parsed = createItemSchema.safeParse(body);
@@ -72,6 +70,7 @@ export async function POST(req: NextRequest) {
       pricePerDay,
       deposit,
       imageUrl,
+      meetingPoint,
       ownerType,
     } = parsed.data;
 
@@ -82,6 +81,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let campusId: string | null = parsed.data.campusId ?? null;
+    if (!campusId && ownerType === "USER") {
+      const owner = await prisma.endUser.findUnique({
+        where: { id: user.id },
+        select: { campusId: true },
+      });
+      campusId = owner?.campusId ?? null;
+    }
+    if (!campusId) {
+      return NextResponse.json(
+        { error: "Choose the campus where the item is picked up" },
+        { status: 400 },
+      );
+    }
+
     const itemData = {
       name,
       description,
@@ -89,9 +103,10 @@ export async function POST(req: NextRequest) {
       pricePerDay,
       deposit: deposit || 0,
       imageUrl,
+      campusId,
+      meetingPoint,
       ownerType: ownerType as OwnerType,
       ownerId: ownerType === "PLATFORM" ? null : user.id,
-      status: "AVAILABLE" as ItemStatus,
     };
 
     const item = await prisma.item.create({

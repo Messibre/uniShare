@@ -8,6 +8,7 @@ interface User {
   role: "STUDENT" | "ADMIN";
   isIdVerified: boolean;
   phone?: string;
+  campusId?: string | null;
   createdAt?: string;
 }
 

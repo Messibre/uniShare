@@ -11,6 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -105,19 +107,26 @@ export function AdminUsersPanel({
   const verifyUser = useVerifyUser();
   const deleteUser = useAdminDeleteUser();
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const [reason, setReason] = useState("");
   const copy = pending ? confirmCopy(pending) : null;
+  const needsReason = pending?.kind === "verify" && !reason.trim();
+
+  const ask = (action: PendingAction) => {
+    setReason("");
+    setPending(action);
+  };
 
   const handleConfirm = () => {
     if (!pending) return;
     const { kind, user } = pending;
     setPending(null);
     if (kind === "delete") handleDelete(user.id, user.fullName);
-    else handleVerify(user.id, !user.isIdVerified);
+    else handleVerify(user.id, !user.isIdVerified, reason.trim());
   };
 
-  const handleVerify = async (userId: string, verified: boolean) => {
+  const handleVerify = async (userId: string, verified: boolean, reason: string) => {
     try {
-      await verifyUser.mutateAsync({ userId, verified });
+      await verifyUser.mutateAsync({ userId, verified, reason });
       toast.success(verified ? "User verified" : "User unverified");
     } catch {
       toast.error("Failed to update verification");
@@ -246,7 +255,7 @@ export function AdminUsersPanel({
                         size="sm"
                         variant="outline"
                         className="gap-1.5 border-outline text-on-surface"
-                        onClick={() => setPending({ kind: "verify", user: u })}
+                        onClick={() => ask({ kind: "verify", user: u })}
                         disabled={readOnly || verifyUser.isPending}
                       >
                         {u.isIdVerified ? (
@@ -267,7 +276,7 @@ export function AdminUsersPanel({
                         className="h-8 w-8 text-on-surface-variant hover:text-error"
                         aria-label={`Remove ${u.fullName}`}
                         disabled={readOnly || u.role === "ADMIN"}
-                        onClick={() => setPending({ kind: "delete", user: u })}
+                        onClick={() => ask({ kind: "delete", user: u })}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
@@ -297,6 +306,17 @@ export function AdminUsersPanel({
             <AlertDialogTitle>{copy?.title}</AlertDialogTitle>
             <AlertDialogDescription>{copy?.body}</AlertDialogDescription>
           </AlertDialogHeader>
+          {pending?.kind === "verify" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="verify-reason">Reason (kept in the audit log)</Label>
+              <Textarea
+                id="verify-reason"
+                value={reason}
+                maxLength={500}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -305,6 +325,7 @@ export function AdminUsersPanel({
                   ? "bg-error text-on-error hover:bg-error/90"
                   : undefined
               }
+              disabled={needsReason}
               onClick={handleConfirm}
             >
               {copy?.confirm}

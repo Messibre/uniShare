@@ -21,6 +21,7 @@ export const prismaMock = {
     findMany: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
     count: vi.fn(),
   },
   rental: {
@@ -34,6 +35,13 @@ export const prismaMock = {
   },
   rentalStatusLog: {
     create: vi.fn(),
+    findMany: vi.fn(),
+  },
+  availabilityBlock: {
+    findFirst: vi.fn(),
+    findMany: vi.fn(),
+    create: vi.fn(),
+    delete: vi.fn(),
   },
   payment: {
     count: vi.fn(),
@@ -56,6 +64,32 @@ export const prismaMock = {
   adminAuditLog: {
     create: vi.fn(),
     findMany: vi.fn(),
+  },
+  dispute: {
+    count: vi.fn(),
+    findMany: vi.fn(),
+  },
+  refund: {
+    count: vi.fn(),
+    findMany: vi.fn(),
+  },
+  payout: {
+    count: vi.fn(),
+    findMany: vi.fn(),
+  },
+  ledgerEntry: {
+    findMany: vi.fn(),
+  },
+  payoutAccount: {
+    findUnique: vi.fn(),
+    findMany: vi.fn(),
+    upsert: vi.fn(),
+    deleteMany: vi.fn(),
+  },
+  notification: {
+    findMany: vi.fn(),
+    count: vi.fn(),
+    updateMany: vi.fn(),
   },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),

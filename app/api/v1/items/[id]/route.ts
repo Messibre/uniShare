@@ -5,7 +5,8 @@ import { getCurrentUser, requireAuth, guardErrorResponse } from "@/lib/auth-guar
 import { updateItemSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
 
-// An item promised to a renter must keep its status until that rental ends.
+// An item promised to a renter keeps its status, and stays listed, until that
+// rental ends.
 async function hasCommittedRental(itemId: string) {
   const count = await prisma.rental.count({
     where: {
@@ -19,8 +20,20 @@ async function hasCommittedRental(itemId: string) {
 
 function committedRentalResponse() {
   return NextResponse.json(
-    { error: "This item has a confirmed or active rental" },
+    {
+      error:
+        "This item has a confirmed or active rental. Try again after it ends.",
+    },
     { status: 409 },
+  );
+}
+
+// Owners can neither relist nor withdraw (and later relist) a listing an
+// admin removed.
+function adminRemovedResponse() {
+  return NextResponse.json(
+    { error: "An admin removed this listing, so it cannot be changed" },
+    { status: 403 },
   );
 }
 
@@ -56,8 +69,10 @@ export async function GET(
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
-    if (item.status === "REMOVED") {
-      const viewer = await getCurrentUser(req);
+    const viewer = await getCurrentUser(req);
+    // A paused listing stays visible (its link explains itself); a withdrawn
+    // or removed one is gone for everyone but its owner and admins.
+    if (item.listingStatus === "WITHDRAWN" || item.listingStatus === "REMOVED") {
       const canSee =
         viewer && (viewer.id === item.ownerId || viewer.role === "ADMIN");
       if (!canSee) {
@@ -65,7 +80,12 @@ export async function GET(
       }
     }
 
-    return NextResponse.json({ item }, { status: 200 });
+    // Only signed-in users see where to meet.
+    const { meetingPoint: _meetingPoint, ...publicItem } = item;
+    return NextResponse.json(
+      { item: viewer ? item : publicItem },
+      { status: 200 },
+    );
   } catch (error) {
     const guarded = guardErrorResponse(error);
     if (guarded) return guarded;
@@ -90,7 +110,7 @@ export async function PATCH(
     // 2. Get the existing item
     const existingItem = await prisma.item.findUnique({
       where: { id },
-      select: { ownerId: true, ownerType: true },
+      select: { ownerId: true, ownerType: true, listingStatus: true },
     });
 
     if (!existingItem) {
@@ -119,7 +139,12 @@ export async function PATCH(
       );
     }
 
-    if (parsed.data.status && (await hasCommittedRental(id))) {
+    const { listingStatus } = parsed.data;
+    if (listingStatus && existingItem.listingStatus === "REMOVED") {
+      return adminRemovedResponse();
+    }
+    // Pausing is fine with a booking ahead; withdrawing is not.
+    if (listingStatus === "WITHDRAWN" && (await hasCommittedRental(id))) {
       return committedRentalResponse();
     }
 
@@ -154,7 +179,7 @@ export async function DELETE(
     // 2. Get the existing item
     const existingItem = await prisma.item.findUnique({
       where: { id },
-      select: { ownerId: true, ownerType: true, status: true },
+      select: { ownerId: true, ownerType: true, listingStatus: true },
     });
 
     if (!existingItem) {
@@ -172,18 +197,22 @@ export async function DELETE(
       );
     }
 
+    if (existingItem.listingStatus === "REMOVED") {
+      return adminRemovedResponse();
+    }
+
     if (await hasCommittedRental(id)) {
       return committedRentalResponse();
     }
 
-    // 4. Soft delete – set status to REMOVED
+    // 4. Withdraw the listing. REMOVED is left to admins.
     const deletedItem = await prisma.item.update({
       where: { id },
-      data: { status: "REMOVED" },
+      data: { listingStatus: "WITHDRAWN" },
     });
 
     return NextResponse.json(
-      { message: "Item removed successfully", item: deletedItem },
+      { message: "Listing withdrawn", item: deletedItem },
       { status: 200 },
     );
   } catch (error: any) {

@@ -7,6 +7,8 @@ import {
 } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 
+export type ListingStatus = "PUBLISHED" | "PAUSED" | "WITHDRAWN" | "REMOVED";
+
 interface Item {
   id: string;
   name: string;
@@ -17,7 +19,10 @@ interface Item {
   imageUrl?: string;
   isSynthetic?: boolean;
   isDemo?: boolean;
-  status: "AVAILABLE" | "RENTED" | "MAINTENANCE" | "REMOVED";
+  campusId: string | null;
+  // Present only for signed-in viewers.
+  meetingPoint?: string | null;
+  listingStatus: ListingStatus;
   ownerType: "PLATFORM" | "EndUser";
   ownerId: string | null;
   owner?: {
@@ -42,6 +47,7 @@ export interface ItemsPage {
 type ItemFilters = {
   search?: string;
   category?: string;
+  campus?: string;
   minPrice?: number;
   maxPrice?: number;
   available?: boolean;
@@ -56,10 +62,12 @@ interface CreateItemData {
   pricePerDay: number;
   deposit?: number;
   imageUrl?: string;
+  campusId?: string;
+  meetingPoint?: string;
 }
 
 interface UpdateItemData extends Partial<CreateItemData> {
-  status?: Item["status"];
+  listingStatus?: Exclude<ListingStatus, "REMOVED">;
 }
 
 export const itemKeys = {

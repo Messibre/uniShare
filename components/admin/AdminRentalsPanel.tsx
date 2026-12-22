@@ -20,7 +20,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatDate, formatCurrency } from "@/lib/utils/format";
+import { formatDate } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
 import { getRentalStatusColor } from "@/lib/utils/status";
 import { RENTAL_STATUSES } from "@/lib/utils/constants";
 import {
@@ -32,9 +33,9 @@ import {
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
-  ...Object.values(RENTAL_STATUSES).map((s) => ({
+  ...RENTAL_STATUSES.map((s) => ({
     value: s,
-    label: s.charAt(0) + s.slice(1).toLowerCase(),
+    label: (s.charAt(0) + s.slice(1).toLowerCase()).replace(/_/g, " "),
   })),
 ];
 
@@ -136,7 +137,7 @@ export function AdminRentalsPanel({
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums text-on-surface">
-                    {formatCurrency(r.totalPrice)}
+                    {formatMoney(r.totalPrice)}
                   </TableCell>
                   <TableCell className="text-label-sm text-on-surface-variant">
                     {formatDate(r.startDate)} → {formatDate(r.endDate)}

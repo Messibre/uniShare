@@ -4,8 +4,11 @@ import { useRouter } from "next/navigation";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { parseMoney } from "@/lib/money";
 import { Loader2 } from "lucide-react";
 import { useCreateItem } from "@/lib/hooks/useItems";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { CampusSelect } from "@/components/items/CampusSelect";
 import { useUnsavedChanges } from "@/lib/hooks/useUnsavedChanges";
 import { ITEM_CATEGORIES } from "@/lib/utils/constants";
 import { ROUTES } from "@/lib/utils/constants";
@@ -23,12 +26,26 @@ import {
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { toast } from "sonner";
 
+const AMOUNT_ERROR = "Enter an amount like 15 or 15.50";
+
 const createItemSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters"),
   description: z.string().optional(),
   category: z.string().min(1, "Please select a category"),
-  pricePerDay: z.string().min(1, "Price is required"),
-  deposit: z.string().optional(),
+  campusId: z.string().min(1, "Please select the pickup campus"),
+  meetingPoint: z
+    .string()
+    .trim()
+    .min(3, "Say where to meet, like \"Main library entrance\"")
+    .max(120, "Keep the meeting point under 120 characters"),
+  pricePerDay: z
+    .string()
+    .min(1, "Price is required")
+    .refine((v) => parseMoney(v) !== null, AMOUNT_ERROR),
+  deposit: z
+    .string()
+    .optional()
+    .refine((v) => !v || parseMoney(v) !== null, AMOUNT_ERROR),
   imageUrl: z.string().optional(),
 });
 
@@ -37,6 +54,7 @@ type CreateItemFormData = z.infer<typeof createItemSchema>;
 export default function CreateItemPage() {
   const router = useRouter();
   const createItem = useCreateItem();
+  const { user } = useAuthStore();
 
   const {
     register,
@@ -49,6 +67,8 @@ export default function CreateItemPage() {
       name: "",
       description: "",
       category: "",
+      campusId: user?.campusId ?? "",
+      meetingPoint: "",
       pricePerDay: "",
       deposit: "",
       imageUrl: "",
@@ -63,8 +83,10 @@ export default function CreateItemPage() {
         name: data.name,
         description: data.description,
         category: data.category,
-        pricePerDay: parseFloat(data.pricePerDay),
-        deposit: data.deposit ? parseFloat(data.deposit) : 0,
+        campusId: data.campusId,
+        meetingPoint: data.meetingPoint,
+        pricePerDay: parseMoney(data.pricePerDay) as number,
+        deposit: data.deposit ? (parseMoney(data.deposit) as number) : 0,
         imageUrl: data.imageUrl || undefined,
       });
       toast.success("Item listed successfully!");
@@ -136,6 +158,41 @@ export default function CreateItemPage() {
         </div>
 
         <div className="space-y-1.5">
+          <Label htmlFor="campusId">Pickup campus</Label>
+          <Controller
+            name="campusId"
+            control={control}
+            render={({ field }) => (
+              <CampusSelect
+                id="campusId"
+                value={field.value}
+                onChange={field.onChange}
+              />
+            )}
+          />
+          {errors.campusId && (
+            <p className="text-label-sm text-error">
+              {errors.campusId.message}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="meetingPoint">Meeting point</Label>
+          <Input
+            id="meetingPoint"
+            placeholder="e.g., Main library entrance"
+            maxLength={120}
+            {...register("meetingPoint")}
+          />
+          {errors.meetingPoint && (
+            <p className="text-label-sm text-error">
+              {errors.meetingPoint.message}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
           <Label htmlFor="description">Description</Label>
           <Textarea
             id="description"
@@ -147,7 +204,7 @@ export default function CreateItemPage() {
 
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <Label htmlFor="pricePerDay">Price per Day ($)</Label>
+            <Label htmlFor="pricePerDay">Price per Day (ETB)</Label>
             <Input
               id="pricePerDay"
               type="number"
@@ -162,7 +219,7 @@ export default function CreateItemPage() {
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="deposit">Deposit ($)</Label>
+            <Label htmlFor="deposit">Deposit (ETB)</Label>
             <Input
               id="deposit"
               type="number"
@@ -170,6 +227,11 @@ export default function CreateItemPage() {
               placeholder="50.00"
               {...register("deposit")}
             />
+            {errors.deposit && (
+              <p className="text-label-sm text-error">
+                {errors.deposit.message}
+              </p>
+            )}
           </div>
         </div>
 

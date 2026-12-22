@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { logger } from "./logger";
+import { formatMoney, toMoney, type Money } from "./money";
 
 let resendClient: Resend | null = null;
 
@@ -52,6 +53,8 @@ export async function sendPaymentConfirmationEmail({
   startDate,
   endDate,
   amount,
+  rent,
+  deposit,
 }: {
   email: string;
   fullName: string;
@@ -59,7 +62,10 @@ export async function sendPaymentConfirmationEmail({
   itemName: string;
   startDate: Date;
   endDate: Date;
-  amount: number;
+  amount: Money;
+  /** The two parts of amount (F1), when known. */
+  rent?: Money;
+  deposit?: Money;
 }) {
   const subject = `UniShare - Rental Confirmed: ${itemName}`;
 
@@ -94,7 +100,9 @@ export async function sendPaymentConfirmationEmail({
           <h3>Rental Details</h3>
           <p><strong>Item:</strong> ${itemName}</p>
           <p><strong>Dates:</strong> ${startFormatted} → ${endFormatted}</p>
-          <p><strong>Total Paid:</strong> ${amount} ETB</p>
+          ${rent != null ? `<p><strong>Rent:</strong> ${formatMoney(rent)}</p>` : ""}
+          ${deposit != null && toMoney(deposit) > 0 ? `<p><strong>Refundable deposit:</strong> ${formatMoney(deposit)}</p>` : ""}
+          <p><strong>Total Paid:</strong> ${formatMoney(amount)}</p>
           <p><strong>Rental ID:</strong> ${rentalId}</p>
         </div>
 
@@ -123,6 +131,126 @@ export async function sendPaymentConfirmationEmail({
     subject,
     html,
   });
+}
+
+/**
+ * A payment arrived after the hold ended, or for a rental that could no
+ * longer use it: nothing is booked and the whole amount is owed back (F5).
+ */
+export async function sendPaymentRefundOwedEmail({
+  email,
+  fullName,
+  rentalId,
+  itemName,
+  amount,
+}: {
+  email: string;
+  fullName: string;
+  rentalId: string;
+  itemName: string;
+  amount: Money;
+}) {
+  const subject = `UniShare - Payment received, not booked: ${itemName}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <style>
+          body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
+          .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
+        </style>
+      </head>
+      <body>
+        <h1>Payment received, rental not booked</h1>
+        <p>Hi ${fullName},</p>
+        <p>We received your payment for <strong>${itemName}</strong>, but the time to pay had ended or the request was no longer open, so the rental is not booked.</p>
+
+        <div class="card">
+          <p><strong>Amount received:</strong> ${formatMoney(amount)}</p>
+          <p><strong>Rental ID:</strong> ${rentalId}</p>
+        </div>
+
+        <p>We owe you a full refund of ${formatMoney(amount)}. An admin sends refunds by hand, and we will email you when it is sent.</p>
+
+        <p>
+          <a href="${process.env.APP_BASE_URL}/rentals/${rentalId}" style="background: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
+            View the rental
+          </a>
+        </p>
+      </body>
+    </html>
+  `;
+
+  await sendEmail({ to: email, subject, html });
+}
+
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+/** Text typed by a person (a name, a reference), made safe inside HTML. */
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+}
+
+/**
+ * An admin sent a refund by hand and marked it sent (N1, F5): the amount
+ * and the transfer's reference, so the borrower can find it.
+ */
+export async function sendRefundSentEmail({
+  email,
+  fullName,
+  rentalId,
+  itemName,
+  amount,
+  reference,
+}: {
+  email: string;
+  fullName: string;
+  rentalId: string;
+  itemName: string;
+  amount: Money;
+  reference: string;
+}) {
+  const subject = `UniShare - Refund sent: ${itemName}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <style>
+          body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
+          .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
+        </style>
+      </head>
+      <body>
+        <h1>Refund sent</h1>
+        <p>Hi ${escapeHtml(fullName)},</p>
+        <p>We sent your refund for <strong>${escapeHtml(itemName)}</strong>.</p>
+
+        <div class="card">
+          <p><strong>Amount:</strong> ${formatMoney(amount)}</p>
+          <p><strong>Transfer reference:</strong> ${escapeHtml(reference)}</p>
+          <p><strong>Rental ID:</strong> ${rentalId}</p>
+        </div>
+
+        <p>It can take a day or two to show in your account. If it has not arrived by then, reply with the reference above.</p>
+
+        <p>
+          <a href="${process.env.APP_BASE_URL}/rentals/${rentalId}" style="background: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
+            View the rental
+          </a>
+        </p>
+      </body>
+    </html>
+  `;
+
+  await sendEmail({ to: email, subject, html });
 }
 
 export async function sendPaymentFailedEmail({

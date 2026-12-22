@@ -11,14 +11,6 @@ vi.mock("@/lib/auth-guard", async (importOriginal) => ({
 import { requireAdmin } from "@/lib/auth-guard";
 import { GET } from "@/app/api/v1/admin/attention/route";
 
-const refund = {
-  id: "p1",
-  txRef: "unishare-tx-1",
-  amount: 450,
-  createdAt: "2026-12-13T08:00:00.000Z",
-  EndUser: { fullName: "Abebe Kebede", email: "abebe@aau.edu.et" },
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(requireAdmin).mockResolvedValue({ id: "admin-1" } as any);
@@ -29,12 +21,14 @@ describe("GET /api/v1/admin/attention", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-14T12:00:00.000Z"));
     try {
-      prismaMock.rental.count.mockResolvedValue(3);
-      prismaMock.endUser.count.mockResolvedValue(7);
-      prismaMock.payment.count.mockImplementation(async ({ where }: any) =>
-        where.status === "NEEDS_REFUND" ? 1 : 2,
+      prismaMock.rental.count.mockImplementation(async ({ where }: any) =>
+        where.status === "REQUESTED" ? 3 : 5,
       );
-      prismaMock.payment.findMany.mockResolvedValue([refund]);
+      prismaMock.dispute.count.mockResolvedValue(4);
+      prismaMock.endUser.count.mockResolvedValue(7);
+      prismaMock.payment.count.mockResolvedValue(2);
+      prismaMock.refund.count.mockResolvedValue(1);
+      prismaMock.payout.count.mockResolvedValue(6);
 
       const res = await GET(makeRequest("/api/v1/admin/attention"));
 
@@ -43,13 +37,26 @@ describe("GET /api/v1/admin/attention", () => {
         attention: {
           pendingRentals: 3,
           unverifiedUsers: 7,
-          needsRefund: 1,
-          refunds: [refund],
+          refundsOwed: 1,
+          payoutsOwed: 6,
           failedPayments24h: 2,
+          openDisputes: 4,
+          overdueRentals: 5,
+        },
+      });
+      expect(prismaMock.dispute.count).toHaveBeenCalledWith({ where: { status: "OPEN" } });
+      // Overdue: marked, or past its end day before the daily job runs (C2).
+      expect(prismaMock.rental.count).toHaveBeenCalledWith({
+        where: {
+          deletedAt: null,
+          OR: [
+            { status: "OVERDUE" },
+            { status: "ACTIVE", endDate: { lt: new Date("2026-12-14T00:00:00.000Z") } },
+          ],
         },
       });
       expect(prismaMock.rental.count).toHaveBeenCalledWith({
-        where: { status: "PENDING", deletedAt: null },
+        where: { status: "REQUESTED", deletedAt: null },
       });
       expect(prismaMock.endUser.count).toHaveBeenCalledWith({
         where: { isIdVerified: false, deletedAt: null },

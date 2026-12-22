@@ -44,13 +44,29 @@ describe("AdminUsersPanel confirm dialogs", () => {
     expect(dialog).toHaveTextContent("abebe@aau.edu.et");
     expect(writes()).toEqual([]);
 
+    await user.type(within(dialog).getByLabelText(/reason/i), "Checked ID in person");
     await user.click(within(dialog).getByRole("button", { name: "Verify user" }));
 
     await waitFor(() =>
       expect(writes()).toEqual([
-        ["/admin/users/u1/verify", { method: "PATCH", body: { verified: true } }],
+        [
+          "/admin/users/u1/verify",
+          { method: "PATCH", body: { verified: true, reason: "Checked ID in person" } },
+        ],
       ]),
     );
+  });
+
+  it("will not verify without a reason (FAY-13)", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminUsersPanel />);
+
+    await user.click(await screen.findByRole("button", { name: /^verify$/i }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByLabelText(/reason/i), "   ");
+
+    expect(within(dialog).getByRole("button", { name: "Verify user" })).toBeDisabled();
+    expect(writes()).toEqual([]);
   });
 
   it("does nothing when the admin cancels", async () => {

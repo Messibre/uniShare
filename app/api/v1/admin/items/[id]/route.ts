@@ -15,14 +15,14 @@ export async function DELETE(
 
     const item = await prisma.item.findUnique({
       where: { id },
-      select: { id: true, status: true },
+      select: { id: true, listingStatus: true },
     });
 
     if (!item) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
-    if (item.status === "REMOVED") {
+    if (item.listingStatus === "REMOVED") {
       return NextResponse.json(
         { error: "Item already removed" },
         { status: 409 },
@@ -30,16 +30,14 @@ export async function DELETE(
     }
 
     await prisma.$transaction(async (tx) => {
-      await tx.item.update({
-        where: { id },
-        data: { status: "REMOVED" },
-      });
+      const removed = { listingStatus: "REMOVED" } as const;
+      await tx.item.update({ where: { id }, data: removed });
       await recordAdminChange(tx, req, admin.id, {
         action: "ITEM_REMOVE",
         targetType: "ITEM",
         targetId: id,
-        before: { status: item.status },
-        after: { status: "REMOVED" },
+        before: { listingStatus: item.listingStatus },
+        after: removed,
       });
     });
 

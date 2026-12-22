@@ -1,23 +1,21 @@
 "use client";
 
-import { useMemo } from "react";
+import { Suspense, useMemo } from "react";
 import Link from "next/link";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useUser } from "@/lib/hooks/useAuth";
 import { useRentals } from "@/lib/hooks/useRentals";
 import { useItems } from "@/lib/hooks/useItems";
-import {
-  formatCurrency,
-  formatDate,
-  formatDateRange,
-  getInitials,
-} from "@/lib/utils/format";
+import { formatDate, formatDateRange, getInitials } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/money";
+import { renterStats } from "@/lib/rentals/dashboard";
 import { getRentalStatusColor } from "@/lib/utils/status";
 import { ROUTES } from "@/lib/utils/constants";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FaydaVerification } from "@/components/identity/FaydaVerification";
 import {
   ArrowRight,
   BadgeCheck,
@@ -84,21 +82,16 @@ function SectionCard({
 export default function ProfilePage() {
   const { user } = useAuthStore();
   const { data: userData, isLoading } = useUser();
-  const { data: rentalsData } = useRentals({ limit: 50 });
+  const { data: rentalsData } = useRentals({ as: "renter", limit: 50 });
   const { data: itemsData } = useItems({ mine: true, limit: 50 });
 
   const rentals = useMemo(() => rentalsData?.rentals ?? [], [rentalsData]);
   const ownedItems = useMemo(() => itemsData?.items ?? [], [itemsData]);
 
   const stats = useMemo(() => {
-    const active = rentals.filter(
-      (r) => r.status === "ACTIVE" || r.status === "CONFIRMED",
-    ).length;
-    const spent = rentals
-      .filter((r) => r.status !== "CANCELLED")
-      .reduce((sum, r) => sum + (r.totalPrice ?? 0), 0);
+    const { active, spent } = renterStats(rentals, user?.id ?? "");
     return { total: rentals.length, active, spent };
-  }, [rentals]);
+  }, [rentals, user?.id]);
 
   if (isLoading && !user) {
     return (
@@ -218,7 +211,7 @@ export default function ProfilePage() {
         />
         <StatTile
           label="Total spent"
-          value={formatCurrency(stats.spent)}
+          value={formatMoney(stats.spent)}
           icon={Wallet}
         />
       </div>
@@ -305,7 +298,7 @@ export default function ProfilePage() {
                         </p>
                       </div>
                       <span className="shrink-0 text-body-sm font-medium text-on-surface">
-                        {formatCurrency(item.pricePerDay)}/day
+                        {formatMoney(item.pricePerDay)}/day
                       </span>
                     </Link>
                   </li>
@@ -315,8 +308,15 @@ export default function ProfilePage() {
           </SectionCard>
         </div>
 
-        {/* Profile completeness */}
-        <aside>
+        <aside className="space-y-6">
+          <SectionCard title="Identity verification">
+            {/* Reads ?fayda= from the URL, so it renders on the client. */}
+            <Suspense fallback={null}>
+              <FaydaVerification />
+            </Suspense>
+          </SectionCard>
+
+          {/* Profile completeness */}
           <SectionCard title="Profile strength">
             <div className="mb-4 space-y-2">
               <div className="flex items-baseline justify-between">

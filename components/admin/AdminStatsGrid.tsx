@@ -81,11 +81,11 @@ export function AdminStatsGrid({
           icon={Receipt}
         />
       </CardButton>
-      <CardButton onClick={onOpen && (() => onOpen("rentals", "PENDING"))}>
+      <CardButton onClick={onOpen && (() => onOpen("rentals", "REQUESTED"))}>
         <StatCard
-          label="Pending rentals"
+          label="Requests"
           value={formatCount(pending)}
-          hint={pending ? "Waiting for owner to confirm" : "None waiting"}
+          hint={pending ? "Waiting for an answer" : "None waiting"}
           icon={Clock}
           accent={pending > 0}
         />

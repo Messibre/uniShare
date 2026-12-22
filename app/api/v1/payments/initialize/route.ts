@@ -7,6 +7,9 @@ import { finalizePayment } from "@/lib/payment-utils";
 import { logger } from "@/lib/logger";
 import { newTxRef } from "@/lib/payment-ref";
 import { chapaPhone } from "@/lib/payment-contact";
+import { isPastDeadline } from "@/lib/rentals/transitions";
+import { isListingRequestable } from "@/lib/items";
+import { rentAndDeposit } from "@/lib/money";
 
 export async function POST(req: NextRequest) {
   try {
@@ -50,16 +53,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (rental.status !== "PENDING") {
+    // Payment is taken only inside an approved, unexpired hold (B1, B3).
+    if (rental.status === "REQUESTED") {
+      return NextResponse.json(
+        { error: "The owner has not approved this request yet" },
+        { status: 409 },
+      );
+    }
+    if (rental.status !== "AWAITING_PAYMENT") {
       return NextResponse.json(
         { error: `Rental is already ${rental.status}` },
         { status: 400 },
       );
     }
+    if (isPastDeadline(rental)) {
+      return NextResponse.json(
+        { error: "The time to pay for this booking ran out. Request the dates again." },
+        { status: 409 },
+      );
+    }
 
-    // The request may be old. Dates stay reserved by rentals_no_overlap, but
-    // the owner may have withdrawn the item, or the start date may have passed.
-    if (rental.item.status === "REMOVED" || rental.item.status === "MAINTENANCE") {
+    // The hold keeps the dates, but the owner may have paused or withdrawn the listing.
+    if (!isListingRequestable(rental.item)) {
       return NextResponse.json(
         { error: "This item is no longer available. Cancel this request and pick another item." },
         { status: 409 },
@@ -69,6 +84,17 @@ export async function POST(req: NextRequest) {
     if (rental.startDate < new Date()) {
       return NextResponse.json(
         { error: "The start date has passed. Cancel this request and book new dates." },
+        { status: 409 },
+      );
+    }
+
+    // Rent and deposit are refunded and released on different paths, so the
+    // payment records each. An owner's price edit since the request leaves
+    // the split unknown, and we take no money we cannot attribute.
+    const parts = rentAndDeposit(rental);
+    if (!parts) {
+      return NextResponse.json(
+        { error: "The owner changed this item's price after you asked. Cancel this request and ask again." },
         { status: 409 },
       );
     }
@@ -127,6 +153,8 @@ export async function POST(req: NextRequest) {
         rentalId: rental.id,
         EndUserId: user.id,
         amount: rental.totalPrice,
+        rentAmount: parts.rent,
+        depositAmount: parts.deposit,
         txRef: txRef,
         type: "RENTAL_FEE",
         status: "PENDING",

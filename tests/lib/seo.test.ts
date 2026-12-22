@@ -75,6 +75,8 @@ describe("item page metadata", () => {
     vi.mocked(prismaMock.item.findUnique).mockResolvedValue({
       name: "Rental Item #2",
       isSynthetic: true,
+      pricePerDay: 100,
+      listingStatus: "PUBLISHED",
     } as any);
     const meta = await generateMetadata({ params });
     expect(meta.robots).toEqual({ index: false, follow: false });
@@ -84,6 +86,8 @@ describe("item page metadata", () => {
     vi.mocked(prismaMock.item.findUnique).mockResolvedValue({
       name: "Graphing calculator",
       isSynthetic: false,
+      pricePerDay: 100,
+      listingStatus: "PUBLISHED",
     } as any);
     const meta = await generateMetadata({ params });
     expect(meta.robots).toBeUndefined();

@@ -8,6 +8,7 @@ import {
   useUpdateItem,
   itemKeys,
 } from "@/lib/hooks/useItems";
+import { useAuthStore } from "@/lib/stores/auth-store";
 import { renderHookWithProviders } from "@/tests/helpers/render";
 
 vi.mock("@/lib/api-client", () => ({
@@ -24,6 +25,14 @@ vi.mock("@/lib/api-client", () => ({
 import { apiClient } from "@/lib/api-client";
 const mockedApiClient = vi.mocked(apiClient);
 
+const viewer = {
+  id: "user-1",
+  fullName: "Jane",
+  email: "jane@example.com",
+  role: "STUDENT" as const,
+  isIdVerified: true,
+};
+
 const mockItem = {
   id: "item-1",
   name: "Canon EOS 2000D",
@@ -34,7 +43,7 @@ const mockItem = {
   imageUrl: "https://example.com/img.jpg",
   campusId: null,
   listingStatus: "PUBLISHED" as const,
-  ownerType: "EndUser" as const,
+  ownerType: "USER" as const,
   ownerId: "user-1",
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
@@ -49,6 +58,7 @@ const mockPaginated = {
 
 describe("useItems hooks", () => {
   beforeEach(() => {
+    useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
     mockedApiClient.mockReset();
   });
 
@@ -195,6 +205,31 @@ describe("useItems hooks", () => {
           mockItem,
         ),
       );
+    });
+
+    it("asks again after signing in, since the answer depends on the viewer", async () => {
+      mockedApiClient
+        .mockResolvedValueOnce({ item: mockItem })
+        .mockResolvedValueOnce({ item: { ...mockItem, meetingPoint: "Library" } });
+      const { result } = renderHookWithProviders(() => useItem("item-1"));
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+      act(() =>
+        useAuthStore.setState({ user: viewer, isAuthenticated: true, isLoading: false }),
+      );
+
+      await waitFor(() => expect(result.current.data?.meetingPoint).toBe("Library"));
+    });
+
+    it("waits for the session check of someone who was signed in", async () => {
+      mockedApiClient.mockResolvedValue({ item: mockItem });
+      useAuthStore.setState({ user: viewer, isAuthenticated: true, isLoading: true });
+      const { result } = renderHookWithProviders(() => useItem("item-1"));
+      expect(mockedApiClient).not.toHaveBeenCalled();
+
+      act(() => useAuthStore.setState({ isLoading: false }));
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
     });
 
     it("propagates 404 errors", async () => {

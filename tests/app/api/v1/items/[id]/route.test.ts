@@ -18,11 +18,15 @@ import { makeRequest, ctx } from "@/tests/test/helpers";
 const mockedFindUnique = vi.mocked(prisma.item.findUnique);
 const mockedUpdate = vi.mocked(prisma.item.update);
 const mockedRentalCount = vi.mocked(prisma.rental.count);
+const mockedRentals = vi.mocked(prisma.rental.findMany);
+const mockedBlocks = vi.mocked(prisma.availabilityBlock.findMany);
 const mockedRequireAuth = vi.mocked(requireAuth);
 const mockedGetCurrentUser = vi.mocked(getCurrentUser);
 
 beforeEach(() => {
   mockedRentalCount.mockResolvedValue(0);
+  mockedRentals.mockResolvedValue([]);
+  mockedBlocks.mockResolvedValue([]);
 });
 
 describe("GET /api/items/[id]", () => {
@@ -152,7 +156,66 @@ describe("GET /api/items/[id]", () => {
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.item).toEqual(item);
+    expect(body.item).toEqual({ ...item, unavailable: [] });
+  });
+
+  describe("unavailable dates", () => {
+    const range = (start: string, end: string) => ({
+      startDate: new Date(start),
+      endDate: new Date(end),
+    });
+
+    beforeEach(() => {
+      mockedFindUnique.mockResolvedValue({
+        id: "item_1",
+        listingStatus: "PUBLISHED",
+        owner: {},
+        rentals: [],
+      } as any);
+      mockedGetCurrentUser.mockResolvedValue(null);
+    });
+
+    it("lists rentals and admin blocks together, soonest first, for anyone", async () => {
+      mockedRentals.mockResolvedValue([range("2099-03-10", "2099-03-13")] as any);
+      mockedBlocks.mockResolvedValue([range("2099-03-01", "2099-03-03")] as any);
+      const res = await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
+      expect((await res.json()).item.unavailable).toEqual([
+        { startDate: "2099-03-01T00:00:00.000Z", endDate: "2099-03-03T00:00:00.000Z" },
+        { startDate: "2099-03-10T00:00:00.000Z", endDate: "2099-03-13T00:00:00.000Z" },
+      ]);
+    });
+
+    it("asks for every status that blocks a request, and only for dates", async () => {
+      await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
+      const rentals = mockedRentals.mock.calls[0][0] as any;
+      const [blocking, scope] = rentals.where.AND;
+      expect(blocking).toMatchObject({
+        deletedAt: null,
+        returnedAt: null,
+        status: {
+          in: [
+            "AWAITING_PAYMENT",
+            "CONFIRMED",
+            "ACTIVE",
+            "OVERDUE",
+            "RETURN_PENDING",
+            "DISPUTED",
+          ],
+        },
+        NOT: { status: "AWAITING_PAYMENT" },
+      });
+      expect(scope.itemId).toBe("item_1");
+      const dates = { startDate: true, endDate: true };
+      expect(rentals.select).toEqual(dates);
+      expect((mockedBlocks.mock.calls[0][0] as any).select).toEqual(dates);
+    });
+
+    it("is not read for a listing the visitor may not see", async () => {
+      mockedFindUnique.mockResolvedValue({ id: "item_1", listingStatus: "WITHDRAWN" } as any);
+      const res = await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
+      expect(res.status).toBe(404);
+      expect(mockedRentals).not.toHaveBeenCalled();
+    });
   });
 
   it("only includes CONFIRMED/ACTIVE rentals in the availability query", async () => {
@@ -249,6 +312,34 @@ describe("PATCH /api/items/[id]", () => {
     expect((mockedUpdate.mock.calls[0][0] as any).data.meetingPoint).toBe(
       "Cafeteria, block 3",
     );
+  });
+
+  it.each([
+    ["takes the photo off for null", { imageUrl: null }, { imageUrl: null }],
+    ["keeps the photo when it is left out", { name: "New Name" }, { name: "New Name" }],
+  ])("%s", async (_label, body, data) => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
+    mockedFindUnique.mockResolvedValue({ ownerId: "u1", ownerType: "USER" } as any);
+    mockedUpdate.mockResolvedValue({ id: "item_1" } as any);
+    const res = await PATCH(
+      makeRequest("/api/items/item_1", { method: "PATCH", body }),
+      ctx({ id: "item_1" }),
+    );
+    expect(res.status).toBe(200);
+    expect((mockedUpdate.mock.calls[0][0] as any).data).toEqual(data);
+  });
+
+  it("still refuses a photo from outside UniShare", async () => {
+    mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
+    mockedFindUnique.mockResolvedValue({ ownerId: "u1", ownerType: "USER" } as any);
+    const res = await PATCH(
+      makeRequest("/api/items/item_1", {
+        method: "PATCH",
+        body: { imageUrl: "https://example.com/a.jpg" },
+      }),
+      ctx({ id: "item_1" }),
+    );
+    expect(res.status).toBe(400);
   });
 
   it("allows an ADMIN to edit an item they don't own", async () => {

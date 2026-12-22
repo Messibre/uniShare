@@ -21,12 +21,17 @@ export function CampusSelect({
   onChange,
   allLabel,
   className,
+  ...trigger
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   allLabel?: string;
   className?: string;
+  /** For react-hook-form, so a missing campus can take focus. */
+  ref?: React.Ref<HTMLButtonElement>;
+  "aria-invalid"?: true;
+  "aria-describedby"?: string;
 }) {
   const items = allLabel
     ? [{ value: null, label: allLabel }, ...CAMPUS_ITEMS]
@@ -37,7 +42,7 @@ export function CampusSelect({
       value={value || null}
       onValueChange={(next) => onChange(next ?? "")}
     >
-      <SelectTrigger id={id} className={className}>
+      <SelectTrigger id={id} className={className} {...trigger}>
         <SelectValue placeholder="Select a campus" />
       </SelectTrigger>
       <SelectContent>

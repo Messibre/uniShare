@@ -1,41 +1,34 @@
-import { Suspense } from "react";
+import type { Metadata } from "next";
 import { connection } from "next/server";
-import ItemsLoading from "./loading";
+import { PAGE_SIZE, readFilters } from "@/components/items/browse";
+import { BrowseHeader } from "@/components/items/BrowseHeader";
 import { ItemsList } from "@/components/items/ItemsList";
 import { getItems } from "@/lib/items";
 
-const PAGE_LIMIT = 12;
+export const metadata: Metadata = {
+  title: "Browse gear",
+  description:
+    "Cameras, calculators, furniture, event kit and more, for rent by the day at campuses in Addis Ababa. See the price and the free days without an account.",
+};
 
-// Server-side data fetching (SEO friendly). Queries the database directly
-// instead of self-fetching /api/v1/items, which avoids a fragile
-// server-to-server loopback request during render.
-async function getInitialItems() {
-  // Opt out of static prerendering (cacheComponents is enabled). Live
-  // inventory must render at request time; without this, Next tries to
-  // prerender /items and Prisma's internal `new Date()` breaks the build.
+type Props = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function ItemsPage({ searchParams }: Props) {
+  // The catalogue is live, so it is read for each request and never prerendered.
   await connection();
+  const params = await searchParams;
+  const filters = readFilters((key) => [params[key]].flat()[0]);
 
-  return getItems({ limit: PAGE_LIMIT });
-}
-
-export default async function ItemsPage() {
-  const initialData = await getInitialItems();
+  // Reads the database directly. Calling our own API from here would only add
+  // a request that can fail.
+  const initialData = await getItems({ ...filters, limit: PAGE_SIZE });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-2">
-        <span className="inline-flex w-fit items-center gap-2 rounded-full border border-outline-variant bg-surface-container-low px-3 py-1 text-label-sm font-medium text-on-surface-variant">
-          Marketplace
-        </span>
-        <h1 className="text-h2 font-semibold text-on-surface">Browse Items</h1>
-        <p className="text-body-md text-on-surface-variant">
-          Find the perfect gear for your next project or event.
-        </p>
-      </div>
-
-      <Suspense fallback={<ItemsLoading />}>
-        <ItemsList initialData={initialData} />
-      </Suspense>
-    </div>
+    <>
+      <BrowseHeader />
+      <ItemsList initialData={initialData} initialFilters={filters} />
+    </>
   );
 }

@@ -56,9 +56,9 @@ describe("itemImageUrl()", () => {
 });
 
 describe("itemTotalLabel()", () => {
-  it("says how many results are curated when generated items are mixed in", () => {
+  it("counts generated items apart from the listed ones", () => {
     expect(itemTotalLabel({ total: 1000, totalCapped: true, curated: 50 })).toBe(
-      "1,000+ items (50 curated)",
+      "50 items and 950+ generated test items",
     );
   });
 

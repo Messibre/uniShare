@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/tests/helpers/render";
 
 vi.mock("@/lib/api-client", () => ({ apiClient: vi.fn() }));
+vi.mock("next/navigation", () => import("./navigation"));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { apiClient } from "@/lib/api-client";
@@ -20,6 +21,7 @@ const abebe = {
 };
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/admin");
   vi.mocked(apiClient).mockImplementation(async (path: string) => {
     if (path === "/admin/users") return { users: [abebe], nextCursor: null };
     return {};
@@ -37,7 +39,7 @@ describe("AdminUsersPanel confirm dialogs", () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminUsersPanel />);
 
-    await user.click(await screen.findByRole("button", { name: /^verify$/i }));
+    await user.click(await screen.findByRole("button", { name: "Verify Abebe Kebede" }));
 
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Abebe Kebede");
@@ -61,7 +63,7 @@ describe("AdminUsersPanel confirm dialogs", () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminUsersPanel />);
 
-    await user.click(await screen.findByRole("button", { name: /^verify$/i }));
+    await user.click(await screen.findByRole("button", { name: "Verify Abebe Kebede" }));
     const dialog = await screen.findByRole("alertdialog");
     await user.type(within(dialog).getByLabelText(/reason/i), "   ");
 
@@ -73,7 +75,7 @@ describe("AdminUsersPanel confirm dialogs", () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminUsersPanel />);
 
-    await user.click(await screen.findByRole("button", { name: /^verify$/i }));
+    await user.click(await screen.findByRole("button", { name: "Verify Abebe Kebede" }));
     const dialog = await screen.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
@@ -88,19 +90,98 @@ describe("AdminUsersPanel confirm dialogs", () => {
     renderWithProviders(<AdminUsersPanel />);
 
     await user.click(
-      await screen.findByRole("button", { name: "Remove Abebe Kebede" }),
+      await screen.findByRole("button", { name: "Delete Abebe Kebede's account" }),
     );
 
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Abebe Kebede");
     expect(dialog).toHaveTextContent("abebe@aau.edu.et");
-    expect(dialog).toHaveTextContent("2 listed items");
-    expect(dialog).toHaveTextContent("1 rental");
+    expect(dialog).toHaveTextContent("Their 2 listings are taken off the site");
+    expect(dialog).toHaveTextContent("Their 1 rental and the payments stay");
 
-    await user.click(within(dialog).getByRole("button", { name: "Remove user" }));
+    await user.click(within(dialog).getByRole("button", { name: "Delete account" }));
 
     await waitFor(() =>
       expect(writes()).toEqual([["/admin/users/u1", { method: "DELETE" }]]),
     );
+  });
+
+  it("stays open with what was typed and the server's reason when it refuses", async () => {
+    const user = userEvent.setup();
+    vi.mocked(apiClient).mockImplementation(async (path: string) => {
+      if (path === "/admin/users") return { users: [abebe], nextCursor: null };
+      throw new Error("Another admin changed this user.");
+    });
+    renderWithProviders(<AdminUsersPanel />);
+
+    await user.click(await screen.findByRole("button", { name: "Verify Abebe Kebede" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByLabelText(/reason/i), "Checked ID");
+    await user.click(within(dialog).getByRole("button", { name: "Verify user" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Another admin changed this user.",
+    );
+    expect(within(dialog).getByLabelText(/reason/i)).toHaveValue("Checked ID");
+  });
+});
+
+describe("AdminUsersPanel list", () => {
+  const lastParams = () =>
+    (vi.mocked(apiClient).mock.calls.filter(([p]) => p === "/admin/users").at(-1)![1] as any)
+      .params;
+
+  it("says how each person was verified", async () => {
+    vi.mocked(apiClient).mockResolvedValue({
+      users: [
+        abebe,
+        {
+          ...abebe,
+          id: "u2",
+          fullName: "Sara Tesfaye",
+          isIdVerified: true,
+          verification: { label: "Verified (Fayda sandbox)", method: "FAYDA", revoked: false },
+        },
+      ],
+      nextCursor: null,
+    });
+    renderWithProviders(<AdminUsersPanel />);
+
+    const sara = (await screen.findByText("Sara Tesfaye")).closest("tr")!;
+    expect(within(sara).getByText("Verified (Fayda sandbox)")).toBeInTheDocument();
+    expect(within(sara).getByRole("button", { name: "Unverify Sara Tesfaye" })).toBeEnabled();
+    const row = screen.getByText("Abebe Kebede").closest("tr")!;
+    expect(within(row).getByText("Not verified")).toBeInTheDocument();
+  });
+
+  it("opens the search and filter in the address, and writes a new search there", async () => {
+    window.history.replaceState(null, "", "/admin?q=abebe&status=unverified");
+    const user = userEvent.setup();
+    renderWithProviders(<AdminUsersPanel />);
+
+    const search = await screen.findByLabelText("Search users");
+    expect(search).toHaveValue("abebe");
+    expect(lastParams()).toMatchObject({ search: "abebe", isVerified: false });
+
+    await user.clear(search);
+    await user.type(search, "sara");
+    await waitFor(() => expect(lastParams()).toMatchObject({ search: "sara" }));
+    expect(window.location.search).toBe("?q=sara&status=unverified");
+  });
+
+  it("never shows a failed load as an empty list", async () => {
+    vi.mocked(apiClient).mockRejectedValue(new Error("down"));
+    renderWithProviders(<AdminUsersPanel />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The users didn't load");
+    expect(screen.queryByText("No users yet")).not.toBeInTheDocument();
+  });
+
+  it("offers a way out when nothing matches", async () => {
+    window.history.replaceState(null, "", "/admin?q=nobody");
+    vi.mocked(apiClient).mockResolvedValue({ users: [], nextCursor: null });
+    const user = userEvent.setup();
+    renderWithProviders(<AdminUsersPanel />);
+    await user.click(await screen.findByRole("button", { name: "Show all users" }));
+    expect(window.location.search).toBe("");
   });
 });

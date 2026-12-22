@@ -39,6 +39,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast !text-body-sm !shadow-[var(--shadow-level-3)]",
+          // The cross stays small; the area that takes the tap is 44px.
+          closeButton: "!size-6 after:absolute after:-inset-2.5",
         },
       }}
       {...props}

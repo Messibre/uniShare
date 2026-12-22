@@ -545,7 +545,7 @@ const TURNS: Record<Stage, Row> = {
   DISPUTED: {
     RENTER: (f) => ({
       whose: f.owes ? "you" : "admin",
-      headline: "An admin is reviewing this",
+      headline: f.owes ? "Tell the admin how it came back" : "An admin is reviewing this",
       text: f.owes
         ? `${reviewText(f, "renter")} You can still say how it came back, so the admin hears you too.`
         : `${reviewText(f, "renter")} You will see the decision here. The money stays held until then.`,
@@ -556,7 +556,7 @@ const TURNS: Record<Stage, Row> = {
     }),
     OWNER: (f) => ({
       whose: f.owes ? "you" : "admin",
-      headline: "An admin is reviewing this rental",
+      headline: f.owes ? "Tell the admin how it came back" : "An admin is reviewing this rental",
       text: f.owes
         ? `${reviewText(f, "owner")} Say how your item came back, so the admin hears you too.`
         : `${reviewText(f, "owner")} You will see the decision here. Nothing is paid out until then.`,
@@ -567,9 +567,11 @@ const TURNS: Record<Stage, Row> = {
     }),
     PLATFORM: (f) => ({
       whose: f.owes ? "you" : "admin",
-      headline: "This UniShare rental needs a decision",
+      headline: f.owes
+        ? "Say how UniShare's item came back"
+        : "This UniShare rental needs a decision",
       text: f.owes
-        ? `${reviewText(f)} First say how UniShare's item came back. Then an admin decides.`
+        ? `${reviewText(f)} An admin decides after your answer.`
         : `${reviewText(f)} An admin decides, with a reason both sides can read.`,
       ...(f.owes
         ? {

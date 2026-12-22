@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 // Heights: 44px by default. "sm" is for dense desktop rows and grows back to
 // 44px on touch screens.
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-body-sm font-medium whitespace-nowrap no-underline transition-[color,background-color,border-color] outline-none select-none hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:border-transparent disabled:bg-surface-container-high disabled:text-on-surface-variant data-disabled:pointer-events-none data-disabled:bg-surface-container-high data-disabled:text-on-surface-variant [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-body-sm font-medium whitespace-nowrap no-underline transition-[color,background-color,border-color] select-none hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:border-transparent disabled:bg-surface-container-high disabled:text-on-surface-variant data-disabled:pointer-events-none data-disabled:bg-surface-container-high data-disabled:text-on-surface-variant [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

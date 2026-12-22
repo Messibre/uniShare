@@ -165,19 +165,27 @@ export function GearBoard() {
   return (
     <div ref={root}>
       <p className="mb-2 text-body-sm text-on-surface-variant md:hidden">{caption}</p>
-      <figure className="sticky top-0 z-10 overflow-x-clip bg-surface pt-2 max-md:border-b max-md:border-outline max-md:pb-3 md:static">
+      <figure className="top-0 z-10 overflow-x-clip bg-surface pt-2 max-md:border-b max-md:border-outline max-md:pb-3 [@media(max-width:767px)_and_(min-height:600px)]:sticky">
         <div
           aria-hidden="true"
           className="relative [--shelf:4.75rem] sm:[--shelf:15rem] lg:[--shelf:17rem]"
         >
           {/* The days, behind every row. */}
           <div className="absolute inset-y-0 right-0 left-[var(--shelf)] flex">
-            {DAYS.map((day) => (
+            {DAYS.map((day, i) => (
               <span
                 key={day}
                 className="flex-1 border-l border-outline pt-1 pl-1.5 text-label-sm font-normal text-on-surface-variant last:border-r sm:pl-2"
               >
-                {day}
+                {/* The "Today" flag would cover it. */}
+                <span
+                  className={cn(
+                    "transition-opacity duration-300",
+                    now > i - 0.45 && now < i + 1.3 && "opacity-0",
+                  )}
+                >
+                  {day}
+                </span>
               </span>
             ))}
           </div>

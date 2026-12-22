@@ -11,12 +11,12 @@ const DAY = 1056 / DAYS.length;
 
 // Read synchronously: waiting for a file would make Next draw the image on
 // every request instead of once, at build.
-const file = (path: string) => readFileSync(join(process.cwd(), path));
+const font = (name: string) => readFileSync(join(process.cwd(), "assets/fonts", name));
 
 export default function Image() {
-  const regular = file("assets/fonts/inter-latin-400-normal.woff");
-  const semibold = file("assets/fonts/inter-latin-600-normal.woff");
-  const logo = file("public/logo.png");
+  const regular = font("inter-latin-400-normal.woff");
+  const semibold = font("inter-latin-600-normal.woff");
+  const logo = readFileSync(join(process.cwd(), "public/logo.png"));
   return new ImageResponse(
     <div
       style={{
@@ -32,7 +32,6 @@ export default function Image() {
       }}
     >
       <div style={{ display: "flex", alignItems: "center", fontSize: 40, fontWeight: 600 }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={`data:image/png;base64,${logo.toString("base64")}`}
           alt=""

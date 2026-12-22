@@ -42,10 +42,12 @@ export function NotificationBell() {
   const unread = data?.unread ?? 0;
 
   // Only the notifications on screen are marked, so one that arrives while
-  // the list is open stays unread.
+  // the list is open stays unread. Unread ones older than this list can't be
+  // opened from here, so then all are marked, or the badge would never clear.
   const handleOpenChange = (open: boolean) => {
+    if (!open || unread === 0) return;
     const ids = notifications.filter((n) => !n.readAt).map((n) => n.id);
-    if (open && ids.length > 0) markRead(ids);
+    markRead(data?.nextCursor && unread > ids.length ? "all" : ids);
   };
 
   return (
@@ -60,7 +62,7 @@ export function NotificationBell() {
           >
             <Bell className="size-4.5" aria-hidden="true" />
             {unread > 0 && (
-              <span className="absolute right-1 top-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary-container px-1 text-[11px] font-semibold text-on-primary-container">
+              <span className="absolute -right-0.5 top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary-container px-1 text-[11px] font-semibold text-on-primary-container">
                 {unread > 99 ? "99+" : unread}
               </span>
             )}
@@ -69,13 +71,13 @@ export function NotificationBell() {
       />
       <DropdownMenuContent align="end" className="max-h-96 w-88 max-w-[calc(100vw-2rem)] overflow-y-auto">
         {notifications.length === 0 ? (
-          <p className="px-2.5 py-3 text-body-sm text-on-surface-variant">
+          <DropdownMenuItem disabled className="py-3 data-disabled:opacity-100 text-on-surface-variant">
             {isError
               ? "Notifications didn't load. We'll try again in a minute."
               : data
                 ? "No notifications yet"
                 : "Loading…"}
-          </p>
+          </DropdownMenuItem>
         ) : (
           notifications.map((n) => (
             <DropdownMenuItem

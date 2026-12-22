@@ -371,6 +371,11 @@
     text-decoration: underline;
     text-underline-offset: 4px;
   }
+  /* A plain link inside a sentence: color alone is too close to the text. */
+  :is(p, li, dd, label) a:not([class]) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 
   /* ===== INPUTS =====
      Text-like fields only: radios, checkboxes, ranges and files keep their

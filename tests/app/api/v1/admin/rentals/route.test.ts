@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
 import { GET } from "@/app/api/v1/admin/rentals/route";
 import { NextRequest } from "next/server";
 import prisma from "@/lib/prisma";
@@ -123,10 +123,10 @@ describe("GET /api/admin/rentals – Admin View All Rentals", () => {
   });
 
   const whereFor = async (query: string) => {
-    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
-    (prisma.rental.findMany as any).mockResolvedValue([]);
+    (requireAdmin as unknown as Mock).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
+    (prisma.rental.findMany as unknown as Mock).mockResolvedValue([]);
     await GET(new NextRequest(`http://localhost:3000/api/admin/rentals?${query}`));
-    return (prisma.rental.findMany as any).mock.calls[0][0].where;
+    return (prisma.rental.findMany as unknown as Mock).mock.calls[0][0].where;
   };
 
   it("lists as overdue what the queue counts as overdue (C2)", async () => {
@@ -162,8 +162,8 @@ describe("GET /api/admin/rentals – Admin View All Rentals", () => {
   });
 
   it("says if a rental was paid, even when a later try failed", async () => {
-    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
-    (prisma.rental.findMany as any).mockResolvedValue([
+    (requireAdmin as unknown as Mock).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
+    (prisma.rental.findMany as unknown as Mock).mockResolvedValue([
       { ...mockRentals[0], payments: [{ status: "FAILED" }, { status: "SUCCESS" }], refunds: [{ status: "OWED" }] },
       { ...mockRentals[0], id: "rental-2", payments: [], refunds: [] },
     ]);

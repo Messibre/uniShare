@@ -128,7 +128,7 @@ describe("AdminUsersPanel confirm dialogs", () => {
 
 describe("AdminUsersPanel list", () => {
   const lastParams = () =>
-    (vi.mocked(apiClient).mock.calls.filter(([p]) => p === "/admin/users").at(-1)![1] as any)
+    (vi.mocked(apiClient).mock.calls.filter(([p]) => p === "/admin/users").at(-1)![1] as { params: unknown })
       .params;
 
   it("says how each person was verified", async () => {

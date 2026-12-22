@@ -39,7 +39,10 @@ export function Navbar() {
     ...(signedIn ? [{ href: ROUTES.DASHBOARD, label: "Dashboard" }] : []),
     ...(signedIn && user.role === "ADMIN" ? [{ href: ROUTES.ADMIN, label: "Admin" }] : []),
   ];
-  const isCurrent = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // Listing or editing an item is not browsing.
+  const isCurrent = (href: string) =>
+    (pathname === href || pathname.startsWith(`${href}/`)) &&
+    !/^\/items\/(create|[^/]+\/edit)$/.test(pathname);
   const closeMenu = () => setMenuOpen(false);
 
   return (

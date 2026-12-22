@@ -1,4 +1,4 @@
-import { BoardSkeleton, NeedsSkeleton } from "@/components/dashboard/DashboardSkeleton";
+import { NeedsSkeleton } from "@/components/dashboard/DashboardSkeleton";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -14,14 +14,10 @@ export default function DashboardLoading() {
           </>
         }
       />
-      <div className="space-y-14">
+      <div className="min-h-svh">
         <section>
           <h2>Needs you now</h2>
           <NeedsSkeleton />
-        </section>
-        <section>
-          <h2>Open rentals</h2>
-          <BoardSkeleton />
         </section>
       </div>
     </div>

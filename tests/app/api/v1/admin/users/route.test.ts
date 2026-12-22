@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
 import { GET } from "@/app/api/v1/admin/users/route";
 import { NextRequest } from "next/server";
 import { requireAdmin } from "@/lib/auth-guard";
@@ -76,9 +76,9 @@ describe("GET /api/admin/users – List Users", () => {
   });
 
   it("says how each user was verified, in the words the rest of the site uses", async () => {
-    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
+    (requireAdmin as unknown as Mock).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
     const row = { ...mockUsers[0], verifiedAt: null, verificationRevokedAt: null };
-    (mockedFindMany as any).mockResolvedValue([
+    (mockedFindMany as unknown as Mock).mockResolvedValue([
       {
         ...row,
         verificationMethod: "FAYDA",

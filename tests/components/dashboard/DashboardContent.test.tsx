@@ -19,7 +19,7 @@ type Serve = { renter?: unknown[]; items?: unknown[]; fail?: string[]; verified?
 
 function serve({ renter = [], items = [], fail = [], verified = true }: Serve) {
   api.mockReset();
-  api.mockImplementation(async (path: string, options?: any) => {
+  api.mockImplementation(async (path: string, options?: { method?: string; params?: Record<string, unknown> }) => {
     if (fail.includes(path)) throw new TypeError("Failed to fetch");
     if (path === "/payouts") return { earnings: { owed: 0, paid: 0 }, hasAccount: false, payouts: [] };
     if (path === "/rentals") return { rentals: options?.params?.as === "renter" ? renter : [] };

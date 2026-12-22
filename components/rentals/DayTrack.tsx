@@ -8,6 +8,9 @@ const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "
 
 const percent = (days: number, length: number) => `${(days / length) * 100}%`;
 
+/** How much of the flag hangs left of its line. Near an end it hangs to one side, so it stays whole. */
+const flagSide = (share: number) => (share < 0.08 ? 0 : share > 0.92 ? 1 : 0.5);
+
 /** The day names over a line of days, thinned out until they fit. */
 export function DayNames({
   first,
@@ -23,6 +26,14 @@ export function DayNames({
   // a wide screen, so its own width decides.
   const narrow = Math.ceil(length / 7);
   const wide = Math.ceil(length / 14);
+  // The "Today" flag takes about an eighth of a phone's width. It stands in for
+  // any day name it would cover.
+  const flag = 0.13 * length;
+  const covered = (i: number) => {
+    if (today === null) return false;
+    const from = today - flag * flagSide(today / length);
+    return i + 0.07 * length > from && i + 0.01 * length < from + flag;
+  };
   const shown = Array.from({ length }, (_, i) => i).filter((i) => i % narrow === 0 || i % wide === 0);
   return (
     <div className="@container absolute inset-0 border-r border-outline">
@@ -38,7 +49,7 @@ export function DayNames({
             )}
             style={{ left: percent(i, length) }}
           >
-            {(today === null || Math.floor(today) !== i) && (
+            {!covered(i) && (
               <>
                 <span className="@max-md:hidden">{WEEKDAY.format(day)} </span>
                 <span className="tabular">{day.getUTCDate()}</span>
@@ -62,12 +73,9 @@ export function TodayLine({ at, length, flag = true }: { at: number; length: num
         <span
           className={cn(
             "absolute top-0 rounded-sm bg-on-surface px-1.5 py-0.5 text-label-sm text-surface",
-            // Near an end the flag hangs to one side, so it stays whole.
-            at / length < 0.08
-              ? "left-0"
-              : at / length > 0.92
-                ? "right-0"
-                : "left-1/2 -translate-x-1/2",
+            { 0: "left-0", 0.5: "left-1/2 -translate-x-1/2", 1: "right-0" }[
+              flagSide(at / length)
+            ],
           )}
         >
           Today
@@ -131,7 +139,15 @@ export function DayTrack({
           style={{ left: percent(end, length), width: percent(1, length) }}
         >
           <span className="flex h-full items-end justify-center rounded-[6px] border border-dashed border-input pb-0.5 text-label-sm font-normal text-on-surface-variant">
-            <span className={cn(length > 7 && "max-sm:hidden", length > 20 && "hidden")}>Return</span>
+            <span
+              className={cn(
+                length > 6 && "max-sm:hidden",
+                // The today line would run through it.
+                (length > 20 || (today !== null && today > end && today < end + 1)) && "hidden",
+              )}
+            >
+              Return
+            </span>
           </span>
         </span>
         {late > 0 && today !== null && (

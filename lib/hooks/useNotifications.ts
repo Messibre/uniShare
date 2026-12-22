@@ -36,10 +36,10 @@ export function useNotifications({ enabled = true }: { enabled?: boolean } = {})
 export function useMarkNotificationsRead() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (ids: string[]) =>
+    mutationFn: (ids: string[] | "all") =>
       apiClient<{ updated: number; unread: number }>("/notifications/read", {
         method: "POST",
-        body: { ids },
+        body: ids === "all" ? { all: true } : { ids },
       }),
     onSuccess: ({ unread }) => {
       queryClient.setQueryData<NotificationsResponse>(notificationKeys.all, (old) =>

@@ -180,7 +180,7 @@ export function ListingForm({
                   {...register("pricePerDay")}
                   inputMode="decimal"
                   autoComplete="off"
-                  placeholder="250"
+                  placeholder="Such as 250"
                   className="tabular"
                 />
               )}
@@ -192,7 +192,7 @@ export function ListingForm({
                   {...register("deposit")}
                   inputMode="decimal"
                   autoComplete="off"
-                  placeholder="1000"
+                  placeholder="Such as 1000"
                   className="tabular"
                 />
               )}

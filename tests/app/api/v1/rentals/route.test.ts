@@ -376,7 +376,7 @@ describe("GET /api/rentals", () => {
     mockedRentalFindMany.mockResolvedValue([]);
     mockedRentalCount.mockResolvedValue(0);
     await GET(makeRequest("/api/rentals", { headers: { "x-user-id": "u1" } }));
-    const { include } = mockedRentalFindMany.mock.lastCall![0] as any;
+    const { include } = mockedRentalFindMany.mock.lastCall![0] as unknown as { include: Record<string, { select: Record<string, unknown> }> };
     expect(include.disputes.select).toEqual({ kind: true, status: true });
     expect(include.refunds.select).toEqual({ amount: true, reason: true, status: true });
   });

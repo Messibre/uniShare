@@ -13,7 +13,7 @@ import { makeRequest } from "@/tests/test/helpers";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(requireAuth).mockResolvedValue({ id: "owner_1", role: "STUDENT" } as any);
+  vi.mocked(requireAuth).mockResolvedValue({ id: "owner_1", role: "STUDENT" } as never);
   prismaMock.ledgerEntry.findMany.mockResolvedValue([]);
   prismaMock.payoutAccount.findUnique.mockResolvedValue(null);
 });

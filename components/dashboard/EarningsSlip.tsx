@@ -38,7 +38,7 @@ export function EarningsSlip({ earnings, hasAccount, payouts = [] }: Earnings) {
       {!hasAccount && (
         <Notice tone={owed > 0 ? "warning" : "info"} className="mt-4 sm:flex-col sm:items-start">
           We don&apos;t know where to send your money yet.{" "}
-          <Link href={`${ROUTES.SETTINGS}#payouts`}>Add a payout account</Link>
+          <Link href={`${ROUTES.SETTINGS}#payouts`} className="underline underline-offset-3">Add a payout account</Link>
         </Notice>
       )}
     </>

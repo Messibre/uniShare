@@ -14,6 +14,7 @@ import {
   payoutAccountSchema,
   type PayoutAccountInput,
 } from "@/lib/settlement/account";
+import { focusFirstError } from "@/lib/utils/focus";
 
 type Errors = Partial<Record<keyof PayoutAccountInput, string>>;
 
@@ -40,7 +41,7 @@ export function PayoutAccountForm() {
 
   if (isPending) {
     return (
-      <div role="status" aria-label="Loading payout account" className="space-y-5">
+      <div role="status" aria-label="Loading payout account" className="min-h-117 space-y-5">
         <Skeleton className="h-33 w-full" />
         <Skeleton className="h-11 w-full" />
         <Skeleton className="h-11 w-full" />
@@ -64,13 +65,14 @@ export function PayoutAccountForm() {
   };
   const bank = form.method === "BANK";
 
-  const submit = (event: React.FormEvent) => {
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = { ...form, bankName: bank ? form.bankName : undefined };
     const parsed = payoutAccountSchema.safeParse(data);
     if (!parsed.success) {
       const fields = parsed.error.flatten().fieldErrors;
       setErrors(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v?.[0]])) as Errors);
+      focusFirstError(event.currentTarget);
       return;
     }
     setErrors({});

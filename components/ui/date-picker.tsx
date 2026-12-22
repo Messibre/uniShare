@@ -111,6 +111,10 @@ export function DatePicker(props: Props) {
     if (event.key in ARROWS) next = addDays(focused, ARROWS[event.key]);
     else if (event.key === "PageUp" || event.key === "PageDown") {
       next = addMonths(focused, event.key === "PageUp" ? -1 : 1);
+    } else if (event.key === "Home" || event.key === "End") {
+      // The Monday or the Sunday of this week.
+      const weekday = (new Date(focused).getUTCDay() + 6) % 7;
+      next = addDays(focused, event.key === "Home" ? -weekday : 6 - weekday);
     }
     if (!next) return;
     event.preventDefault();

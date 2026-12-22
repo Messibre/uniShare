@@ -24,43 +24,49 @@ export function AdminTable({
   children: React.ReactNode;
 }) {
   return (
-    <table role="table" className="w-full text-left text-body-sm max-md:block">
-      <caption className={cn("text-left max-md:block", note ? "pb-3" : "sr-only")}>
-        <span className="sr-only">{caption}</span>
-        {note}
-      </caption>
-      <thead role="rowgroup" className="max-md:hidden">
-        <tr role="row">
-          {columns.map(({ label, header, className }) => (
-            <th
-              key={label}
-              role="columnheader"
-              scope="col"
-              className={cn(
-                "py-2 pr-4 align-bottom text-label-sm font-medium text-on-surface-variant last:pr-0",
-                className,
-              )}
-            >
-              {header ? (
-                <>
-                  <span className="sr-only">{label}</span>
-                  {header}
-                </>
-              ) : (
-                label
-              )}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody role="rowgroup" className="border-b border-outline max-md:block">
-        {children}
-      </tbody>
-    </table>
+    <>
+      {note && <div className="pb-3 text-body-sm">{note}</div>}
+      <table role="table" className="w-full text-left text-body-sm max-md:block">
+        <caption className="sr-only">{caption}</caption>
+        <thead role="rowgroup" className="max-md:hidden">
+          <tr role="row">
+            {columns.map(({ label, header, className }) => (
+              <th
+                key={label}
+                role="columnheader"
+                scope="col"
+                className={cn(
+                  "py-2 pr-4 align-bottom text-label-sm font-medium text-on-surface-variant last:pr-0",
+                  className,
+                )}
+              >
+                {header ? (
+                  <>
+                    <span className="sr-only">{label}</span>
+                    {header}
+                  </>
+                ) : (
+                  label
+                )}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody role="rowgroup" className="border-b border-outline max-md:block">
+          {children}
+        </tbody>
+      </table>
+    </>
   );
 }
 
-export function AdminRow({ children, className }: { children: React.ReactNode; className?: string }) {
+export function AdminRow({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
     <tr
       role="row"

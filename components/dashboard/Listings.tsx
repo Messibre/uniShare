@@ -12,10 +12,14 @@ import { listingStatus } from "@/lib/rentals/labels";
 import { ROUTES } from "@/lib/utils/constants";
 
 const SHOWN = 6;
+const ORDER = ["PUBLISHED", "PAUSED", "WITHDRAWN"];
 
 export function Listings({ items }: { items: ItemsPage["items"] }) {
   const [all, setAll] = useState(false);
-  const shown = all ? items : items.slice(0, SHOWN);
+  const sorted = items.toSorted(
+    (a, b) => ORDER.indexOf(a.listingStatus) - ORDER.indexOf(b.listingStatus),
+  );
+  const shown = all ? sorted : sorted.slice(0, SHOWN);
   return (
     <>
       <ul className="divide-y divide-outline border-y border-outline">

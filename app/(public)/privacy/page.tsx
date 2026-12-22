@@ -79,7 +79,8 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          The other side of a rental sees your phone number only after payment. Admins see account,
+          The other side of a rental sees your name and email from the first request, and your phone
+          number only after payment. Admins see account,
           listing and rental details to run the platform.
         </p>
         <p>These services process data for us:</p>

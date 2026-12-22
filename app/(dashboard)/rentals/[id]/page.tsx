@@ -15,6 +15,7 @@ import { TurnPanel } from "@/components/rentals/TurnPanel";
 import { useNow } from "@/components/rentals/use-now";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SafeImage } from "@/components/shared/SafeImage";
+import { Missing } from "@/components/shared/Missing";
 import { ErrorState } from "@/components/shared/States";
 import { LinkButton } from "@/components/rentals/LinkButton";
 import { ApiError } from "@/lib/api-client";
@@ -35,19 +36,24 @@ export default function RentalDetailPage() {
   if (isPending || (rental && !user)) return <RentalSkeleton />;
 
   const missing = error instanceof ApiError && (error.status === 404 || error.status === 403);
+  if (missing) {
+    return (
+      <Missing
+        title="This rental isn't here"
+        description="The link may be wrong, or the rental belongs to another account."
+        href={ROUTES.DASHBOARD}
+        action="Go to dashboard"
+      />
+    );
+  }
   return (
     <ErrorState
       titleAs="h1"
-      title={missing ? "This rental isn't here" : "This rental didn't load"}
-      description={
-        missing
-          ? "The link may be wrong, or the rental belongs to another account."
-          : undefined
-      }
-      onRetry={missing ? undefined : () => void refetch()}
+      title="This rental didn't load"
+      onRetry={() => void refetch()}
       retrying={isFetching}
       action={
-        <LinkButton href={ROUTES.DASHBOARD} variant={missing ? "outline" : "ghost"}>Go to dashboard</LinkButton>
+        <LinkButton href={ROUTES.DASHBOARD} variant="ghost">Go to dashboard</LinkButton>
       }
     />
   );
@@ -105,7 +111,7 @@ function RentalView({
         description={
           <>
             {roleLine(rental, turn.viewer)}.{" "}
-            <Link href={ROUTES.ITEM_DETAIL(rental.itemId)} className="whitespace-nowrap">
+            <Link href={ROUTES.ITEM_DETAIL(rental.itemId)} className="whitespace-nowrap underline underline-offset-3">
               See the listing
             </Link>
           </>

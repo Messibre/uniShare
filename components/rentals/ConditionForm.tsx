@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useRentalReport, type Rental } from "@/lib/hooks/useRentals";
 import { formatMoney } from "@/lib/money";
+import { focusFirstError } from "@/lib/utils/focus";
 import { priceOf } from "./payment-view";
 import type { Viewer } from "./turn";
 
@@ -45,10 +46,13 @@ export function ConditionForm({ rental, viewer }: { rental: Rental; viewer: View
   const needsChoice = tried && !verdict;
   const needsNote = tried && verdict === "PROBLEM" && !note.trim();
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setTried(true);
-    if (!verdict || (verdict === "PROBLEM" && !note.trim())) return;
+    if (!verdict || (verdict === "PROBLEM" && !note.trim())) {
+      focusFirstError(event.currentTarget);
+      return;
+    }
     try {
       await report.mutateAsync({
         id: rental.id,
@@ -67,7 +71,11 @@ export function ConditionForm({ rental, viewer }: { rental: Rental; viewer: View
 
   return (
     <form onSubmit={submit} noValidate className="max-w-xl space-y-4">
-      <fieldset disabled={report.isPending} aria-describedby={needsChoice ? "verdict-error" : undefined}>
+      <fieldset
+        disabled={report.isPending}
+        data-error={needsChoice}
+        aria-describedby={needsChoice ? "verdict-error" : undefined}
+      >
         <legend className="sr-only">How did the item come back?</legend>
         <div className="divide-y divide-outline rounded-md border border-input bg-surface-container-lowest">
           {(

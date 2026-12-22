@@ -7,14 +7,14 @@ import { useNow } from "@/components/rentals/use-now";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState, ErrorState } from "@/components/shared/States";
 import { LinkButton } from "@/components/rentals/LinkButton";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useItems } from "@/lib/hooks/useItems";
 import { useEarnings } from "@/lib/hooks/usePayouts";
 import { useRentals } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { cn } from "@/lib/utils";
 import { ROUTES } from "@/lib/utils/constants";
 import { ActionRow } from "./ActionRow";
-import { BoardSkeleton, NeedsSkeleton, RowsSkeleton } from "./DashboardSkeleton";
+import { NeedsSkeleton } from "./DashboardSkeleton";
 import { EarningsSlip } from "./EarningsSlip";
 import { Listings } from "./Listings";
 import { sortRentals, type Row } from "./needs";
@@ -45,15 +45,12 @@ export function DashboardContent() {
   const rentalsFailed = booked.isError || incoming.isError;
   const listed = items.data?.items ?? [];
   const earned = (earnings.data?.earnings.owed ?? 0) + (earnings.data?.earnings.paid ?? 0);
-  const isNew =
-    !rentalsLoading &&
-    !rentalsFailed &&
-    items.isSuccess &&
-    booked.data?.rentals.length === 0 &&
-    incoming.data?.rentals.length === 0 &&
-    listed.length === 0 &&
-    !earnings.isPending &&
-    earned === 0;
+  const noRentals = booked.data?.rentals.length === 0 && incoming.data?.rentals.length === 0;
+  const restLoading = items.isPending || earnings.isPending;
+  const isNew = noRentals && !restLoading && items.isSuccess && listed.length === 0 && earned === 0;
+  // Each part waits for the one above it, so nothing moves once it is drawn.
+  // Someone with no rentals may be new, and gets another page.
+  const waiting = rentalsLoading || (noRentals && restLoading);
 
   if (isNew) return <FirstStep verified={user!.isIdVerified} />;
 
@@ -80,13 +77,17 @@ export function DashboardContent() {
         title="Dashboard"
         actions={
           <>
-            <LinkButton href={ROUTES.ITEMS} variant="outline">Browse gear</LinkButton>
-            <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">List an item</LinkButton>
+            <LinkButton href={ROUTES.ITEMS} variant="outline">
+              Browse gear
+            </LinkButton>
+            <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">
+              List an item
+            </LinkButton>
           </>
         }
       />
 
-      <div className="space-y-14">
+      <div className={cn("space-y-14", (waiting || restLoading) && "min-h-svh")}>
         {rentalsFailed && !rentalsLoading ? (
           <ErrorState
             title="Your rentals didn't load"
@@ -98,7 +99,7 @@ export function DashboardContent() {
           <>
             <section aria-labelledby="needs">
               <h2 id="needs">Needs you now</h2>
-              {rentalsLoading ? (
+              {waiting ? (
                 <NeedsSkeleton />
               ) : needs.length > 0 ? (
                 <ul className="mt-3 divide-y divide-outline border-y border-outline">
@@ -121,11 +122,9 @@ export function DashboardContent() {
               )}
             </section>
 
-            <section aria-labelledby="open">
-              <h2 id="open">Open rentals</h2>
-              {rentalsLoading ? (
-                <BoardSkeleton />
-              ) : (
+            {!waiting && (
+              <section aria-labelledby="open">
+                <h2 id="open">Open rentals</h2>
                 <div className="mt-3">
                   <RentalBoard
                     now={now}
@@ -151,59 +150,56 @@ export function DashboardContent() {
                     ]}
                   />
                 </div>
-              )}
-            </section>
+              </section>
+            )}
           </>
         )}
 
-        <div className="grid grid-cols-1 items-start gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <section aria-labelledby="listings">
-            <h2 id="listings" className="mb-3">
-              Your listings
-            </h2>
-            {items.isPending ? (
-              <RowsSkeleton />
-            ) : items.isError ? (
-              <ErrorState
-                title="Your listings didn't load"
-                onRetry={() => void items.refetch()}
-                retrying={items.isFetching}
-              />
-            ) : listed.length > 0 ? (
-              <Listings items={listed} />
-            ) : (
-              <EmptyState
-                title="You list nothing yet"
-                description="You set the price and the deposit, and you say yes to each request."
-                action={
-                  <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">List an item</LinkButton>
-                }
-              />
-            )}
-          </section>
+        {!waiting && !restLoading && (
+          <div className="grid grid-cols-1 items-start gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <section aria-labelledby="listings">
+              <h2 id="listings" className="mb-3">
+                Your listings
+              </h2>
+              {items.isError || !items.data ? (
+                <ErrorState
+                  title="Your listings didn't load"
+                  onRetry={() => void items.refetch()}
+                  retrying={items.isFetching}
+                />
+              ) : listed.length > 0 ? (
+                <Listings items={listed} />
+              ) : (
+                <EmptyState
+                  title="You list nothing yet"
+                  description="You set the price and the deposit, and you say yes to each request."
+                  action={
+                    <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">
+                      List an item
+                    </LinkButton>
+                  }
+                />
+              )}
+            </section>
 
-          <section aria-labelledby="earnings">
-            <h2 id="earnings" className="mb-3">
-              Earnings
-            </h2>
-            {earnings.isPending ? (
-              <div className="space-y-4 border-y border-input py-4">
-                <Skeleton className="h-6 w-full" />
-                <Skeleton className="h-4 w-full" />
-              </div>
-            ) : earnings.isError ? (
-              <ErrorState
-                title="Your earnings didn't load"
-                onRetry={() => void earnings.refetch()}
-                retrying={earnings.isFetching}
-              />
-            ) : (
-              <EarningsSlip {...earnings.data} />
-            )}
-          </section>
-        </div>
+            <section aria-labelledby="earnings">
+              <h2 id="earnings" className="mb-3">
+                Earnings
+              </h2>
+              {earnings.isError || !earnings.data ? (
+                <ErrorState
+                  title="Your earnings didn't load"
+                  onRetry={() => void earnings.refetch()}
+                  retrying={earnings.isFetching}
+                />
+              ) : (
+                <EarningsSlip {...earnings.data} />
+              )}
+            </section>
+          </div>
+        )}
 
-        {!rentalsLoading && !rentalsFailed && <PastRentals rows={past} hidden={hidden} />}
+        {!waiting && !restLoading && !rentalsFailed && <PastRentals rows={past} hidden={hidden} />}
       </div>
     </>
   );
@@ -221,7 +217,9 @@ function FirstStep({ verified }: { verified: boolean }) {
           action={
             <>
               <LinkButton href={ROUTES.ITEMS}>Browse gear</LinkButton>
-              <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">List an item</LinkButton>
+              <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">
+                List an item
+              </LinkButton>
             </>
           }
         />
@@ -232,7 +230,9 @@ function FirstStep({ verified }: { verified: boolean }) {
           action={
             <>
               <LinkButton href={`${ROUTES.PROFILE}#verification`}>Get verified</LinkButton>
-              <LinkButton href={ROUTES.ITEMS} variant="outline">Browse gear</LinkButton>
+              <LinkButton href={ROUTES.ITEMS} variant="outline">
+                Browse gear
+              </LinkButton>
             </>
           }
         />

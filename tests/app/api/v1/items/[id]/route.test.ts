@@ -171,13 +171,13 @@ describe("GET /api/items/[id]", () => {
         listingStatus: "PUBLISHED",
         owner: {},
         rentals: [],
-      } as any);
+      } as never);
       mockedGetCurrentUser.mockResolvedValue(null);
     });
 
     it("lists rentals and admin blocks together, soonest first, for anyone", async () => {
-      mockedRentals.mockResolvedValue([range("2099-03-10", "2099-03-13")] as any);
-      mockedBlocks.mockResolvedValue([range("2099-03-01", "2099-03-03")] as any);
+      mockedRentals.mockResolvedValue([range("2099-03-10", "2099-03-13")] as never);
+      mockedBlocks.mockResolvedValue([range("2099-03-01", "2099-03-03")] as never);
       const res = await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
       expect((await res.json()).item.unavailable).toEqual([
         { startDate: "2099-03-01T00:00:00.000Z", endDate: "2099-03-03T00:00:00.000Z" },
@@ -187,7 +187,10 @@ describe("GET /api/items/[id]", () => {
 
     it("asks for every status that blocks a request, and only for dates", async () => {
       await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
-      const rentals = mockedRentals.mock.calls[0][0] as any;
+      const rentals = mockedRentals.mock.calls[0][0] as unknown as {
+        where: { AND: [Record<string, unknown>, Record<string, unknown>] };
+        select: unknown;
+      };
       const [blocking, scope] = rentals.where.AND;
       expect(blocking).toMatchObject({
         deletedAt: null,
@@ -207,11 +210,11 @@ describe("GET /api/items/[id]", () => {
       expect(scope.itemId).toBe("item_1");
       const dates = { startDate: true, endDate: true };
       expect(rentals.select).toEqual(dates);
-      expect((mockedBlocks.mock.calls[0][0] as any).select).toEqual(dates);
+      expect((mockedBlocks.mock.calls[0][0] as unknown as { select: unknown }).select).toEqual(dates);
     });
 
     it("is not read for a listing the visitor may not see", async () => {
-      mockedFindUnique.mockResolvedValue({ id: "item_1", listingStatus: "WITHDRAWN" } as any);
+      mockedFindUnique.mockResolvedValue({ id: "item_1", listingStatus: "WITHDRAWN" } as never);
       const res = await GET(makeRequest("/api/items/item_1"), ctx({ id: "item_1" }));
       expect(res.status).toBe(404);
       expect(mockedRentals).not.toHaveBeenCalled();
@@ -318,20 +321,20 @@ describe("PATCH /api/items/[id]", () => {
     ["takes the photo off for null", { imageUrl: null }, { imageUrl: null }],
     ["keeps the photo when it is left out", { name: "New Name" }, { name: "New Name" }],
   ])("%s", async (_label, body, data) => {
-    mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
-    mockedFindUnique.mockResolvedValue({ ownerId: "u1", ownerType: "USER" } as any);
-    mockedUpdate.mockResolvedValue({ id: "item_1" } as any);
+    mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as never);
+    mockedFindUnique.mockResolvedValue({ ownerId: "u1", ownerType: "USER" } as never);
+    mockedUpdate.mockResolvedValue({ id: "item_1" } as never);
     const res = await PATCH(
       makeRequest("/api/items/item_1", { method: "PATCH", body }),
       ctx({ id: "item_1" }),
     );
     expect(res.status).toBe(200);
-    expect((mockedUpdate.mock.calls[0][0] as any).data).toEqual(data);
+    expect((mockedUpdate.mock.calls[0][0] as unknown as { data: unknown }).data).toEqual(data);
   });
 
   it("still refuses a photo from outside UniShare", async () => {
-    mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as any);
-    mockedFindUnique.mockResolvedValue({ ownerId: "u1", ownerType: "USER" } as any);
+    mockedRequireAuth.mockResolvedValue({ id: "u1", role: "STUDENT" } as never);
+    mockedFindUnique.mockResolvedValue({ ownerId: "u1", ownerType: "USER" } as never);
     const res = await PATCH(
       makeRequest("/api/items/item_1", {
         method: "PATCH",

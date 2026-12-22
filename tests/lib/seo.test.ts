@@ -39,7 +39,7 @@ describe("what crawlers may read", () => {
   it("opens every page the sitemap lists", async () => {
     vi.mocked(prismaMock.item.findMany).mockResolvedValue([
       { id: "item_1", updatedAt: new Date() },
-    ] as any);
+    ] as never);
     const paths = (await sitemap()).map(({ url }) => new URL(url).pathname);
     expect(paths).toContain("/items/item_1");
     expect(paths.filter(blocked)).toEqual([]);

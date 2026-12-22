@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import prismaMock from "@/tests/lib/__mocks__/prisma";
 import { makeRequest } from "@/tests/test/helpers";
 
@@ -33,7 +33,7 @@ describe("GET /api/v1/admin/attention", () => {
       prismaMock.rental.count.mockImplementation(async ({ where }: any) =>
         where.item ? (where.item.ownerType === "PLATFORM" ? 2 : 1) : where.status === "REQUESTED" ? 3 : 5,
       );
-      prismaMock.rental.findFirst.mockImplementation(async ({ where }: any) =>
+      prismaMock.rental.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
         where.status === "REQUESTED"
           ? { createdAt: new Date("2026-12-14T02:00:00.000Z"), ...camera }
           : { endDate: new Date("2026-12-10T00:00:00.000Z"), ...camera },
@@ -119,7 +119,7 @@ describe("GET /api/v1/admin/attention", () => {
 
   it("looks nothing up when nothing waits", async () => {
     for (const model of ["rental", "dispute", "endUser", "payment", "refund", "payout"] as const) {
-      (prismaMock[model] as any).count.mockResolvedValue(0);
+      (prismaMock[model].count as unknown as Mock).mockResolvedValue(0);
     }
     const res = await GET(makeRequest("/api/v1/admin/attention"));
     expect((await res.json()).attention.oldest).toEqual({

@@ -15,7 +15,7 @@ function title(groups: number | null) {
 }
 
 export function AdminOverview() {
-  const { data } = useAdminAttention();
+  const { data, isPending } = useAdminAttention();
   const { search } = useAdminParams();
   const waiting = data ? waitingGroups(data).reduce((sum, g) => sum + data[g.key], 0) : null;
 
@@ -37,9 +37,16 @@ export function AdminOverview() {
   return (
     <>
       <PageHeader title={title(waiting)} />
-      <AdminAttentionQueue onOpen={open} />
-      <AdminNumbers onOpen={open} />
-      <AdminLists />
+      {/* What follows waits for the queue, so nothing jumps when it arrives. */}
+      <div className={isPending ? "min-h-svh" : undefined}>
+        <AdminAttentionQueue onOpen={open} />
+        {!isPending && (
+          <>
+            <AdminNumbers onOpen={open} />
+            <AdminLists />
+          </>
+        )}
+      </div>
     </>
   );
 }

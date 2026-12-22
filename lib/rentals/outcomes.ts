@@ -24,8 +24,8 @@ export const RESOLUTIONS: Record<DisputeKind, readonly DisputeResolution[]> = {
 
 export const RESOLUTION_LABELS: Record<DisputeResolution, string> = {
   FULL_REFUND: "Refund the whole deposit to the renter",
-  PARTIAL_REFUND: "Give part of the deposit to the lender",
-  NO_REFUND: "Give the whole deposit to the lender",
+  PARTIAL_REFUND: "Give part of the deposit to the owner",
+  NO_REFUND: "Give the whole deposit to the owner",
   HANDED_OVER: "The handover happened: the rental goes on",
   CANCELLED: "Cancel the rental: full refund of rent and deposit",
 };

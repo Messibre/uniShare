@@ -41,10 +41,10 @@ export function NetworkStatus() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 top-0 z-[90] flex items-center justify-center gap-2 bg-on-surface px-4 py-2 text-center text-body-sm font-medium text-surface"
+      className="fixed inset-x-0 bottom-0 z-[90] flex items-center justify-center gap-2 bg-on-surface px-4 py-3 text-center text-body-sm font-medium text-surface"
     >
       <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-      You are offline. Changes can&apos;t be saved until you reconnect.
+      You&apos;re offline. Nothing can be saved until you reconnect.
     </div>
   );
 }

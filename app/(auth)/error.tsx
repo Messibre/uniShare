@@ -1,10 +1,18 @@
 "use client";
 
 import { RouteError } from "@/components/shared/RouteError";
+import { ROUTES } from "@/lib/utils/constants";
 
 export default function AuthError(props: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
-  return <RouteError {...props} title="We couldn't load this page" />;
+  return (
+    <RouteError
+      {...props}
+      title="This form didn't load"
+      homeHref={ROUTES.HOME}
+      homeLabel="Go to the home page"
+    />
+  );
 }

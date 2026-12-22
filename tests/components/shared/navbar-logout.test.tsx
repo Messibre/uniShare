@@ -43,7 +43,7 @@ describe("Navbar logout", () => {
     renderWithProviders(<Navbar />);
 
     await user.click(screen.getByText("DS"));
-    await user.click(await screen.findByRole("menuitem", { name: /logout/i }));
+    await user.click(await screen.findByRole("menuitem", { name: /sign out/i }));
 
     expect(apiClient).toHaveBeenCalledWith("/auth/logout", { method: "POST" });
     // Leaving now would abort the request and keep the session cookies.

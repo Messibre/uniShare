@@ -16,7 +16,7 @@ export function Footer() {
     <footer className="mt-auto w-full border-t border-outline bg-surface">
       <div className="mx-auto flex max-w-7xl flex-col gap-x-8 gap-y-3 px-4 py-6 text-body-sm sm:flex-row sm:items-center sm:justify-between lg:px-6">
         <p className="flex items-center gap-2.5 text-body-sm text-on-surface-variant">
-          <LogoMark className="size-5 rounded-sm" />
+          <LogoMark className="size-5.5" />
           <span>UniShare. Campus gear in Addis Ababa.</span>
         </p>
         <nav aria-label="Footer" className="-mx-2 flex flex-wrap">

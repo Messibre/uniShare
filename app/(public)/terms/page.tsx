@@ -1,87 +1,214 @@
-import { SUPPORT_EMAIL } from "@/lib/site";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { LegalPage, type LegalSection } from "@/components/legal/LegalPage";
+import { SupportLink } from "@/components/legal/SupportLink";
 
-const SECTIONS = [
+export const metadata: Metadata = {
+  title: "Terms",
+  description:
+    "The rules for renting and listing gear on UniShare: requests, payment, deposits, cancellations and fees.",
+};
+
+// Every rule here is in docs/DECISIONS.md. docs/CLAIMS.md says what backs it.
+const SECTIONS: LegalSection[] = [
   {
-    title: "1. Acceptance of terms",
-    body: "By using UniShare, you agree to these terms. If you do not agree, do not use the platform.",
+    id: "acceptance",
+    title: "Agreeing to these terms",
+    body: (
+      <p>
+        By using UniShare, you agree to these terms. If you do not agree, do not use the platform.
+      </p>
+    ),
   },
   {
-    title: "2. Accounts and verification",
-    body: "You need an account to rent or list. Your account must be verified before you can publish a listing or request a rental. Verification uses Fayda, Ethiopia's national digital ID, where it is offered. An admin can also verify an account by hand. One national ID can verify only one account. Keep your password safe.",
+    id: "accounts",
+    title: "Accounts and verification",
+    body: (
+      <>
+        <p>
+          You need an account to rent or list. Your account must be verified before you can publish
+          a listing or request a rental.
+        </p>
+        <p>
+          Verification uses Fayda, Ethiopia&apos;s national digital ID, where it is offered. An
+          admin can also verify an account by hand. One national ID can verify only one account.
+        </p>
+        <p>Keep your password safe.</p>
+      </>
+    ),
   },
   {
-    title: "3. Listings",
-    body: "Any verified user can list an item. Listings go live without review. The owner sets the daily price and the deposit. Each listing names a campus and a meeting point. UniShare also lists items it owns. Illegal items, weapons and hazardous materials are not allowed. Admins can remove any listing that breaks these terms.",
+    id: "listings",
+    title: "Listings",
+    body: (
+      <>
+        <p>
+          Any verified user can list an item. Listings go live without review. The owner sets the
+          daily price and the deposit. Each listing names a campus and a meeting point. UniShare
+          also lists items it owns.
+        </p>
+        <p>
+          Illegal items, weapons and hazardous materials are not allowed. Admins can remove any
+          listing that breaks these terms.
+        </p>
+      </>
+    ),
   },
   {
-    title: "4. Requests and payment",
-    body: "You request the dates you want. The owner has 24 hours to approve or decline. With no answer, the request expires. For items UniShare owns, our admins answer within the same 24 hours. Approval holds the dates, and you then have 10 hours to pay. If you do not pay, the hold is released. You pay the rent and the deposit together through Chapa. Rent is the number of days times the daily price. The start date counts and the return date does not. The price, deposit and dates are fixed once you pay.",
+    id: "requests",
+    title: "Requests and payment",
+    body: (
+      <>
+        <ul>
+          <li>You request the days you want.</li>
+          <li>
+            The owner has <strong>24 hours</strong> to approve or decline. With no answer, the
+            request expires. For items UniShare owns, our admins answer within the same 24 hours.
+          </li>
+          <li>
+            Approval holds the days. You then have <strong>10 hours</strong> to pay, or until the
+            start date if that is sooner. If you do not pay, the hold is released.
+          </li>
+          <li>You pay the rent and the deposit together through Chapa.</li>
+        </ul>
+        <p>
+          Rent is the number of days times the daily price. The start date counts and the return
+          date does not. The price, deposit and dates are fixed once you pay.
+        </p>
+      </>
+    ),
   },
   {
-    title: "5. Handover and return",
-    body: "Each side sees the other's phone number only after payment. The owner confirms the handover in the app, and the renter has 24 hours to object. After the return, both sides confirm the item's condition within 24 hours.",
+    id: "handover",
+    title: "Handover and return",
+    body: (
+      <ul>
+        <li>Each side sees the other&apos;s phone number only after payment.</li>
+        <li>
+          The owner confirms the handover in the app, and the renter has <strong>24 hours</strong>{" "}
+          to object.
+        </li>
+        <li>
+          After the return, both sides confirm the item&apos;s condition within{" "}
+          <strong>24 hours</strong>.
+        </li>
+      </ul>
+    ),
   },
   {
-    title: "6. Deposits",
-    body: "If both sides confirm the item came back in good condition, the full deposit is refunded. If they disagree, or either side does not answer, an admin reviews the rental. Silence never counts as agreement. If an item is never returned, an admin reviews the rental and the deposit goes to the owner.",
+    id: "deposits",
+    title: "Deposits",
+    body: (
+      <ul>
+        <li>
+          If both sides confirm the item came back in good condition, the full deposit is refunded.
+        </li>
+        <li>
+          If they disagree, or either side does not answer, an admin reviews the rental. Silence
+          never counts as agreement.
+        </li>
+        <li>
+          If an item is never returned, an admin reviews the rental and the deposit goes to the
+          owner.
+        </li>
+      </ul>
+    ),
   },
   {
-    title: "7. Cancellations and late returns",
-    body: "If either side cancels before the handover, the renter gets a full refund of the rent and the deposit. There are no late fees. A late rental gets reminders, and an admin follows up. Returning an item early does not refund the unused days. If someone does not turn up, the handover can be rescheduled once. After that, an admin reviews it.",
+    id: "cancellations",
+    title: "Cancellations and late returns",
+    body: (
+      <ul>
+        <li>
+          If either side cancels before the handover, the renter gets a full refund of the rent and
+          the deposit.
+        </li>
+        <li>There are no late fees. A late rental gets reminders, and an admin follows up.</li>
+        <li>Returning an item early does not refund the unused days.</li>
+        <li>
+          If someone does not turn up, the handover can be rescheduled once. After that, an admin
+          reviews it.
+        </li>
+      </ul>
+    ),
   },
   {
-    title: "8. Fees",
-    body: "When a rental is completed, UniShare keeps 10% of the rent from the owner's earnings. The deposit is never charged commission. Cancelled, declined and expired requests pay no commission. UniShare pays Chapa's fees. They never come out of the owner's earnings or the renter's deposit.",
+    id: "fees",
+    title: "Fees",
+    body: (
+      <>
+        <p>
+          When a rental is completed, UniShare keeps 10% of the rent from the owner&apos;s earnings.
+          The deposit is never charged commission. Cancelled, declined and expired requests pay no
+          commission.
+        </p>
+        <p>
+          UniShare pays Chapa&apos;s fees. They never come out of the owner&apos;s earnings or the
+          renter&apos;s deposit.
+        </p>
+      </>
+    ),
   },
   {
-    title: "9. Refunds and payouts",
-    body: "For now, our team sends refunds and owner payouts by hand. Payouts go out once a week. Owners add a payout account before their first payout. We email you when a payment is received and when a refund is sent. Everything else shows in the app.",
+    id: "payouts",
+    title: "Refunds and payouts",
+    body: (
+      <>
+        <p>
+          For now, our team sends refunds and owner payouts by hand. Payouts go out once a week.
+          Owners add a payout account before their first payout.
+        </p>
+        <p>
+          We email you when a payment is received and when a refund is sent. Other updates about a
+          rental show in the app.
+        </p>
+      </>
+    ),
   },
   {
-    title: "10. Disputes and liability",
-    body: "UniShare connects renters and owners and lists some items of its own. We do not inspect items that users list. When a rental goes wrong, an admin reviews it. Admins can remove accounts that break these terms or act fraudulently.",
+    id: "disputes",
+    title: "Disputes and liability",
+    body: (
+      <>
+        <p>
+          UniShare connects renters and owners and lists some items of its own. We do not inspect
+          items that users list.
+        </p>
+        <p>
+          When a rental goes wrong, an admin reviews it. Admins can remove accounts that break these
+          terms or act fraudulently.
+        </p>
+      </>
+    ),
   },
   {
-    title: "11. Governing law",
-    body: "These terms are governed by the laws of the Federal Democratic Republic of Ethiopia.",
+    id: "law",
+    title: "Governing law",
+    body: (
+      <p>
+        These terms are governed by the laws of the Federal Democratic Republic of Ethiopia.
+      </p>
+    ),
   },
   {
-    title: "12. Contact",
-    body: `Questions about these terms: ${SUPPORT_EMAIL}.`,
+    id: "contact",
+    title: "Contact",
+    body: (
+      <p>
+        Questions about these terms: <SupportLink />. The{" "}
+        <Link href="/privacy">Privacy policy</Link> says what we do with your details.
+      </p>
+    ),
   },
 ];
 
 export default function TermsPage() {
   return (
-    <div>
-      <section className="border-b border-outline-variant bg-surface-container-low">
-        <div className="mx-auto max-w-3xl px-4 py-14 lg:px-6 lg:py-16">
-          <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-1.5 text-label-md font-medium text-on-surface-variant">
-            Legal
-          </span>
-          <h1 className="mt-6 text-h1 font-bold tracking-tight text-on-surface">
-            Terms &amp; Conditions
-          </h1>
-          <p className="mt-3 text-body-sm text-on-surface-variant">
-            Last updated: December 2026
-          </p>
-        </div>
-      </section>
-
-      <div className="mx-auto max-w-3xl px-4 py-14 lg:px-6">
-        <div className="space-y-10">
-          {SECTIONS.map((section) => (
-            <section key={section.title}>
-              <h2 className="text-h3 font-semibold text-on-surface">
-                {section.title}
-              </h2>
-              <p className="mt-3 text-body-md leading-relaxed text-on-surface-variant">
-                {section.body}
-              </p>
-            </section>
-          ))}
-        </div>
-      </div>
-    </div>
+    <LegalPage
+      title="Terms"
+      intro="The rules you agree to when you rent or list on UniShare."
+      updated="December 2026"
+      sections={SECTIONS}
+    />
   );
 }

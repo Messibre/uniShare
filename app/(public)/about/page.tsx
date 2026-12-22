@@ -1,113 +1,147 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  GraduationCap,
-  BadgeDollarSign,
-  ShieldCheck,
-  ArrowRight,
-  Mail,
-} from "lucide-react";
+import { SupportLink } from "@/components/legal/SupportLink";
+import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/lib/utils/constants";
-import { SUPPORT_EMAIL } from "@/lib/site";
+import { TimeLimits } from "./TimeLimits";
 
-const VALUES = [
+export const metadata: Metadata = {
+  title: "About",
+  description:
+    "How UniShare lets people on campuses in Addis Ababa rent gear to each other: time limits, a held deposit, and an admin when two sides disagree.",
+};
+
+const WRAP = "mx-auto w-full max-w-7xl px-4 lg:px-6";
+
+// Each line is a rule in docs/DECISIONS.md, listed in docs/CLAIMS.md.
+const DOES = [
   {
-    icon: GraduationCap,
-    title: "For students",
-    desc: "Access expensive gear without breaking the bank. Rent by the day or the week, exactly when you need it.",
+    title: "Checks accounts first",
+    text: "Nobody can rent or list until their account is verified, with Fayda where it is offered or by an admin.",
   },
   {
-    icon: BadgeDollarSign,
-    title: "Earn extra",
-    desc: "List the items sitting idle in your dorm and set your own daily price and deposit. For now, our team sends owner payouts by hand.",
+    title: "Holds the money",
+    text: "The rent and the deposit stay with UniShare until the item is back. The owner is not paid before that.",
   },
   {
-    icon: ShieldCheck,
-    title: "Trust & safety",
-    desc: "Every account must be verified before it can rent or list, and payments go through Chapa.",
+    title: "Decides when you can't agree",
+    text: "An admin reads what both sides reported and decides where the deposit goes.",
   },
+  {
+    title: "Rents out items of its own",
+    text: "For those, an admin answers your request instead of an owner. The time limits are the same.",
+  },
+];
+
+const DOES_NOT = [
+  {
+    title: "Look at items before you do",
+    text: "Listings go live without a review. Look at the item yourself when you meet.",
+  },
+  {
+    title: "Deliver anything",
+    text: "The two of you meet at the campus and meeting point on the listing.",
+  },
+  {
+    title: "Pass on your phone number early",
+    text: "The other side sees it only when the rental is paid.",
+  },
+  {
+    title: "Refund days you don't use",
+    text: "You can bring an item back early, but the rent stays the same.",
+  },
+];
+
+const MISSING = [
+  "Our team sends refunds and owner payouts by hand. Payouts go out once a week.",
+  "Verification with Fayda is in a test phase. A badge from the test system says “Verified (Fayda sandbox)”.",
+  "You can't add days to a rental you already have.",
 ];
 
 export default function AboutPage() {
   return (
-    <div>
-      {/* Header band */}
-      <section className="border-b border-outline-variant bg-surface-container-low">
-        <div className="mx-auto max-w-4xl px-4 py-16 lg:px-6 lg:py-20">
-          <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-1.5 text-label-md font-medium text-on-surface-variant">
-            Our story
-          </span>
-          <h1 className="mt-6 text-balance text-h1 font-bold tracking-tight text-on-surface">
-            Campus gear, shared the smart way
-          </h1>
-          <p className="mt-4 max-w-2xl text-pretty text-body-lg text-on-surface-variant">
-            UniShare is a rental platform for students at campuses in Addis
-            Ababa. Students rent academic and everyday gear from each other,
-            and UniShare lists some items of its own.
+    <>
+      <section className={`${WRAP} pt-10 pb-14 sm:pt-14 lg:pb-20`}>
+        <h1 className="max-w-[16ch] text-display text-balance">
+          How strangers can rent to each other
+        </h1>
+        <div className="mt-6 grid max-w-4xl gap-x-12 gap-y-4 text-body-lg text-pretty text-on-surface-variant md:grid-cols-2">
+          <p className="text-body-lg">
+            UniShare is a rental platform for campuses in Addis Ababa. People there rent gear to each
+            other by the day, and UniShare lists some items of its own.
+          </p>
+          <p className="text-body-lg">
+            Giving your camera to someone you just met is a risk. So is paying them first. A few
+            plain rules make it fair for both.
           </p>
         </div>
       </section>
 
-      <div className="mx-auto max-w-4xl space-y-16 px-4 py-16 lg:px-6">
-        <p className="max-w-2xl text-pretty text-body-lg text-on-surface-variant">
-          Whether you need a graphing calculator for an exam, a camera for a
-          project, or furniture for your dorm, UniShare makes it easy to rent
-          what you need, when you need it, without buying it new.
-        </p>
-
-        {/* Values */}
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          {VALUES.map((value) => {
-            const Icon = value.icon;
-            return (
-              <div
-                key={value.title}
-                className="group rounded-xl border border-outline-variant bg-surface-container-lowest p-6 shadow-[var(--shadow-level-1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[var(--shadow-level-2)]"
-              >
-                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary-container/15 text-primary transition-colors group-hover:bg-primary-container group-hover:text-on-primary-container">
-                  <Icon className="h-6 w-6" aria-hidden="true" />
-                </span>
-                <h3 className="mt-5 text-body-lg font-semibold text-on-surface">
-                  {value.title}
-                </h3>
-                <p className="mt-2 text-body-md text-on-surface-variant">
-                  {value.desc}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* CTA */}
-        <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-8 lg:p-10">
-          <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
-            <div>
-              <h2 className="text-h3 font-semibold text-on-surface">
-                Ready to join your campus community?
-              </h2>
-              <p className="mt-2 text-body-md text-on-surface-variant">
-                Questions or feedback? Reach us at{" "}
-                <a
-                  href={`mailto:${SUPPORT_EMAIL}`}
-                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                >
-                  <Mail className="h-4 w-4" aria-hidden="true" />
-                  {SUPPORT_EMAIL}
-                </a>
-              </p>
-            </div>
-            <Link
-              href={ROUTES.REGISTER}
-              className="group inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-primary-container px-7 py-3.5 text-body-md font-semibold text-on-primary-container no-underline shadow-[var(--shadow-level-1)] transition-all hover:scale-[1.02] hover:no-underline hover:shadow-[var(--shadow-level-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            >
-              Get started free
-              <ArrowRight
-                className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </Link>
+      <section aria-labelledby="limits" className="border-t border-outline">
+        <div className={`${WRAP} py-14 lg:py-20`}>
+          <h2 id="limits" className="text-title">
+            Four answers, four time limits
+          </h2>
+          <p className="mt-3 max-w-[56ch] text-pretty text-on-surface-variant">
+            A rental needs an answer from someone at four moments. If none comes, you already know what
+            happens next.
+          </p>
+          <div className="mt-8 lg:mt-12">
+            <TimeLimits />
           </div>
         </div>
-      </div>
+      </section>
+
+      <section
+        aria-label="What UniShare does and does not do"
+        className="border-t border-outline bg-surface-container-low"
+      >
+        <div className={`${WRAP} grid gap-x-16 gap-y-12 py-14 md:grid-cols-2 lg:py-20`}>
+          <Lines title="What UniShare does" lines={DOES} />
+          <Lines title="What it does not do" lines={DOES_NOT} />
+        </div>
+      </section>
+
+      <section aria-labelledby="missing" className="border-t border-outline">
+        <div className={`${WRAP} grid gap-x-16 gap-y-12 py-14 md:grid-cols-2 lg:py-20`}>
+          <div>
+            <h2 id="missing" className="text-title">
+              Not finished yet
+            </h2>
+            <ul className="mt-6 space-y-4 text-pretty text-on-surface-variant">
+              {MISSING.map((line) => (
+                <li key={line} className="max-w-[52ch]">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h2 className="text-title">Ask us, or look around</h2>
+            <p className="mt-6 max-w-[44ch] text-pretty text-on-surface-variant">
+              Write to <SupportLink /> with a question or an idea. The{" "}
+              <Link href="/terms">Terms</Link> have every rule in full.
+            </p>
+            <Button className="mt-6" render={<Link href={ROUTES.ITEMS}>Browse gear</Link>} />
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Lines({ title, lines }: { title: string; lines: { title: string; text: string }[] }) {
+  return (
+    <div>
+      <h2 className="text-title">{title}</h2>
+      <dl className="mt-6">
+        {lines.map((line) => (
+          <div key={line.title} className="border-t border-outline py-4">
+            <dt className="text-h3">{line.title}</dt>
+            <dd className="mt-1 max-w-[52ch] text-pretty text-on-surface-variant">{line.text}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

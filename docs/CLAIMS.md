@@ -41,17 +41,17 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 
 ## About page
 
-`app/(public)/about/page.tsx`.
+`app/(public)/about/page.tsx`. Rewritten in the redesign.
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
-| A1 | "Rent by the day or the week" | `about/page.tsx:16` | yes | Price is per day over any date range (`app/api/v1/rentals/route.ts`). | None. |
-| A2 | "Set your own daily price and deposit. For now, our team sends owner payouts by hand." | `about/page.tsx:21` | partly | Owners set price and deposit (`lib/validations.ts:99-100`). No payout code exists yet. Manual weekly payouts are decided (F5, F6) and being built. | Fixed (LND-13). Was "earn money". Recheck when the payout queue ships. |
-| A3 | "Every account must be verified before it can rent or list, and payments go through Chapa" | `about/page.tsx:26` | yes | Same as L5 and L6. | Fixed (LND-13). Was "an admin verifies". |
-| A4 | "A rental platform for students at campuses in Addis Ababa", and UniShare lists its own items | `about/page.tsx:43-45` | partly | Campuses and platform items are real (L1, L2). Nothing checks for students. | Fixed (LND-13). Was "built for university students". |
-| A5 | "Without buying it new" | `about/page.tsx:54` | n/a | Plain description. | Fixed (LND-13). Was "a fraction of the cost". |
-| A6 | Contact address | `about/page.tsx:90-94` | no | Reads `SUPPORT_EMAIL` from `lib/site.ts:3`. Nothing in the repo shows that mailbox exists. | Fixed in one place (LND-13). The owner must set it to a mailbox they read. |
-| A7 | "Get started free" | `about/page.tsx:102`, `app/(auth)/register/page.tsx:94` | yes | Registration charges nothing (`app/api/v1/auth/register/route.ts`). | None. |
+| A1 | UniShare rents gear on campuses in Addis Ababa and lists some items of its own | page intro | yes | L1. `Item.ownerType`. | Rewritten. |
+| A2 | The four time limits: 24 hours to answer, 10 hours (or the first day) to pay, 24 hours to object to the handover, 24 hours for the condition | time limits | yes | `lib/rentals/transitions.ts`. The page's numbers are tested against it. | New. |
+| A3 | Rent and deposit stay with UniShare until the item is back | "What UniShare does" | yes | F1. `lib/settlement/settle.ts`. | New. |
+| A4 | An admin decides when two sides disagree, and answers for UniShare's own items | "What UniShare does" | yes | `lib/rentals/outcomes.ts`, `actorFor` in `lib/rentals/transitions.ts`. | New. |
+| A5 | No refund for unused days. No added days. | "What it does not do", "Not finished yet" | yes | C3, M6. There is no code path for either. | New. |
+| A6 | Contact address | "Ask us" | no | `SUPPORT_EMAIL` in `lib/site.ts`. Nothing in the repo shows that mailbox exists. | The owner must set it to a mailbox they read. |
+| A7 | Refunds and weekly payouts are sent by hand. Fayda is in a test phase with a sandbox badge. | "Not finished yet" | yes | F5, F6. `lib/settlement/send.ts`, `lib/verification.ts`. | Rewritten. |
 
 ## Terms
 
@@ -61,7 +61,7 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 |---|---|---|---|---|---|
 | T1 | Verification is required to list or request. Fayda where offered, or an admin by hand. One national ID per account. | `terms/page.tsx:10` | yes | `lib/verification.ts:7-19`. Fayda behind `FAYDA_ENABLED` (`lib/fayda/config.ts:53`). Unique `(provider, externalId)` (`prisma/schema.prisma:273`). Admin override: `app/api/v1/admin/users/[id]/verify/route.ts`. | Fixed (LND-13). Was "verify your identity". |
 | T2 | Listings go live without review. The owner sets price and deposit. Each listing names a campus and meeting point. UniShare lists its own items. Admins remove listings. | `terms/page.tsx:14` | yes | `lib/validations.ts:95-106`, `Item.ownerType`, admin `DELETE /api/v1/admin/items/[id]`. | Fixed (LND-13). |
-| T3 | The owner approves within 24 h or the request expires. Admins answer for platform items. Approval holds the dates for 10 h to pay. | `terms/page.tsx:18` | no (decided B1 to B4) | Today the renter pays first and unpaid rentals expire after 30 minutes (`lib/rental-expiry.ts:5`). | Being built. |
+| T3 | The owner approves within 24 h or the request expires. Admins answer for platform items. Approval holds the dates for 10 h to pay, or until the start date if that is sooner. | Requests and payment | yes | `REQUEST_RESPONSE_MS`, `HOLD_MS`, `holdExpiry` in `lib/rentals/transitions.ts`. | Start date added in the redesign. |
 | T4 | Rent is days times daily price. The start date counts, the return date doesn't. The price is fixed at payment. Rent and deposit are paid together through Chapa. | `terms/page.tsx:18` | partly | Day count and Chapa checkout exist (`app/api/v1/rentals/route.ts`, `lib/chapa.ts`). The snapshot at payment (B7) is decided. | Fixed (LND-13). |
 | T5 | Phone numbers shown after payment. The owner confirms handover and the renter has 24 h to object. Both confirm condition within 24 h of return. | `terms/page.tsx:22` | no (decided H1, H3, H5) | No handover or condition flow yet. | Being built. |
 | T6 | Full deposit refund when both confirm. Admin review on disagreement or silence. Missing item: deposit to the owner after review. | `terms/page.tsx:26` | no (decided H5, H6) | No refund or dispute code yet. | Being built. Was "deposits are refundable upon return". |
@@ -78,27 +78,25 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
-| P1 | We collect name, email, phone, optional campus, a bcrypt password hash, listings, item photos, rentals, payments and IP addresses | `privacy/page.tsx:6` | yes | `prisma/schema.prisma:90-117`, `lib/rate-limit.ts`, Cloudinary uploads. | Fixed (LND-13). Dropped "university affiliation". Added IPs and photos. |
+| P1 | We collect name, email, phone, optional campus, a bcrypt password hash, listings, item photos, rentals, payments, payout account, problem reports and IP addresses | what we collect | yes | `prisma/schema.prisma` (`User`, `PayoutAccount`, `Dispute`), `lib/rate-limit.ts`. | Payout account and reports added in the redesign. |
 | P2 | Fayda is in a test phase. We store the Fayda subject identifier, the environment and the time. Admins verify by hand with a reason, audited. | `privacy/page.tsx:10` | yes | `IdentityVerification` stores `externalId`, `environment`, `verifiedAt` (`prisma/schema.prisma:262-275`, written in `lib/fayda/flow.ts:150-153`). Reason required and audited (`app/api/v1/admin/users/[id]/verify/route.ts:23-66`). | Fixed (LND-13). Was "verify your identity". |
-| P3 | We email for payments, refunds and password resets. We do not sell data. | `privacy/page.tsx:14` | partly | Password reset email exists (`app/api/v1/auth/forgot-password/route.ts`). Payment and refund emails are decided (N1). Nothing sells data. | Fixed (LND-13). |
-| P4 | Phone shown to the other side after payment. Processors: Chapa, Cloudinary, Resend, Sentry, Vercel, Fayda. | `privacy/page.tsx:18` | partly | All processors are in `package.json` or `lib/fayda`. Phone after payment is decided (H3), not built. | Fixed (LND-13). |
+| P3 | We email for payments, failed payments, refunds and password resets. We do not sell data. | how we use it | yes | `lib/email.ts`, `app/api/v1/payments/webhook/route.ts`, `lib/settlement/send.ts`. Nothing sells data. | Failed payments added in the redesign. |
+| P4 | Phone shown to the other side after payment. Chapa gets name, email and phone. Processors: Chapa, Cloudinary, Resend, Sentry, Upstash, Vercel, Fayda. | who sees it | yes | `sharesPhoneNumbers`, `app/api/v1/payments/initialize/route.ts`, `package.json`, `lib/rate-limit.ts`. The database host is not named: the repo does not say who it is. | Upstash and the Chapa fields added in the redesign. |
 | P5 | Served over HTTPS. Passwords hashed with bcrypt. | `privacy/page.tsx:22` | yes | `lib/bcrypt.ts`, test `tests/lib/bcrypt.test.ts`. HTTPS from Vercel. Cookies are `secure` in production (`lib/auth.ts:48`). | Fixed (LND-13). Was "industry-standard encryption". |
-| P6 | Essential cookies only. No advertising trackers. | `privacy/page.tsx:26` | yes | httpOnly session cookies (`lib/auth.ts:46-57`). No ad SDK. Vercel Analytics and Speed Insights (`app/layout.tsx:99-100`) are named in P4. | None. |
-| P7 | Correct details in your profile. Copy or deletion by email. Deletion removes name, email and phone and keeps rental and payment records. | `privacy/page.tsx:62-75` | yes | `PATCH /api/v1/auth/me` (`lib/hooks/useAuth.ts:167`). `lib/account-deletion.ts`. No self-serve delete or export, so both are by email. | Fixed (LND-13). Address from `lib/site.ts:3` (see A6). |
+| P6 | Essential cookies only, plus account details kept in the browser. No advertising trackers. | cookies | yes | `lib/auth.ts`, `lib/stores/auth-store.ts`. Vercel Analytics gets addresses without tokens or searches (`lib/analytics-url.ts`). | Browser storage added in the redesign. |
+| P7 | Correct details in Settings. Copy or deletion by email. Deletion also covers the payout account, the Fayda record and listings; rental and payment records stay. | your choices | yes | `PATCH /api/v1/auth/me`, `lib/account-deletion.ts`. Address: see A6. | Reworded in the redesign. |
 
 ## Auth pages
 
-`app/(auth)/layout.tsx` wraps login, register, forgot password and reset password.
+`app/(auth)/`. The invented testimonial, "ID verified" badge and rating stay out; test: `tests/components/auth/auth-layout.test.tsx`.
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
-| U1 | Testimonial from "Liya Mekonnen, Addis Ababa University" | removed | n/a | No reviews or testimonials exist. | Fixed (LND-13): removed. Test: `tests/components/auth/auth-layout.test.tsx`. |
-| U2 | "ID verified" badge | removed | n/a | Replaced by U7. | Fixed (LND-13): removed. |
-| U3 | "4.9 average rating" | removed | n/a | No rating model exists. | Fixed (LND-13): removed. |
-| U4 | Brand image alt text | `app/(auth)/layout.tsx:17` | yes | Matches `public/hero-students.png`. | None. |
-| U5 | "Join the campus rental community in under a minute" | `app/(auth)/register/page.tsx:100` | partly | The form is short. Campus is now modelled but not asked at sign-up. | Outside LND-13 scope. |
-| U6 | "If an account exists with that email, we've sent a reset link" | `app/(auth)/forgot-password/page.tsx:75` | yes | Reset email via Resend (`app/api/v1/auth/forgot-password/route.ts:66`). In development without `RESEND_API_KEY` it is skipped (`lib/email.ts:15-16`). | None. |
-| U7 | "Rent gear from other students and from UniShare, or list what you are not using" and "Only verified accounts can rent or list" | `app/(auth)/layout.tsx:45-52` | yes | Same as L2 and L5. | Added in LND-13. |
+| U1 | An account must be verified before it can rent or list, with Fayda where offered or by an admin | register | yes | V1. `lib/verification.ts`. | New. |
+| U2 | The other side sees the phone number only after payment | register | yes | H3. | New. |
+| U3 | The reset link lasts 1 hour, works once, and only the newest works | forgot-password | yes | `app/api/v1/auth/forgot-password/route.ts`. | New. |
+| U4 | "If an account uses that email", a link was sent | forgot-password | yes | Reset email through Resend. Skipped in development without `RESEND_API_KEY`. | Reworded. |
+| U5 | The drawing of a held week | auth layout | yes | B1, B3. Same story as the landing board. | New. |
 
 ## Item pages
 

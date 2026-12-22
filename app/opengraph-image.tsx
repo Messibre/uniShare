@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
@@ -9,14 +9,14 @@ export const contentType = "image/png";
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY = 1056 / DAYS.length;
 
-const file = (path: string) => readFile(join(process.cwd(), path));
+// Read synchronously: waiting for a file would make Next draw the image on
+// every request instead of once, at build.
+const file = (path: string) => readFileSync(join(process.cwd(), path));
 
-export default async function Image() {
-  const [regular, semibold, logo] = await Promise.all([
-    file("assets/fonts/inter-latin-400-normal.woff"),
-    file("assets/fonts/inter-latin-600-normal.woff"),
-    file("public/logo.png"),
-  ]);
+export default function Image() {
+  const regular = file("assets/fonts/inter-latin-400-normal.woff");
+  const semibold = file("assets/fonts/inter-latin-600-normal.woff");
+  const logo = file("public/logo.png");
   return new ImageResponse(
     <div
       style={{

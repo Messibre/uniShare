@@ -62,13 +62,13 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 | T1 | Verification is required to list or request. Fayda where offered, or an admin by hand. One national ID per account. | `terms/page.tsx:10` | yes | `lib/verification.ts:7-19`. Fayda behind `FAYDA_ENABLED` (`lib/fayda/config.ts:53`). Unique `(provider, externalId)` (`prisma/schema.prisma:273`). Admin override: `app/api/v1/admin/users/[id]/verify/route.ts`. | Fixed (LND-13). Was "verify your identity". |
 | T2 | Listings go live without review. The owner sets price and deposit. Each listing names a campus and meeting point. UniShare lists its own items. Admins remove listings. | `terms/page.tsx:14` | yes | `lib/validations.ts:95-106`, `Item.ownerType`, admin `DELETE /api/v1/admin/items/[id]`. | Fixed (LND-13). |
 | T3 | The owner approves within 24 h or the request expires. Admins answer for platform items. Approval holds the dates for 10 h to pay, or until the start date if that is sooner. | Requests and payment | yes | `REQUEST_RESPONSE_MS`, `HOLD_MS`, `holdExpiry` in `lib/rentals/transitions.ts`. | Start date added in the redesign. |
-| T4 | Rent is days times daily price. The start date counts, the return date doesn't. The price is fixed at payment. Rent and deposit are paid together through Chapa. | `terms/page.tsx:18` | partly | Day count and Chapa checkout exist (`app/api/v1/rentals/route.ts`, `lib/chapa.ts`). The snapshot at payment (B7) is decided. | Fixed (LND-13). |
-| T5 | Phone numbers shown after payment. The owner confirms handover and the renter has 24 h to object. Both confirm condition within 24 h of return. | `terms/page.tsx:22` | no (decided H1, H3, H5) | No handover or condition flow yet. | Being built. |
-| T6 | Full deposit refund when both confirm. Admin review on disagreement or silence. Missing item: deposit to the owner after review. | `terms/page.tsx:26` | no (decided H5, H6) | No refund or dispute code yet. | Being built. Was "deposits are refundable upon return". |
-| T7 | Cancellation before handover: full refund. No late fees. No refund for early return. One reschedule, then admin review. | `terms/page.tsx:30` | no (decided C1 to C4) | No refund code yet. No late fees exist. | Being built. |
-| T8 | 10% commission on rent at completion, never on the deposit or on cancelled, declined or expired requests. The platform pays Chapa fees. | `terms/page.tsx:34` | no (decided F2, F4, C6) | No commission or fee records yet. | Being built. |
-| T9 | Refunds and payouts sent by hand, payouts weekly, payout account before the first payout. Email only for payment events. | `terms/page.tsx:38` | no (decided F5 to F7, N1) | No refund or payout queue yet. Password reset emails also exist (U6). | Being built. |
-| T10 | Admins review rentals that go wrong and can remove accounts | `terms/page.tsx:42` | partly | Admins can delete (anonymize) or unverify an account (`app/api/v1/admin/users/[id]/route.ts`). Dispute review is decided (H5, H6), not built. | Fixed (LND-13). Was "disputes resolved directly" and "suspend". |
+| T4 | Rent is days times daily price. The start date counts, the return date does not. Price, deposit and dates are fixed once you pay. Rent and deposit are paid together through Chapa. | Requests and payment | yes | `rentalPrice` in `lib/money.ts`, `app/api/v1/payments/initialize/route.ts`. | Evidence updated in the redesign. |
+| T5 | Phone numbers after payment. The owner confirms the handover and the renter has 24 h to object. Both confirm the condition within 24 h of the return. | Handover and return | yes | `sharesPhoneNumbers` and the limits in `lib/rentals/transitions.ts`, `lib/rentals/reports.ts`. | Evidence updated in the redesign. |
+| T6 | Full deposit back when both confirm. An admin reviews a disagreement or silence. A missing item: the deposit goes to the owner after review. | Deposits | yes | `lib/rentals/disputes.ts`, `lib/settlement/settle.ts`. | Evidence updated in the redesign. |
+| T7 | Cancellation before the handover: full refund. No late fees. No refund for an early return. One reschedule, then an admin review. | Cancellations and late returns | yes | `settleCancellation` in `lib/settlement/settle.ts`, `lib/rentals/reports.ts`. No code charges a late fee. | Evidence updated in the redesign. |
+| T8 | 10% of the rent at completion, never of the deposit or of cancelled, declined or expired requests. The platform pays Chapa fees. | Fees | yes | `lib/commission.ts`, `lib/settlement/settle.ts`. | Evidence updated in the redesign. |
+| T9 | Refunds and payouts sent by hand, payouts weekly, payout account before the first payout. Email for a payment received and a refund sent. | Refunds and payouts | yes | `lib/settlement/send.ts`, `lib/email.ts`, `/admin/money`. | Evidence updated in the redesign. |
+| T10 | Admins review rentals that go wrong and can remove accounts | Disputes and liability | yes | `/admin/disputes`, `lib/rentals/disputes.ts`, `app/api/v1/admin/users/[id]/route.ts`. | Evidence updated in the redesign. |
 | T11 | Governed by Ethiopian law | `terms/page.tsx:46` | n/a | Legal wording. | Have it reviewed. |
 | T12 | Contact address | `terms/page.tsx:50` | no | `SUPPORT_EMAIL` from `lib/site.ts:3`. See A6. | The owner sets it. |
 
@@ -102,10 +102,24 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
-| I1 | "Dates held for 30 minutes" and "Pay within 30 minutes to keep the dates" | `app/(dashboard)/items/[id]/page.tsx:96`, `:397-398` | yes | `UNPAID_RENTAL_TTL_MS` is 30 minutes (`lib/rental-expiry.ts:5`). Test: `tests/lib/rental-expiry.test.ts`. | Update when decisions B1 to B3 (owner approval, 10-hour hold) ship. |
-| I2 | "Refundable deposit" | `app/(dashboard)/items/[id]/page.tsx:268` | no | Same as T4. | "Deposit". |
-| I3 | "Listed by" the owner's name | `app/(dashboard)/items/[id]/page.tsx:246-248` | yes | Owner name from the item query. | None. |
-| I4 | "Generated" and "Demo listing" tags, "generated to test database speed" | `components/items/ItemProvenance.tsx:35`, `:55` | yes | Driven by `isSynthetic` and `isDemo`. | None. |
+| I1 | The owner has 24 hours to answer and nothing is paid. You then have 10 hours to pay, or until the first day if that is sooner. | `components/items/Booking.tsx` | yes | B1 to B3. `REQUEST_RESPONSE_MS`, `HOLD_MS`, `holdExpiry` in `lib/rentals/transitions.ts`. | Replaces the 30-minute hold in the redesign. |
+| I2 | You get the deposit back when both sides confirm the item is fine | `components/items/ItemPanel.tsx` | yes | H5. `lib/settlement/settle.ts`. | Was "Refundable deposit". |
+| I3 | "Listed by" the owner's name | `components/items/ItemPage.tsx` | yes | Owner name from the item query. | None. |
+| I4 | "Generated" and "Demo listing" tags, "generated to test database speed. There is no real one to rent." | `components/items/ItemProvenance.tsx` | yes | Driven by `isSynthetic` and `isDemo`. The page does not offer to rent a generated item; the API still would. | Reworded. |
+| I5 | You see the owner's phone number after paying | `components/items/Booking.tsx` | yes | H3. `sharesPhoneNumbers`. | New. |
+| I6 | Only people who are signed in see the meeting point | `components/items/ListingForm.tsx` | yes | `GET /api/v1/items/[id]` leaves it out otherwise. | New. |
+| I7 | What an owner earns from 3 days, less UniShare's 10% | `components/items/ListingForm.tsx` | yes | F2. `lib/commission.ts`, the rate the ledger uses. | New. |
+
+## Rental, dashboard, profile and settings
+
+| # | Claim | Where | Backed | Evidence | Change |
+|---|---|---|---|---|---|
+| R1 | You earn the rent of completed rentals, less UniShare's 10%. Our team sends it by hand once a week. | `components/dashboard/EarningsSlip.tsx` | yes | F2, F5, F7. `lib/settlement/settle.ts`. | New. |
+| R2 | On a cancellation before the handover you get rent and deposit back. Our team sends refunds by hand. | `components/rentals/moves.ts` | yes | C1. `settleCancellation`. | New. |
+| R3 | There is no late fee | `components/rentals/turn.ts` | yes | C2. No code charges one. | New. |
+| R4 | Admins see how many paid rentals an owner cancelled | `components/rentals/moves.ts` | yes | `GET /api/v1/admin/money`. | New. |
+| R5 | Changing your password signs you out on every device within 15 minutes | `app/(dashboard)/settings/page.tsx` | yes | `app/api/v1/auth/password/route.ts`, `ACCESS_EXPIRY` in `lib/auth.ts`. | New. |
+| R6 | "For now an admin verifies accounts by hand." | `components/identity/FaydaVerification.tsx` | yes | Shown only when Fayda is not set up. | New. |
 
 ## Site metadata
 
@@ -114,3 +128,5 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 | S1 | "Rent and list campus gear by the day in Addis Ababa. Meet on campus, pay through Chapa." | `app/layout.tsx`, `app/manifest.ts` | yes | L1, L7, L9. | Fixed in the redesign. Was "with your university community". |
 | S2 | "Campus gear in Addis Ababa" | `app/opengraph-image.tsx` | yes | L1. | Fixed in the redesign. Was "from your fellow students". |
 | S3 | The rental rules in the summary for AI agents | `app/llms.txt/route.ts` | yes | B1 to B6, C1, F1, F2, H5, V1. Same evidence as L5 to L17. | New. |
+| S4 | An item's price, campus and photo in search results and shared links. Demo items say "Demo item." | `lib/item-seo.ts` | yes | Read from the item. Offer data only for real, published items. Test: `tests/lib/item-seo.test.ts`. | New. |
+| S5 | The details in our emails: dates, amounts, refunds sent by hand | `lib/email.ts` | yes | Filled from the rental, the payment and the refund. F5. | Reworded in the redesign. |

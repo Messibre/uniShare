@@ -72,7 +72,7 @@ Optional:
 | `NEXT_PUBLIC_SENTRY_DSN` | Sentry is off |
 | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Source maps are not uploaded at build time |
 | `LOG_LEVEL` | Defaults apply |
-| `GOOGLE_SITE_VERIFICATION` | No Search Console tag |
+| `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` | No Search Console or Bing tag |
 | `DEMO_USER_PASSWORD` | Used only by `npm run seed:demo` |
 
 ## Scripts

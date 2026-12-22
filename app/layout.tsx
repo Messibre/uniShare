@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { Providers } from "./providers";
+import { SiteAnalytics } from "@/components/shared/SiteAnalytics";
+import { SITE_URL } from "@/lib/site";
 import { SkipLink } from "@/components/shared/SkipLink";
 import "sonner/dist/styles.css";
 
@@ -26,65 +26,30 @@ const APP_DESCRIPTION =
   "Rent and list campus gear by the day in Addis Ababa. Meet on campus, pay through Chapa.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.APP_BASE_URL || "http://localhost:3000"),
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: APP_NAME,
+    default: `${APP_NAME}: rent campus gear in Addis Ababa`,
     template: `%s | ${APP_NAME}`,
   },
   description: APP_DESCRIPTION,
-  keywords: [
-    "campus rental",
-    "student marketplace",
-    "rent gear",
-    "Ethiopia",
-    "university",
-    "peer‑to‑peer",
-  ],
-  authors: [{ name: "UniShare Team" }],
   applicationName: APP_NAME,
-  manifest: "/manifest.webmanifest",
-  icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/icon.png", type: "image/png", sizes: "512x512" },
-      { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
-    ],
-    apple: [{ url: "/apple-icon.png", sizes: "180x180" }],
-  },
-  openGraph: {
-    type: "website",
-    siteName: APP_NAME,
-    title: APP_NAME,
-    description: APP_DESCRIPTION,
-    url: "/",
-    images: [
-      {
-        url: "/opengraph-image.png",
-        width: 1200,
-        height: 630,
-        alt: APP_NAME,
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: APP_NAME,
-    description: APP_DESCRIPTION,
-    images: ["/opengraph-image.png"],
-  },
+  // Relative to the page being shown, without its query: a filtered or shared
+  // link counts as the same page.
+  alternates: { canonical: "./" },
+  // No title or description here: each page's own are used for its share card.
+  // The picture comes from opengraph-image.tsx and twitter-image.tsx.
+  openGraph: { type: "website", siteName: APP_NAME, locale: "en_ET", url: "./" },
+  twitter: { card: "summary_large_image" },
   robots: {
     index: true,
     follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
+    googleBot: { "max-video-preview": -1, "max-image-preview": "large", "max-snippet": -1 },
   },
   verification: {
-    google: process.env.GOOGLE_SITE_VERIFICATION || "",
+    google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+    other: process.env.BING_SITE_VERIFICATION
+      ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION }
+      : undefined,
   },
 };
 
@@ -107,8 +72,7 @@ export default function RootLayout({
       <body className="font-sans">
         <SkipLink />
         <Providers>{children}</Providers>
-        <Analytics />
-        <SpeedInsights />
+        <SiteAnalytics />
       </body>
     </html>
   );

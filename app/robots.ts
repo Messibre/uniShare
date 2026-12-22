@@ -1,21 +1,25 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/site";
 
+// One rule for everyone: search engines and AI agents may read the public
+// pages. Nothing here is protection; the pages below need a session anyway.
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.APP_BASE_URL || "http://localhost:3000";
   return {
     rules: {
       userAgent: "*",
       allow: "/",
       disallow: [
         "/api/",
-        "/dashboard/",
-        "/profile/",
-        "/settings/",
-        "/admin/",
+        "/admin",
+        "/dashboard",
         "/items/create",
-        "/items/edit",
+        "/items/*/edit",
+        "/profile",
+        "/rentals/",
+        "/reset-password/",
+        "/settings",
       ],
     },
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }

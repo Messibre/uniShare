@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const alt = "UniShare. Rent campus gear by the day in Addis Ababa.";
@@ -7,7 +9,14 @@ export const contentType = "image/png";
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY = 1056 / DAYS.length;
 
+const file = (path: string) => readFile(join(process.cwd(), path));
+
 export default async function Image() {
+  const [regular, semibold, logo] = await Promise.all([
+    file("assets/fonts/inter-latin-400-normal.woff"),
+    file("assets/fonts/inter-latin-600-normal.woff"),
+    file("public/logo.png"),
+  ]);
   return new ImageResponse(
     <div
       style={{
@@ -19,15 +28,18 @@ export default async function Image() {
         flexDirection: "column",
         justifyContent: "space-between",
         padding: 72,
-        fontFamily: "Inter, sans-serif",
+        fontFamily: "Inter",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", fontSize: 40, fontWeight: 600 }}>
-        <svg width="60" height="60" viewBox="0 0 256 256" style={{ marginRight: 18 }}>
-          <rect width="256" height="256" rx="56" fill="#ff7300" />
-          <path d="M73 58h32v82a23 23 0 0 0 46 0V58h32v84a55 55 0 0 1-110 0z" fill="#fff" />
-          <circle cx="128" cy="144" r="17" fill="#1f1f1f" />
-        </svg>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`data:image/png;base64,${logo.toString("base64")}`}
+          alt=""
+          width={68}
+          height={68}
+          style={{ marginRight: 16 }}
+        />
         UniShare
       </div>
       <div
@@ -35,7 +47,7 @@ export default async function Image() {
           display: "flex",
           flexDirection: "column",
           fontSize: 84,
-          fontWeight: 700,
+          fontWeight: 600,
           letterSpacing: "-0.04em",
           lineHeight: 1.05,
         }}
@@ -78,6 +90,12 @@ export default async function Image() {
         </div>
       </div>
     </div>,
-    { ...size },
+    {
+      ...size,
+      fonts: [
+        { name: "Inter", data: regular, weight: 400 },
+        { name: "Inter", data: semibold, weight: 600 },
+      ],
+    },
   );
 }

@@ -1,3 +1,4 @@
+import { cloneElement, isValidElement } from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 
@@ -42,22 +43,29 @@ const buttonVariants = cva(
   },
 );
 
+type ButtonProps = Omit<ButtonPrimitive.Props, "render" | "nativeButton"> &
+  VariantProps<typeof buttonVariants> & {
+    /** A link to draw as a button. It stays a link for keyboards and screen readers. */
+    render?: React.ReactElement<{ className?: string }>;
+  };
+
 function Button({
   className,
   variant = "default",
   size = "default",
-  nativeButton,
+  render,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
-  return (
-    <ButtonPrimitive
-      data-slot="button"
-      // A button drawn as a link is not a native <button>.
-      nativeButton={nativeButton ?? !props.render}
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
-  );
+}: ButtonProps) {
+  const classes = cn(buttonVariants({ variant, size }), className as string | undefined);
+  // Base UI would add role="button" to the link, which hides where it goes.
+  if (isValidElement(render)) {
+    return cloneElement(render, {
+      ...props,
+      "data-slot": "button",
+      className: cn(classes, render.props.className),
+    } as object);
+  }
+  return <ButtonPrimitive data-slot="button" className={classes} {...props} />;
 }
 
 export { Button, buttonVariants };

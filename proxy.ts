@@ -142,6 +142,13 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // The landing page is static, so it cannot look at the session itself.
+  if (path === "/") {
+    const token = request.cookies.get("accessToken")?.value;
+    const signedIn = token && (await verifyAccessTokenEdge(token).catch(() => null));
+    if (signedIn) return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+
   if (isPublicPath(path) || isUnknownPage(path)) {
     return NextResponse.next();
   }

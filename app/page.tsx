@@ -1,10 +1,5 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
-import { verifyAccessToken } from "@/lib/auth";
-import { ROUTES } from "@/lib/utils/constants";
-import { HeroPage } from "@/components/hero/HeroPage";
-import { logger } from "@/lib/logger";
+import { LandingPage } from "@/components/landing/LandingPage";
 
 export const metadata: Metadata = {
   title: "Rent campus gear",
@@ -12,20 +7,7 @@ export const metadata: Metadata = {
     "Rent cameras, calculators, furniture, and event kit at campuses in Addis Ababa. Browse without an account.",
 };
 
-export default async function RootPage() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("accessToken")?.value;
-
-  if (token) {
-    try {
-      const payload = verifyAccessToken(token);
-      if (payload) {
-        redirect(ROUTES.DASHBOARD);
-      }
-    } catch (error) {
-      logger.warn({ err: error }, "Token validation failed on root page");
-    }
-  }
-
-  return <HeroPage />;
+// Signed-in visitors never get here: proxy.ts sends them to their dashboard.
+export default function RootPage() {
+  return <LandingPage />;
 }

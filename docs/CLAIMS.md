@@ -12,29 +12,32 @@ Every factual claim the public pages make, and whether the code backs it. If a c
 1. "Refundable deposit" on the item page (I2). The deposit is charged inside one total. No code refunds it yet.
 2. The Terms state the decided rental rules (T3, T5 to T9): owner approval, the 24 h and 10 h windows, condition checks, deposit refunds, commission and payouts. Most of that is being built now. The Terms say refunds and payouts are sent by hand. Recheck each row when its slice lands.
 3. The contact address (A6, T12, P7) is not known to exist. The owner sets it in `lib/site.ts`.
-4. Site metadata still says "university community" (S1).
 
 Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rating" (U1 to U3) are gone. "Earn money" (A2), "students in Addis Ababa" (L1) and "verify your identity" (T1, P2) now say what is true.
 
 ## Landing page
 
-`components/hero/HeroPage.tsx` and `app/page.tsx`.
+`components/landing/LandingPage.tsx`, `components/landing/GearBoard.tsx` (the board and its six steps) and `app/page.tsx`. The board is captioned "An example week" and the receipt "Example". Both read their numbers from `components/landing/example.ts`; test: `tests/components/landing/example.test.ts`.
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
-| L1 | Gear "at campuses in Addis Ababa" | `app/page.tsx:12`, `HeroPage.tsx:137-138` | yes | Each listing names a campus from a fixed list, all in Addis Ababa (`lib/campuses.ts:7-16`, `lib/validations.ts:103`). | Fixed (LND-13). Was "from students in Addis Ababa". |
-| L2 | "Campus rentals between students, plus items we own" | `HeroPage.tsx:127` | partly | Users list items (`app/api/v1/items/route.ts`). The platform lists its own items (`Item.ownerType`). Nothing checks that a user is a student. | Fixed (LND-13). Was "student to student". |
-| L3 | Cameras, calculators, furniture, event kit | `HeroPage.tsx:137`, `HeroPage.tsx:303-306` | yes | Categories Electronics, Academic, Furniture, Event Gear (`lib/utils/constants.ts:1-9`). | None. |
-| L4 | Browse without an account | `app/page.tsx:12`, `HeroPage.tsx:138`, `HeroPage.tsx:254-255`, `HeroPage.tsx:358-359` | yes | `/items` and `GET /api/v1/items` are public (`proxy.ts:8-34`). Test: `tests/app/api/v1/items/route.test.ts:33`. | None. |
-| L5 | "Every account must be verified before it can rent or list" | `HeroPage.tsx:29` | yes | 403 without verification on listing, renting and paying (`lib/verification.ts:7-19`). Fayda (behind `FAYDA_ENABLED`) or an admin verifies. | Fixed (LND-13). Was "an admin verifies each student". |
-| L6 | "Pay through Chapa, not a transfer in a side chat" | `HeroPage.tsx:34`, `HeroPage.tsx:47` | yes | Chapa checkout in `lib/chapa.ts` and `app/api/v1/payments/initialize/route.ts`. Test: `tests/lib/chapa.test.ts`. | None. |
-| L7 | "Filter by category and open a listing. No account needed." | `HeroPage.tsx:42` | yes | `category` query param (`app/api/v1/items/route.ts`). `/items/[id]` is public (`proxy.ts:59-65`). | None. |
-| L8 | "Hand the item over at the campus and meeting point on the listing" | `HeroPage.tsx:52` | yes | Listings carry `campusId` and `meetingPoint` (`prisma/schema.prisma:167-170`). The item page shows them (`app/(dashboard)/items/[id]/page.tsx:281`). | Fixed (LND-13). Was "to a student with a verified account". |
-| L9 | "Bring it back and the listing opens again" | `HeroPage.tsx:57` | yes | Recording the return sets `returnedAt`, and a returned rental blocks no dates (`lib/rentals/availability.ts`). Test: `tests/lib/rentals/actions.test.ts`. | None. |
-| L10 | "Look through the listings" | `HeroPage.tsx:299` | yes | The catalogue is public. Demo and generated items are tagged (`components/items/ItemProvenance.tsx:35`). | Fixed (LND-13). Was "live listings". |
-| L11 | "A verified account is required before a listing goes live" | `HeroPage.tsx:325-326` | yes | `app/api/v1/items/route.ts`, `lib/verification.ts:7-19`. | Fixed (LND-13). Was "an account". |
-| L12 | Hero image alt text | `HeroPage.tsx:179`, `HeroPage.tsx:380` | yes | Both match `public/hero-gear.png` and `public/hero-students.png`. The students photo is illustrative, not real users. | None. |
-| L13 | "Example, not a live listing" | `HeroPage.tsx:192` | yes | The card is static. | None. |
+| L1 | Gear rental "on campuses in Addis Ababa", and the list of campuses | hero, "You meet at a campus" | yes | The list is `lib/campuses.ts`, all in Addis Ababa. Counts are published listings without generated ones (`lib/landing.ts`). | Rewritten in the redesign. |
+| L2 | Cameras, calculators, furniture, event kit | hero, `app/page.tsx` | yes | Categories in `lib/utils/constants.ts`. | None. |
+| L3 | Browse without an account | `app/page.tsx`, "Who can rent or list?" | yes | `/items` and `/items/[id]` are public (`proxy.ts`). Test: `tests/lib/proxy-pages.test.ts`. | None. |
+| L4 | "Listed right now" | listings | yes | Published rows from the database, cached for minutes. Demo rows keep the "Demo listing" tag; generated rows never show (`lib/landing.ts`). | New. |
+| L5 | Asking costs nothing. The owner has 24 hours to answer. No answer ends the request. | steps 1 and 2, questions | yes | B1, B2. `REQUEST_RESPONSE_MS` in `lib/rentals/transitions.ts`. | New. |
+| L6 | A yes holds the days. The renter has 10 hours to pay, or until the first day if sooner. | steps 2 and 3 | yes | B3. `HOLD_MS` and `holdExpiry` in `lib/rentals/transitions.ts`. | New. |
+| L7 | Rent and deposit are paid together through Chapa | step 3, receipt | yes | F1. `lib/chapa.ts`, `app/api/v1/payments/initialize/route.ts`. | None. |
+| L8 | Phone numbers are shown after payment. The owner hands the item over. | step 4, "You meet at a campus" | yes | H1, H3. | New. |
+| L9 | Every listing names its campus and a meeting point | "You meet at a campus" | yes | H2. Required in `lib/validations.ts`. | None. |
+| L10 | The return day isn't charged | step 5 | yes | B6. | New. |
+| L11 | Both confirm the item is fine and the full deposit goes back. Otherwise an admin decides. | step 6, questions | yes | H5. `lib/settlement/settle.ts`. | New. |
+| L12 | UniShare takes 10% of the rent, never of the deposit | receipt | yes | F2. `COMMISSION_BASIS_POINTS` in `lib/settlement/settle.ts`. | New. |
+| L13 | Refunds and owner payouts are sent by hand for now | receipt | yes | F5. Admin "money to send" queue. | New. |
+| L14 | Cancel before you meet: rent and deposit back in full, whoever cancels | questions | yes | C1. | New. |
+| L15 | No late fee. Reminders, then an admin. | questions | yes | C2. | New. |
+| L16 | An account must be verified first, by Fayda where offered or by an admin | questions | yes | V1, V7. `lib/verification.ts`. | Reworded. |
+| L17 | The first day is tomorrow at the earliest | questions | yes | B6. | New. |
 
 ## About page
 
@@ -110,5 +113,5 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
-| S1 | "Rent and list ... with your university community" | `app/layout.tsx:18`, `app/manifest.ts:8` | partly | No university is modelled (see L1). | "Rent and list campus gear with other students." |
-| S2 | "From your fellow students" | `app/opengraph-image.tsx:63-64` | partly | Platform items too (see L2). | Fine as a summary, or add "and UniShare". |
+| S1 | "Rent and list campus gear by the day in Addis Ababa. Meet on campus, pay through Chapa." | `app/layout.tsx`, `app/manifest.ts` | yes | L1, L7, L9. | Fixed in the redesign. Was "with your university community". |
+| S2 | "Campus gear in Addis Ababa" | `app/opengraph-image.tsx` | yes | L1. | Fixed in the redesign. Was "from your fellow students". |

@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth-edge", () => ({ verifyAccessTokenEdge: vi.fn() }));
+vi.mock("@/lib/auth-edge", () => ({
+  verifyAccessTokenEdge: vi.fn(async (token: string) => {
+    if (token !== "good") throw new Error("expired");
+    return { userId: "u1", role: "STUDENT" };
+  }),
+}));
 
 import { proxy } from "@/proxy";
 
@@ -51,6 +56,15 @@ describe("proxy: pages without a session", () => {
   it("does not let an encoded address skip the sign-in", async () => {
     expect(await visit("/%64ashboard")).toContain("/login");
     expect(await visit("/%")).toContain("/login");
+  });
+
+  it("sends signed-in visitors from the landing page to their dashboard", async () => {
+    const open = async (cookie: string) =>
+      (
+        await proxy(new NextRequest("http://localhost:3000/", { headers: { cookie } }))
+      ).headers.get("location");
+    expect(await open("accessToken=good")).toBe("http://localhost:3000/dashboard");
+    expect(await open("accessToken=old")).toBeNull();
   });
 
   it("brings the visitor back to the same view, query included", async () => {

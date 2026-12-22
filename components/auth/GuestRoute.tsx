@@ -9,6 +9,11 @@ import { PageLoader } from "@/components/shared/PageLoader";
 interface GuestRouteProps {
   children: React.ReactNode;
   redirectTo?: string;
+  /**
+   * The form inside is signing the person in and sends them on itself. It
+   * stays on screen, with its button busy, until the next page is there.
+   */
+  leaving?: boolean;
 }
 
 /**
@@ -18,20 +23,21 @@ interface GuestRouteProps {
 export function GuestRoute({
   children,
   redirectTo = ROUTES.DASHBOARD,
+  leaving = false,
 }: GuestRouteProps) {
   const router = useRouter();
   const { isAuthenticated, isLoading } = useAuthStore();
 
   useEffect(() => {
     // If loading is complete and user is authenticated, redirect to dashboard
-    if (!isLoading && isAuthenticated) {
+    if (!isLoading && isAuthenticated && !leaving) {
       router.replace(redirectTo);
     }
-  }, [isLoading, isAuthenticated, router, redirectTo]);
+  }, [isLoading, isAuthenticated, leaving, router, redirectTo]);
 
   // A visitor gets the form at once. Someone who was signed in waits for the
   // session check, so the form doesn't flash before they are sent on.
-  if (isAuthenticated) return <PageLoader />;
+  if (isAuthenticated && !leaving) return <PageLoader />;
 
   return <>{children}</>;
 }

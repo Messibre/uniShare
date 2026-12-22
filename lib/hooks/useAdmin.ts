@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -13,7 +14,14 @@ export interface AdminUser {
   role: "STUDENT" | "ADMIN";
   isIdVerified: boolean;
   createdAt: string;
-  _count?: { items: number; rentalsAsRenter: number };
+  /** How they were verified, in the words the profile page uses. */
+  verification?: {
+    label: string;
+    method: "NONE" | "FAYDA" | "ADMIN_MANUAL";
+    revoked: boolean;
+  };
+  /** items: listings on the site now, paused ones included. */
+  _count?: { items: number; rentalsAsRenter: number; rentalsAsOwner?: number };
 }
 
 export interface AdminRental {
@@ -22,7 +30,13 @@ export interface AdminRental {
   totalPrice: number;
   startDate: string;
   endDate: string;
-  item: { id: string; name: string };
+  createdAt?: string;
+  holdExpiresAt?: string | null;
+  returnedAt?: string | null;
+  payment?: "SUCCESS" | "NEEDS_REFUND" | "PENDING" | "FAILED" | null;
+  refundOwed?: boolean;
+  refundSent?: boolean;
+  item: { id: string; name: string; ownerType?: "PLATFORM" | "USER" };
   renter: { id: string; fullName: string; email: string };
   owner: { id: string; fullName: string; email: string };
 }
@@ -35,6 +49,11 @@ export interface AdminPlatformItem {
   deposit: number | null;
   listingStatus: string;
   isSynthetic: boolean;
+  isDemo?: boolean;
+  imageUrl?: string | null;
+  campusId?: string | null;
+  /** Booked or held rentals that a removal would not stop. */
+  openRentals?: number;
   createdAt: string;
 }
 
@@ -73,6 +92,8 @@ function useAdminList<Row, Key extends string>(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     select: (data) => data.pages.flatMap((page) => page[rowsKey]),
+    // A new search or filter keeps the old rows until the new ones are here.
+    placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
   });
 }
@@ -86,7 +107,17 @@ export interface AdminAuditEntry {
   after: unknown;
   createdAt: string;
   admin: { fullName: string; email: string };
+  /** Who or what was changed, by name. Null when it no longer exists. */
+  target?: { label: string; detail?: string; href?: string } | null;
 }
+
+/** The groups in the admin queue, each a number in AdminAttention. */
+export type QueueGroup =
+  | "platformRequests"
+  | "overdueRentals"
+  | "openDisputes"
+  | "refundsOwed"
+  | "payoutsOwed";
 
 export interface AdminAttention {
   pendingRentals: number;
@@ -98,6 +129,12 @@ export interface AdminAttention {
   openDisputes: number;
   /** Marked OVERDUE, or active past the end day (C2). */
   overdueRentals: number;
+  /** Requests for the platform's own items: only admins can approve (B4). */
+  platformRequests: number;
+  /** Requests that wait for another owner. */
+  ownerRequests: number;
+  /** The one that has waited longest in each group, and when it is due. */
+  oldest: Record<QueueGroup, { at: string; label: string } | null>;
 }
 
 export const adminKeys = {
@@ -125,21 +162,20 @@ export function useAdminAttention() {
       );
       return response.attention;
     },
-    staleTime: 60 * 1000,
+    staleTime: 30 * 1000,
+    // Three or four admins share this queue, so it keeps itself up to date.
+    refetchInterval: 2 * 60 * 1000,
+    refetchOnWindowFocus: true,
   });
 }
 
 export function useAdminAudit() {
-  return useQuery({
-    queryKey: adminKeys.audit(),
-    queryFn: async () => {
-      const response = await apiClient<{ entries: AdminAuditEntry[] }>(
-        "/admin/audit",
-      );
-      return response.entries;
-    },
-    staleTime: 30 * 1000,
-  });
+  return useAdminList<AdminAuditEntry, "entries">(
+    adminKeys.audit(),
+    "/admin/audit",
+    "entries",
+    {},
+  );
 }
 
 const adminOverviewQuery = {
@@ -155,13 +191,26 @@ export function useAdminStats() {
   });
 }
 
-/** True when the signed-in admin is the read-only demo login. */
-export function useAdminReadOnly() {
-  const { data } = useQuery({
+function useReadOnlyFlag() {
+  return useQuery({
     ...adminOverviewQuery,
     select: (response: AdminStats) => Boolean(response.readOnly),
   });
-  return data ?? false;
+}
+
+/** True when the signed-in admin is the read-only demo login. */
+export function useAdminDemo() {
+  return useReadOnlyFlag().data ?? false;
+}
+
+/**
+ * Whether to lock every change. Also true for the moment before we know, so a
+ * button never looks usable and then turns off. The server refuses the demo
+ * login's changes either way.
+ */
+export function useAdminReadOnly() {
+  const { data, isPending } = useReadOnlyFlag();
+  return data ?? isPending;
 }
 
 export function useAdminUsers(
@@ -212,7 +261,11 @@ export function useVerifyUser() {
 }
 
 export function useAdminRentals(
-  filters: ListFilters & { status?: string; userId?: string } = {},
+  filters: ListFilters & {
+    status?: string;
+    ownerType?: "PLATFORM" | "USER";
+    userId?: string;
+  } = {},
 ) {
   return useAdminList<AdminRental, "rentals">(
     adminKeys.rentalsList(filters),

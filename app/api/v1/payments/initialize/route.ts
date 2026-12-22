@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
     }
     if (rental.status !== "AWAITING_PAYMENT") {
       return NextResponse.json(
-        { error: `Rental is already ${rental.status}` },
+        { error: "This rental is no longer waiting for payment. Reload the page to see where it stands." },
         { status: 400 },
       );
     }
@@ -76,14 +76,14 @@ export async function POST(req: NextRequest) {
     // The hold keeps the dates, but the owner may have paused or withdrawn the listing.
     if (!isListingRequestable(rental.item)) {
       return NextResponse.json(
-        { error: "This item is no longer available. Cancel this request and pick another item." },
+        { error: "This item is no longer available. Withdraw this request and pick another item." },
         { status: 409 },
       );
     }
 
     if (rental.startDate < new Date()) {
       return NextResponse.json(
-        { error: "The start date has passed. Cancel this request and book new dates." },
+        { error: "The start date has passed. Withdraw this request and book new dates." },
         { status: 409 },
       );
     }
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     const parts = rentAndDeposit(rental);
     if (!parts) {
       return NextResponse.json(
-        { error: "The owner changed this item's price after you asked. Cancel this request and ask again." },
+        { error: "The owner changed this item's price after you asked. Withdraw this request and ask again." },
         { status: 409 },
       );
     }
@@ -207,7 +207,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             error:
-              "Chapa did not accept the phone number or email on your account. Update them in Settings, then try again.",
+              "Chapa did not accept the phone number or email on your account. Update them in your profile, then try again.",
             code: "CONTACT_INVALID",
           },
           { status: 422 },

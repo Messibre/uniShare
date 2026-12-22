@@ -96,11 +96,15 @@ describe("rental page status actions", () => {
   it("shows the renter only what a renter may do", async () => {
     signIn("renter_1");
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByRole("button", { name: /^cancel$/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^cancel rental$/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /confirm handover/i })).not.toBeInTheDocument();
   });
 
   it("shows an admin the owner's actions too", async () => {
+    // The handover opens on the first day.
+    mockedApiClient.mockResolvedValue({
+      rental: { ...confirmed, startDate: new Date().toISOString() },
+    });
     signIn("admin_1", "ADMIN");
     renderWithProviders(<RentalDetailPage />);
     expect(await screen.findByRole("button", { name: /confirm handover/i })).toBeInTheDocument();
@@ -119,17 +123,17 @@ describe("rental page request", () => {
     signIn("owner_1");
     const user = userEvent.setup();
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByRole("button", { name: "Approve" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Decline" }));
-    expect(await screen.findByText("Decline this request?")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Approve request" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Decline request" }));
+    expect(await screen.findByText("Decline Jane's request?")).toBeInTheDocument();
   });
 
   it("shows the renter they are waiting, with a way to withdraw", async () => {
     signIn("renter_1");
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByText(/waiting for the owner/i)).toBeInTheDocument();
+    expect(await screen.findByText(/^waiting for approval/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /withdraw request/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve request" })).not.toBeInTheDocument();
   });
 
   it("lets any admin answer a request for a platform item", async () => {
@@ -138,7 +142,7 @@ describe("rental page request", () => {
     });
     signIn("admin_2", "ADMIN");
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Approve request" })).toBeInTheDocument();
   });
 });
 
@@ -159,8 +163,8 @@ describe("rental page return time", () => {
     signIn("owner_1");
     renderWithProviders(<RentalDetailPage />);
     expect(await screen.findByText("Returned")).toBeInTheDocument();
-    expect(screen.getByText(/Jan 11, 2099/)).toBeInTheDocument();
-    expect(screen.getByText(/Jan 12, 2099/)).toBeInTheDocument();
+    expect(screen.getByText(/11 Jan 2099/)).toBeInTheDocument();
+    expect(screen.getByText("Mon 12 Jan")).toBeInTheDocument();
   });
 
   it("shows no return time before the item comes back", async () => {
@@ -169,7 +173,7 @@ describe("rental page return time", () => {
     });
     signIn("owner_1");
     renderWithProviders(<RentalDetailPage />);
-    expect(await screen.findByText("End date")).toBeInTheDocument();
+    expect(await screen.findAllByText("Return day", { selector: "dt" })).not.toHaveLength(0);
     expect(screen.queryByText("Returned")).not.toBeInTheDocument();
   });
 });

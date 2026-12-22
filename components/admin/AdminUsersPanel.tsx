@@ -1,338 +1,238 @@
 "use client";
 
-import { useState } from "react";
-import { ShieldCheck, ShieldOff, Trash2, Users } from "lucide-react";
+import { useId, useState } from "react";
+import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import {
+  useAdminDeleteUser,
   useAdminUsers,
   useVerifyUser,
-  useAdminDeleteUser,
   type AdminUser,
 } from "@/lib/hooks/useAdmin";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { FormField } from "@/components/shared/FormField";
+import { StatusLabel } from "@/components/shared/StatusLabel";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { toast } from "sonner";
 import { formatDate } from "@/lib/utils/format";
-import {
-  LoadMore,
-  SearchBox,
-  SortSelect,
-  useDebouncedSearch,
-} from "@/components/admin/AdminListControls";
+import { AdminList, ListToolbar, OptionSelect, SearchBox, useListState } from "./AdminListControls";
+import { AdminCell, AdminRow, AdminTable } from "./AdminTable";
+import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
+import { listPanel } from "./params";
+import { count } from "./words";
 
-export type VerifiedFilter = "all" | "verified" | "pending";
-
-const FILTERS: { value: VerifiedFilter; label: string }[] = [
-  { value: "all", label: "All" },
+const FILTERS = [
+  { value: "all", label: "All users" },
   { value: "verified", label: "Verified" },
-  { value: "pending", label: "Pending" },
+  { value: "unverified", label: "Not verified" },
 ];
-
 const SORTS = [
   { value: "createdAt:desc", label: "Newest first" },
   { value: "createdAt:asc", label: "Oldest first" },
-  { value: "fullName:asc", label: "Name A–Z" },
-  { value: "fullName:desc", label: "Name Z–A" },
+  { value: "fullName:asc", label: "Name A to Z" },
+  { value: "fullName:desc", label: "Name Z to A" },
+];
+const COLUMNS = [
+  { label: "User" },
+  { label: "Verification" },
+  { label: "On the site" },
+  { label: "Joined", className: "md:max-lg:hidden" },
+  { label: "Actions", className: "text-right" },
 ];
 
-type PendingAction = { kind: "verify" | "delete"; user: AdminUser };
+type Ask = { kind: "verify" | "delete"; user: AdminUser };
 
-function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+function Verification({ user }: { user: AdminUser }) {
+  const label = user.verification?.label ?? (user.isIdVerified ? "Verified" : "Not verified");
+  return <StatusLabel label={label} tone={user.isIdVerified ? "good" : "closed"} />;
 }
 
-// What the admin is about to do, in words, before they confirm it.
-function confirmCopy({ kind, user }: PendingAction) {
-  const who = `${user.fullName} (${user.email})`;
-  if (kind === "delete") {
-    const items = user._count?.items ?? 0;
-    const rentals = user._count?.rentalsAsRenter ?? 0;
-    return {
-      title: `Remove ${user.fullName}?`,
-      body: `This deletes the account of ${who} and cannot be undone. Their name, email and phone are erased and they are signed out everywhere. Their ${plural(items, "listed item")} are not removed and stay in the catalog. The ${plural(rentals, "rental")} they booked and their payments are kept for records.`,
-      confirm: "Remove user",
-    };
-  }
-  if (user.isIdVerified) {
-    return {
-      title: `Unverify ${user.fullName}?`,
-      body: `${who} loses verified status and can no longer list new items, request rentals or pay. Their current listings and rentals stay as they are.`,
-      confirm: "Unverify user",
-    };
-  }
-  return {
-    title: `Verify ${user.fullName}?`,
-    body: `${who} is marked as ID-verified and can then list items, request rentals and pay.`,
-    confirm: "Verify user",
-  };
-}
-
-export function AdminUsersPanel({
-  readOnly = false,
-  initialFilter = "all",
-}: {
-  readOnly?: boolean;
-  initialFilter?: VerifiedFilter;
-}) {
-  const { input, setInput, search } = useDebouncedSearch();
-  const [filter, setFilter] = useState<VerifiedFilter>(initialFilter);
-  const [sort, setSort] = useState(SORTS[0].value);
-
+export function AdminUsersPanel({ readOnly = false }: { readOnly?: boolean }) {
+  const list = useListState(SORTS, FILTERS);
   const query = useAdminUsers({
-    search,
-    sort,
-    isVerified: filter === "all" ? undefined : filter === "verified",
+    search: list.q || undefined,
+    sort: list.sort,
+    isVerified: list.filter === "all" ? undefined : list.filter === "verified",
   });
-  const { isLoading } = query;
-  const verifyUser = useVerifyUser();
-  const deleteUser = useAdminDeleteUser();
-  const [pending, setPending] = useState<PendingAction | null>(null);
+  const me = useAuthStore((state) => state.user?.id);
+  const verify = useVerifyUser();
+  const remove = useAdminDeleteUser();
+  const [ask, setAsk] = useState<Ask | null>(null);
   const [reason, setReason] = useState("");
-  const copy = pending ? confirmCopy(pending) : null;
-  const needsReason = pending?.kind === "verify" && !reason.trim();
+  const reasonId = useId();
 
-  const ask = (action: PendingAction) => {
+  const open = (next: Ask) => {
     setReason("");
-    setPending(action);
+    setAsk(next);
   };
 
-  const handleConfirm = () => {
-    if (!pending) return;
-    const { kind, user } = pending;
-    setPending(null);
-    if (kind === "delete") handleDelete(user.id, user.fullName);
-    else handleVerify(user.id, !user.isIdVerified, reason.trim());
-  };
-
-  const handleVerify = async (userId: string, verified: boolean, reason: string) => {
-    try {
-      await verifyUser.mutateAsync({ userId, verified, reason });
-      toast.success(verified ? "User verified" : "User unverified");
-    } catch {
-      toast.error("Failed to update verification");
+  const confirmation = ({ kind, user }: Ask): Confirmation => {
+    if (kind === "delete") {
+      const listings = user._count?.items ?? 0;
+      const rentals = (user._count?.rentalsAsRenter ?? 0) + (user._count?.rentalsAsOwner ?? 0);
+      return {
+        title: `Delete ${user.fullName}'s account?`,
+        description: `This is for ${user.email}. It can't be undone.`,
+        children: (
+          <ul className="list-disc space-y-1 pl-5 text-body-sm text-on-surface">
+            <li>Their name, email and phone number are erased, and they are signed out.</li>
+            <li>
+              {listings === 0
+                ? "They have no listings on the site."
+                : listings === 1
+                  ? "Their 1 listing is taken off the site."
+                  : `Their ${listings} listings are taken off the site.`}
+            </li>
+            <li>Their payout account is erased. Send what you owe them first.</li>
+            <li>
+              {rentals === 0
+                ? "They have no rentals."
+                : `Their ${count(rentals, "rental")} and the payments stay, without their name.`}
+            </li>
+          </ul>
+        ),
+        confirm: "Delete account",
+        saving: "Deleting…",
+        destructive: true,
+        onConfirm: async () => {
+          await remove.mutateAsync(user.id);
+          toast.success(`${user.fullName}'s account is deleted`);
+        },
+      };
     }
+    const verified = !user.isIdVerified;
+    return {
+      title: verified ? `Verify ${user.fullName}?` : `Remove ${user.fullName}'s verification?`,
+      description: verified
+        ? `${user.email} can then list items, ask to rent and pay. Check their ID first.`
+        : `${user.email} can't list items, ask to rent or pay any more. Fayda can't undo this, only an admin can. Their listings and rentals stay.`,
+      children: (
+        <FormField id={reasonId} label="Reason" hint="Kept in Activity, where every admin can read it.">
+          {(control) => (
+            <Textarea
+              {...control}
+              value={reason}
+              maxLength={500}
+              required
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+        </FormField>
+      ),
+      confirm: verified ? "Verify user" : "Remove verification",
+      saving: "Saving…",
+      destructive: !verified,
+      disabled: !reason.trim(),
+      onConfirm: async () => {
+        await verify.mutateAsync({ userId: user.id, verified, reason: reason.trim() });
+        toast.success(
+          verified ? `${user.fullName} is verified` : `${user.fullName} is no longer verified`,
+        );
+      },
+    };
   };
-
-  const handleDelete = async (userId: string, name: string) => {
-    try {
-      await deleteUser.mutateAsync(userId);
-      toast.success(`${name} removed`);
-    } catch {
-      toast.error("Failed to remove user");
-    }
-  };
-
-  const users = query.data ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <>
+      <ListToolbar>
         <SearchBox
-          value={input}
-          onChange={setInput}
+          value={list.q}
+          onChange={list.setQ}
           label="Search users"
-          placeholder="Search by name or email"
+          placeholder="Name or email"
         />
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            className="inline-flex rounded-full border border-outline-variant bg-surface-container-low p-1"
-            role="group"
-            aria-label="Filter by verification status"
-          >
-            {FILTERS.map((f) => (
-              <button
-                key={f.value}
-                type="button"
-                onClick={() => setFilter(f.value)}
-                aria-pressed={filter === f.value}
-                className={`rounded-full px-3 py-1 text-label-sm font-medium transition-colors ${
-                  filter === f.value
-                    ? "bg-primary-container text-on-primary-container"
-                    : "text-on-surface-variant hover:text-on-surface"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-          <SortSelect value={sort} onChange={setSort} options={SORTS} />
-        </div>
-      </div>
+        <OptionSelect
+          label="Filter by verification"
+          value={list.filter}
+          onChange={list.setFilter}
+          options={FILTERS}
+        />
+        <OptionSelect label="Sort users" value={list.sort} onChange={list.setSort} options={SORTS} />
+      </ListToolbar>
 
-      {isLoading ? (
-        <Skeleton className="h-64 w-full rounded-xl" />
-      ) : users.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-outline-variant bg-surface-container-low py-16 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-container text-on-surface-variant">
-            <Users className="h-6 w-6" aria-hidden="true" />
-          </span>
-          <p className="text-body-md text-on-surface-variant">
-            No users match your filters.
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-[var(--shadow-level-1)]">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>User</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead className="text-center">Items</TableHead>
-                <TableHead className="text-center">Rentals</TableHead>
-                <TableHead>Joined</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {users.map((u) => (
-                <TableRow key={u.id}>
-                  <TableCell>
-                    <div className="flex flex-col">
-                      <span className="font-medium text-on-surface">
-                        {u.fullName}
-                      </span>
-                      <span className="text-label-sm text-on-surface-variant">
-                        {u.email}
-                      </span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant="outline"
-                      className={
-                        u.role === "ADMIN"
-                          ? "border-primary/30 text-primary"
-                          : "border-outline-variant text-on-surface-variant"
-                      }
-                    >
-                      {u.role}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-center tabular-nums">
-                    {u._count?.items ?? 0}
-                  </TableCell>
-                  <TableCell className="text-center tabular-nums">
-                    {u._count?.rentalsAsRenter ?? 0}
-                  </TableCell>
-                  <TableCell className="text-label-sm text-on-surface-variant">
-                    {formatDate(u.createdAt)}
-                  </TableCell>
-                  <TableCell>
-                    {u.isIdVerified ? (
-                      <Badge className="border-success/30 bg-success/15 text-success">
-                        Verified
-                      </Badge>
-                    ) : (
-                      <Badge className="border-warning/30 bg-warning/15 text-warning">
-                        Pending
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="gap-1.5 border-outline text-on-surface"
-                        onClick={() => ask({ kind: "verify", user: u })}
-                        disabled={readOnly || verifyUser.isPending}
-                      >
-                        {u.isIdVerified ? (
-                          <>
-                            <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
-                            Unverify
-                          </>
-                        ) : (
-                          <>
-                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                            Verify
-                          </>
-                        )}
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-8 w-8 text-on-surface-variant hover:text-error"
-                        aria-label={`Remove ${u.fullName}`}
-                        disabled={readOnly || u.role === "ADMIN"}
-                        onClick={() => ask({ kind: "delete", user: u })}
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-
-      <LoadMore
-        hasNextPage={query.hasNextPage}
-        isFetchingNextPage={query.isFetchingNextPage}
-        fetchNextPage={query.fetchNextPage}
-      />
-
-      <AlertDialog
-        open={pending !== null}
-        onOpenChange={(open) => {
-          if (!open) setPending(null);
-        }}
+      <AdminList
+        query={query}
+        noun={["user", "users"]}
+        empty={{ title: "No users yet", description: "People show up here when they create an account." }}
+        filtered={!!list.q || list.filter !== "all"}
+        onClear={list.clear}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{copy?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{copy?.body}</AlertDialogDescription>
-          </AlertDialogHeader>
-          {pending?.kind === "verify" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="verify-reason">Reason (kept in the audit log)</Label>
-              <Textarea
-                id="verify-reason"
-                value={reason}
-                maxLength={500}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </div>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={
-                pending?.kind === "delete"
-                  ? "bg-error text-on-error hover:bg-error/90"
-                  : undefined
-              }
-              disabled={needsReason}
-              onClick={handleConfirm}
-            >
-              {copy?.confirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+        {(users) => (
+          <AdminTable caption="Users" columns={COLUMNS}>
+            {users.map((user) => (
+              <AdminRow key={user.id}>
+                <AdminCell header className="min-w-0 break-words">
+                  <span className="block font-medium text-on-surface">
+                    {user.fullName}
+                    {(user.role === "ADMIN" || user.id === me) && (
+                      <span className="font-normal text-on-surface-variant">
+                        {user.id === me ? " (you, admin)" : " (admin)"}
+                      </span>
+                    )}
+                  </span>
+                  <span className="block break-all text-on-surface-variant">{user.email}</span>
+                </AdminCell>
+                <AdminCell>
+                  <Verification user={user} />
+                </AdminCell>
+                <AdminCell className="text-on-surface-variant">
+                  {count(user._count?.items ?? 0, "listing")}
+                  <span className="whitespace-nowrap md:block max-md:before:content-[',_']">
+                    rented {user._count?.rentalsAsRenter ?? 0}
+                    {user._count?.rentalsAsOwner !== undefined && `, lent ${user._count.rentalsAsOwner}`}
+                  </span>
+                </AdminCell>
+                <AdminCell
+                  label="Joined"
+                  className="whitespace-nowrap text-on-surface-variant md:max-lg:hidden"
+                >
+                  {formatDate(user.createdAt)}
+                </AdminCell>
+                <AdminCell>
+                  <div className="flex gap-2 max-md:pt-1 md:justify-end">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={readOnly}
+                      aria-label={
+                        user.isIdVerified
+                          ? `Unverify ${user.fullName}`
+                          : `Verify ${user.fullName}`
+                      }
+                      onClick={() => open({ kind: "verify", user })}
+                    >
+                      {user.isIdVerified ? "Unverify" : "Verify"}
+                    </Button>
+                    {user.role !== "ADMIN" && (
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        disabled={readOnly}
+                        aria-label={`Delete ${user.fullName}'s account`}
+                        onClick={() => open({ kind: "delete", user })}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    )}
+                    {user.role === "ADMIN" && <span className="size-9 max-md:hidden" />}
+                  </div>
+                </AdminCell>
+              </AdminRow>
+            ))}
+          </AdminTable>
+        )}
+      </AdminList>
+
+      <ConfirmDialog
+        subject={ask}
+        onClose={() => setAsk(null)}
+        // When the row leaves this list, its button can't take focus back.
+        focusAfter={({ kind }) =>
+          kind === "delete" || list.filter !== "all" ? listPanel() : null
+        }
+      >
+        {confirmation}
+      </ConfirmDialog>
+    </>
   );
 }

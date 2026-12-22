@@ -2,44 +2,52 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { useRental } from "@/lib/hooks/useRentals";
 import { PAID_STATUSES } from "@/lib/rentals/transitions";
+import { cn } from "@/lib/utils";
+
+type Message = { tone: "success" | "error" | "warning"; title: string; text: string };
 
 // The payments callback redirects back with ?payment=<outcome>.
 const OUTCOMES = {
   success: {
-    Icon: CheckCircle2,
-    text: "Payment received. Your rental is confirmed.",
-    className: "border-success/30 bg-success/10 text-success",
+    tone: "success",
+    title: "Payment received",
+    text: "The days are booked. You can now see the owner's phone number.",
   },
   failed: {
-    Icon: XCircle,
-    text: "Your payment did not go through. You can try again with the Pay button.",
-    className: "border-error/30 bg-error/10 text-error",
+    tone: "error",
+    title: "Your payment did not go through",
+    text: "You can try again until the days are released.",
   },
   refund: {
-    Icon: XCircle,
-    text: "Your payment went through, but this booking was no longer available. We will refund you.",
-    className: "border-warning/30 bg-warning/10 text-warning",
+    tone: "warning",
+    title: "You get a refund",
+    text: "Your payment arrived, but the days were no longer held for you. Our team sends all of it back by hand.",
   },
   pending: {
-    Icon: Clock,
-    text: "We are still confirming your payment with Chapa. Refresh this page in a minute to see the result.",
-    className: "border-warning/30 bg-warning/10 text-warning",
+    tone: "warning",
+    title: "We are still confirming your payment",
+    text: "Chapa has not answered yet. Refresh this page in a minute.",
   },
-} as const;
+} as const satisfies Record<string, Message>;
 
-const CONFIRMING = {
-  Icon: Clock,
-  text: "Confirming your payment…",
-  className: "border-warning/30 bg-warning/10 text-warning",
+const CONFIRMING: Message = {
+  tone: "warning",
+  title: "Confirming your payment",
+  text: "This takes a few seconds. Don't pay again.",
 };
 
-const STILL_CHECKING = {
-  Icon: Clock,
-  text: "We are still checking with Chapa. You can close this page. We will email you when it is confirmed.",
-  className: "border-warning/30 bg-warning/10 text-warning",
+const STILL_CHECKING: Message = {
+  tone: "warning",
+  title: "We are still checking with Chapa",
+  text: "You can close this page. We send you an email when the payment is confirmed. Don't pay again.",
+};
+
+const TONES = {
+  success: "border-success/50 bg-success/8",
+  error: "border-error/50 bg-error/8",
+  warning: "border-warning/50 bg-warning/8",
 };
 
 const RENTAL_PAGE = /^\/rentals\/([^/]+)$/;
@@ -104,15 +112,7 @@ function ConfirmingPayment({ rentalId }: { rentalId: string }) {
   return <Banner {...CONFIRMING} />;
 }
 
-function Banner({
-  Icon,
-  text,
-  className,
-}: {
-  Icon: typeof Clock;
-  text: string;
-  className: string;
-}) {
+function Banner({ tone, title, text }: Message) {
   // The renter just came back from Chapa: start them on the result. The
   // element survives text changes, so later updates are announced in place.
   const ref = useRef<HTMLDivElement>(null);
@@ -123,10 +123,10 @@ function Banner({
       role="status"
       aria-live="polite"
       tabIndex={-1}
-      className={`mb-6 flex items-start gap-3 rounded-xl border p-4 text-body-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${className}`}
+      className={cn("mb-6 rounded-lg border px-4 py-3 text-on-surface", TONES[tone])}
     >
-      <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-      <p>{text}</p>
+      <p className="font-semibold">{title}</p>
+      <p className="text-body-sm text-on-surface-variant">{text}</p>
     </div>
   );
 }

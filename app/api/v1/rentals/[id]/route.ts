@@ -52,6 +52,17 @@ export async function GET(
           orderBy: { createdAt: "asc" },
         },
         payments: true,
+        refunds: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            amount: true,
+            reason: true,
+            status: true,
+            sentAt: true,
+            createdAt: true,
+          },
+        },
         disputes: {
           orderBy: { createdAt: "asc" },
           select: {

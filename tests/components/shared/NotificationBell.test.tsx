@@ -65,6 +65,24 @@ describe("Notification bell", () => {
     ).toBeInTheDocument();
   });
 
+  it("clears the badge when some unread ones are older than the list", async () => {
+    vi.mocked(apiClient).mockImplementation(async (path: string) => {
+      if (path === "/notifications")
+        return { notifications: [notification("n1")], nextCursor: "n1", unread: 7 };
+      if (path === "/notifications/read") return { updated: 7, unread: 0 };
+      return new Promise(() => {});
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<Navbar />);
+    await user.click(await screen.findByRole("button", { name: "Notifications, 7 unread" }));
+    await waitFor(() =>
+      expect(apiClient).toHaveBeenCalledWith("/notifications/read", {
+        method: "POST",
+        body: { all: true },
+      }),
+    );
+  });
+
   it("lists notifications linking to their rental and marks the unread ones read on open", async () => {
     serve(
       [

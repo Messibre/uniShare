@@ -33,7 +33,7 @@ const optionalImageUrlSchema = z
   .optional();
 
 // Password regex: at least 8 characters, at least one letter and one number
-const passwordSchema = z
+export const passwordSchema = z
   .string()
   .min(8, "Password must be at least 8 characters")
   .regex(/[a-zA-Z]/, "Password must contain at least one letter")
@@ -112,7 +112,8 @@ export const updateItemSchema = z.object({
   category: z.string().optional(),
   pricePerDay: amountSchema.positive().optional(),
   deposit: amountSchema.nonnegative("Deposit cannot be negative").optional(),
-  imageUrl: optionalImageUrlSchema,
+  // null removes the photo.
+  imageUrl: optionalImageUrlSchema.nullable(),
   campusId: campusIdSchema.optional(),
   meetingPoint: meetingPointSchema.optional(),
   // REMOVED is admin-only (DELETE /admin/items/[id]).

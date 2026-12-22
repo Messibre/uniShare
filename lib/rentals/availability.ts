@@ -16,6 +16,27 @@ export function blockingRentalWhere(now: Date): Prisma.RentalWhereInput {
   };
 }
 
+/**
+ * Every range that findConflict refuses from today on, for a public calendar.
+ * Dates only: nothing says who booked, or whether it is a rental or an admin
+ * block.
+ */
+export async function unavailableRanges(
+  db: Client,
+  itemId: string,
+  now: Date,
+) {
+  const select = { startDate: true, endDate: true };
+  const [rentals, blocks] = await Promise.all([
+    db.rental.findMany({
+      where: { AND: [blockingRentalWhere(now), { itemId, endDate: { gt: now } }] },
+      select,
+    }),
+    db.availabilityBlock.findMany({ where: { itemId, endDate: { gt: now } }, select }),
+  ]);
+  return [...rentals, ...blocks].sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
+}
+
 export type Conflict = "booked" | "blocked";
 
 /**

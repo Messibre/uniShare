@@ -37,7 +37,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <AuthProvider>
           {children}
           <NetworkStatus />
-          <Toaster position="bottom-right" richColors closeButton />
+          <Toaster position="bottom-right" closeButton />
           <ReactQueryDevtools initialIsOpen={false} />
         </AuthProvider>
       </ThemeProvider>

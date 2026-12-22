@@ -135,6 +135,35 @@ describe("email helpers", () => {
       expect(call.html).not.toContain("TB<55>");
     });
 
+    it("keeps typed names from becoming HTML in every email", async () => {
+      vi.resetModules();
+      vi.stubEnv("NODE_ENV", "production");
+      const mail = await import("@/lib/email");
+      const base = {
+        email: "renter@example.com",
+        fullName: "<b>Renter</b>",
+        rentalId: "r1",
+        itemName: "<img src=x>",
+        amount: 100,
+      };
+
+      await mail.sendPaymentConfirmationEmail({
+        ...base,
+        startDate: new Date("2026-09-01"),
+        endDate: new Date("2026-09-05"),
+      });
+      await mail.sendPaymentRefundOwedEmail(base);
+      await mail.sendRefundSentEmail({ ...base, reference: "ref" });
+      await mail.sendPaymentFailedEmail({ ...base, reason: "<i>no</i>" });
+      await mail.sendPasswordResetEmail({ ...base, resetLink: "https://example.com/reset" });
+
+      expect(sendMock).toHaveBeenCalledTimes(5);
+      for (const [{ html }] of sendMock.mock.calls) {
+        expect(html).toContain("&lt;b&gt;Renter&lt;/b&gt;");
+        expect(html).not.toMatch(/<b>Renter|<img src=x>|<i>no/);
+      }
+    });
+
     it("calls Resend.emails.send with the failure email content, including reason", async () => {
       vi.resetModules();
       vi.stubEnv("NODE_ENV", "production");

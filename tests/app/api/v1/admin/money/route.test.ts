@@ -81,6 +81,25 @@ describe("GET /api/v1/admin/money", () => {
     ]);
   });
 
+  it("says who sent the money, for the admins who share the queue", async () => {
+    signInAs(admin);
+    prismaMock.refund.findMany.mockResolvedValue([
+      {
+        id: "rf2",
+        amount: 700,
+        reason: "DEPOSIT",
+        status: "SENT",
+        sentById: "admin_2",
+        rental: { id: "r1", ownerId: "owner_1", item: { name: "Camera" }, renter: lender },
+        payment: { txRef: "ush_1", metadata: null },
+      },
+    ]);
+    prismaMock.endUser.findMany.mockResolvedValue([{ id: "admin_2", fullName: "Hanna" }]);
+    const body = await load();
+    expect(body.refunds[0].sentBy).toBe("Hanna");
+    expect(new Date(body.batchWeek).getUTCDay()).toBe(1);
+  });
+
   it("never shows the demo login a full account number", async () => {
     signInAs({ ...admin, isDemoAdmin: true });
     const body = await load();

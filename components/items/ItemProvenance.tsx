@@ -1,4 +1,3 @@
-import { Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 // Generated items fill the catalogue to test database speed. They must
@@ -13,7 +12,9 @@ export function itemImageUrl(item: Provenance & { imageUrl?: string | null }) {
   return item.isSynthetic ? GENERATED_ITEM_IMAGE : (item.imageUrl ?? undefined);
 }
 
-/** "1,000+ items (50 curated)", or a plain count when nothing is generated. */
+const counted = (n: number, capped: boolean) => `${n.toLocaleString("en-US")}${capped ? "+" : ""}`;
+
+/** "12 items", or "50 items and 950+ generated test items" when both are listed. */
 export function itemTotalLabel({
   total,
   totalCapped,
@@ -23,22 +24,17 @@ export function itemTotalLabel({
   totalCapped: boolean;
   curated?: number | null;
 }) {
-  const count = `${total.toLocaleString("en-US")}${totalCapped ? "+" : ""}`;
-  const noun = total === 1 && !totalCapped ? "item" : "items";
-  const mixed = curated != null && (totalCapped || curated < total);
-  return mixed
-    ? `${count} ${noun} (${curated.toLocaleString("en-US")} curated)`
-    : `${count} ${noun}`;
+  const items = (n: number, capped = false) =>
+    `${counted(n, capped)} ${n === 1 && !capped ? "item" : "items"}`;
+  if (curated == null || (!totalCapped && curated >= total)) return items(total, totalCapped);
+  return `${items(curated)} and ${counted(Math.max(0, total - curated), totalCapped)} generated test items`;
 }
 
 export function ItemProvenanceTag({ item }: { item: Provenance }) {
   const label = item.isSynthetic ? "Generated" : item.isDemo ? "Demo listing" : null;
   if (!label) return null;
   return (
-    <Badge
-      variant="outline"
-      className="border-outline bg-surface/90 text-label-sm text-on-surface-variant backdrop-blur-sm"
-    >
+    <Badge variant="outline" className="border-outline bg-surface text-on-surface-variant">
       {label}
     </Badge>
   );
@@ -47,12 +43,11 @@ export function ItemProvenanceTag({ item }: { item: Provenance }) {
 export function GeneratedItemNotice({ item }: { item: Provenance }) {
   if (!item.isSynthetic) return null;
   return (
-    <div
+    <p
       role="note"
-      className="flex items-start gap-2 rounded-lg border border-outline-variant bg-surface-container-low p-3 text-body-sm text-on-surface-variant"
+      className="mb-6 rounded-lg border border-outline bg-surface-container-low px-4 py-3 text-body-sm text-on-surface"
     >
-      <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      <p>This item was generated to test database speed.</p>
-    </div>
+      This item was generated to test database speed. There is no real one to rent.
+    </p>
   );
 }

@@ -240,6 +240,15 @@ export async function GET(req: NextRequest) {
           statusLogs: {
             orderBy: { createdAt: "asc" },
           },
+          // What the dashboard needs to say whose turn it is and what is owed.
+          disputes: {
+            orderBy: { createdAt: "asc" },
+            select: { kind: true, status: true },
+          },
+          refunds: {
+            orderBy: { createdAt: "asc" },
+            select: { amount: true, reason: true, status: true },
+          },
         },
         orderBy,
         skip,

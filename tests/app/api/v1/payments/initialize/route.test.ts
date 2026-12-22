@@ -169,7 +169,7 @@ describe("POST /api/payments/initialize", () => {
     );
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toMatch(/already CONFIRMED/);
+    expect(body.error).toMatch(/no longer waiting for payment/);
   });
 
   describe("rechecks the rental before taking money", () => {
@@ -474,7 +474,7 @@ describe("POST /api/payments/initialize", () => {
       expect(res.status).toBe(422);
       const body = await res.json();
       expect(body.code).toBe("CONTACT_INVALID");
-      expect(body.error).toMatch(/settings/i);
+      expect(body.error).toMatch(/in your profile/i);
       expect(mockedPaymentUpdate).toHaveBeenCalledWith({
         where: { id: "pay_new" },
         data: { status: "FAILED" },

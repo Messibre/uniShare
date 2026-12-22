@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 
 import { getCurrentUser, requireAuth, guardErrorResponse } from "@/lib/auth-guard";
 import { updateItemSchema } from "@/lib/validations";
+import { unavailableRanges } from "@/lib/rentals/availability";
 import { logger } from "@/lib/logger";
 
 // An item promised to a renter keeps its status, and stays listed, until that
@@ -80,10 +81,12 @@ export async function GET(
       }
     }
 
+    const unavailable = await unavailableRanges(prisma, id, new Date());
+
     // Only signed-in users see where to meet.
     const { meetingPoint: _meetingPoint, ...publicItem } = item;
     return NextResponse.json(
-      { item: viewer ? item : publicItem },
+      { item: { ...(viewer ? item : publicItem), unavailable } },
       { status: 200 },
     );
   } catch (error) {

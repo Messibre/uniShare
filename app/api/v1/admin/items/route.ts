@@ -6,6 +6,7 @@ import { toMoney } from "@/lib/money";
 import { logger } from "@/lib/logger";
 import { recordAdminChange } from "@/lib/admin-audit";
 import { pageQuery, parseListParams, toPage } from "@/lib/admin-pagination";
+import { BLOCKING_STATUSES } from "@/lib/rentals/transitions";
 
 // Platform items are 500k rows. Only createdAt is offered as a sort: with
 // ownerId IS NULL it walks items_owner_idx, so every page is an index seek.
@@ -32,11 +33,26 @@ export async function GET(req: NextRequest) {
         deposit: true,
         listingStatus: true,
         isSynthetic: true,
+        isDemo: true,
+        imageUrl: true,
+        campusId: true,
         createdAt: true,
+        // Rentals a removal would not stop, for its warning.
+        _count: {
+          select: {
+            rentals: {
+              where: { status: { in: [...BLOCKING_STATUSES] }, deletedAt: null },
+            },
+          },
+        },
       },
       ...pageQuery(params),
     });
-    const { page: items, nextCursor } = toPage(rows, params.limit);
+    const { page, nextCursor } = toPage(rows, params.limit);
+    const items = page.map(({ _count, ...item }) => ({
+      ...item,
+      openRentals: _count?.rentals ?? 0,
+    }));
 
     return NextResponse.json({ items, nextCursor }, { status: 200 });
   } catch (error) {

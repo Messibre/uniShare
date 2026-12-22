@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/tests/helpers/render";
 import { useAuthStore } from "@/lib/stores/auth-store";
 
@@ -23,13 +22,14 @@ beforeEach(() => {
   });
 });
 
-describe("lender earnings on the dashboard", () => {
+describe("owner earnings on the dashboard", () => {
   it("shows what is owed and paid, and asks for a payout account", async () => {
-    const user = userEvent.setup();
     renderWithProviders(<DashboardContent />);
-    await user.click(screen.getByRole("tab", { name: "As owner" }));
     expect(await screen.findByText("1,261.59 ETB")).toBeInTheDocument();
     expect(screen.getByText("320 ETB")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByRole("link", { name: "Add a payout account" })).toHaveAttribute(
+      "href",
+      "/settings#payouts",
+    );
   });
 });

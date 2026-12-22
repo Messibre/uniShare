@@ -1,16 +1,17 @@
 "use client";
 
 import { RouteError } from "@/components/shared/RouteError";
+import { ROUTES } from "@/lib/utils/constants";
 
 export default function SettingsError(props: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   return (
     <RouteError
       {...props}
-      title="Settings couldn't load"
-      homeHref="/dashboard"
+      title="Your settings didn't load"
+      homeHref={ROUTES.DASHBOARD}
       homeLabel="Go to dashboard"
     />
   );

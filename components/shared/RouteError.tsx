@@ -2,56 +2,42 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/shared/States";
+import { ROUTES } from "@/lib/utils/constants";
 
 interface RouteErrorProps {
   error: Error & { digest?: string };
-  reset: () => void;
+  /** Next.js fetches and renders the page again. */
+  retry: () => void;
   title?: string;
   description?: string;
   homeHref?: string;
   homeLabel?: string;
 }
 
+/** The body of every error.tsx. */
 export function RouteError({
   error,
-  reset,
-  title = "Something went wrong",
-  description = "We couldn't load this page. Check your connection and try again.",
-  homeHref = "/items",
-  homeLabel = "Browse items",
+  retry,
+  title = "This page didn't load",
+  description,
+  homeHref = ROUTES.ITEMS,
+  homeLabel = "Browse gear",
 }: RouteErrorProps) {
   useEffect(() => {
     console.error("route error:", error);
   }, [error]);
 
   return (
-    <div
-      role="alert"
-      className="flex flex-col items-center justify-center py-16 text-center"
-    >
-      <AlertCircle
-        className="h-12 w-12 text-on-surface-variant"
-        aria-hidden="true"
-      />
-      <h2 className="mt-4 text-h2 font-semibold text-on-surface">{title}</h2>
-      <p className="mt-2 max-w-md text-body-md text-on-surface-variant">
-        {description}
-      </p>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        <Button
-          onClick={reset}
-          className="bg-primary-container text-on-primary-container hover:bg-primary-container/90"
-        >
-          Try again
-        </Button>
-        <Button
-          variant="outline"
-          render={<Link href={homeHref}>{homeLabel}</Link>}
-          className="border-outline text-on-surface hover:bg-surface-container"
-        />
-      </div>
-    </div>
+    <ErrorState
+      titleAs="h1"
+      title={title}
+      description={description}
+      onRetry={retry}
+      action={
+        <Button variant="ghost" render={<Link href={homeHref}>{homeLabel}</Link>} />
+      }
+    />
   );
 }

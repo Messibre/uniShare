@@ -212,6 +212,16 @@ describe("useAuth hooks", () => {
       expect(useAuthStore.getState().isAuthenticated).toBe(false);
     });
 
+    it("keeps the person signed in when the server did not end the session", async () => {
+      useAuthStore.setState({ user: mockUser, isAuthenticated: true });
+      mockedApiClient.mockRejectedValueOnce(new Error("offline"));
+
+      const { result } = renderHookWithProviders(() => useLogout());
+
+      await expect(result.current.mutateAsync()).rejects.toThrow("offline");
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    });
+
     it("clears the entire QueryClient cache on success", async () => {
       mockedApiClient.mockResolvedValueOnce({});
 

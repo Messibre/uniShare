@@ -5,31 +5,34 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { apiClient } from "@/lib/api-client";
+import { ApiError, apiClient } from "@/lib/api-client";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import type { UnavailableRange } from "@/lib/utils/calendar";
 
 export type ListingStatus = "PUBLISHED" | "PAUSED" | "WITHDRAWN" | "REMOVED";
 
-interface Item {
+export interface Item {
   id: string;
   name: string;
-  description?: string;
+  description?: string | null;
   category: string;
   pricePerDay: number;
-  deposit?: number;
-  imageUrl?: string;
+  deposit?: number | null;
+  imageUrl?: string | null;
   isSynthetic?: boolean;
   isDemo?: boolean;
   campusId: string | null;
   // Present only for signed-in viewers.
   meetingPoint?: string | null;
   listingStatus: ListingStatus;
-  ownerType: "PLATFORM" | "EndUser";
+  ownerType: "PLATFORM" | "USER";
   ownerId: string | null;
   owner?: {
     id: string;
     fullName: string;
-    email: string;
   };
+  /** Days a request would be refused for. Only on a single item. */
+  unavailable?: UnavailableRange[];
   createdAt: string;
   updatedAt: string;
 }
@@ -44,6 +47,13 @@ export interface ItemsPage {
   nextCursor: string | null;
 }
 
+/** What Browse shows of an item. The server's first page has these fields as well. */
+export type CatalogItem = Pick<
+  Item,
+  "id" | "name" | "category" | "pricePerDay" | "campusId" | "imageUrl" | "isSynthetic" | "isDemo"
+>;
+export type CatalogPage = Omit<ItemsPage, "items"> & { items: CatalogItem[] };
+
 type ItemFilters = {
   search?: string;
   category?: string;
@@ -55,7 +65,7 @@ type ItemFilters = {
   limit?: number;
 };
 
-interface CreateItemData {
+export interface CreateItemData {
   name: string;
   description?: string;
   category: string;
@@ -66,7 +76,9 @@ interface CreateItemData {
   meetingPoint?: string;
 }
 
-interface UpdateItemData extends Partial<CreateItemData> {
+interface UpdateItemData extends Partial<Omit<CreateItemData, "imageUrl">> {
+  /** null takes the photo off. */
+  imageUrl?: string | null;
   listingStatus?: Exclude<ListingStatus, "REMOVED">;
 }
 
@@ -99,12 +111,12 @@ export function useItems(filters?: ItemFilters) {
  */
 export function useBrowseItems(
   filters: ItemFilters,
-  options?: { initialPage?: ItemsPage },
+  options?: { initialPage?: CatalogPage },
 ) {
   return useInfiniteQuery({
     queryKey: [...itemKeys.lists(), "browse", filters],
     queryFn: async ({ pageParam }) => {
-      const response = await apiClient<ItemsPage>("/items", {
+      const response = await apiClient<CatalogPage>("/items", {
         params: pageParam ? { ...filters, cursor: pageParam } : filters,
       });
       return response;
@@ -119,14 +131,28 @@ export function useBrowseItems(
   });
 }
 
+/** A refusal will not change on a second try; a dropped connection may. */
+function retryOnce(failures: number, error: Error) {
+  const worthIt = error instanceof ApiError ? error.status >= 500 : error instanceof TypeError;
+  return failures < 1 && worthIt;
+}
+
+/**
+ * One item as the current viewer may see it: the meeting point, and a
+ * withdrawn listing, depend on who asks. So each viewer has their own cache
+ * entry, and someone who was signed in waits for the session check first.
+ */
 export function useItem(id: string) {
+  const viewer = useAuthStore((state) => state.user?.id);
+  const checking = useAuthStore((state) => state.isLoading);
   return useQuery({
-    queryKey: itemKeys.detail(id),
+    queryKey: viewer ? [...itemKeys.detail(id), viewer] : itemKeys.detail(id),
     queryFn: async () => {
       const response = await apiClient<{ item: Item }>(`/items/${id}`);
       return response.item;
     },
-    enabled: !!id,
+    enabled: !!id && !(viewer && checking),
+    retry: retryOnce,
     staleTime: 60 * 1000,
   });
 }

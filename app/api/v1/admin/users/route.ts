@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@/lib/generated/prisma";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { logger } from "@/lib/logger";
+import { verificationStatus } from "@/lib/verification";
 import { pageQuery, parseListParams, toPage } from "@/lib/admin-pagination";
 
 const SORT_FIELDS = ["createdAt", "fullName", "email"] as const;
@@ -36,17 +37,35 @@ export async function GET(req: NextRequest) {
         email: true,
         role: true,
         isIdVerified: true,
+        verificationMethod: true,
+        verifiedAt: true,
+        verificationRevokedAt: true,
+        identityVerification: { select: { environment: true } },
         createdAt: true,
         _count: {
           select: {
-            items: true,
-            rentalsAsRenter: true,
+            // What a visitor could still reach, not old or removed listings.
+            items: { where: { listingStatus: { in: ["PUBLISHED", "PAUSED"] } } },
+            rentalsAsRenter: { where: { deletedAt: null } },
+            rentalsAsOwner: { where: { deletedAt: null } },
           },
         },
       },
       ...pageQuery(params),
     });
-    const { page: users, nextCursor } = toPage(rows, params.limit);
+    const { page, nextCursor } = toPage(rows, params.limit);
+    const users = page.map(
+      ({ verificationMethod, verifiedAt, verificationRevokedAt, identityVerification, ...user }) => {
+        const { label, method, revoked } = verificationStatus({
+          isIdVerified: user.isIdVerified,
+          verificationMethod,
+          verifiedAt,
+          verificationRevokedAt,
+          identityVerification,
+        });
+        return { ...user, verification: { label, method, revoked } };
+      },
+    );
 
     return NextResponse.json({ users, nextCursor }, { status: 200 });
   } catch (error) {

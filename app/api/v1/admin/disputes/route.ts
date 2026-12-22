@@ -42,20 +42,33 @@ export async function GET(req: NextRequest) {
             item: { select: { id: true, name: true, ownerType: true, deposit: true } },
             renter: party,
             owner: party,
-            payments: { select: { status: true, depositAmount: true } },
+            payments: { select: { status: true, depositAmount: true, amount: true } },
           },
         },
       },
     });
 
+    // A dispute keeps admin ids without a relation, so names are read apart.
+    const adminIds = disputes.flatMap((d) => d.resolvedById ?? []);
+    const admins = adminIds.length
+      ? await prisma.endUser.findMany({
+          where: { id: { in: adminIds } },
+          select: { id: true, fullName: true },
+        })
+      : [];
+    const adminName = new Map(admins.map((a) => [a.id, a.fullName]));
+
     return NextResponse.json(
       {
         disputes: disputes.map(({ rental: { payments, item, ...rental }, ...dispute }) => ({
           ...dispute,
+          resolvedBy: (dispute.resolvedById && adminName.get(dispute.resolvedById)) || null,
           rental: {
             ...rental,
             item: { id: item.id, name: item.name, ownerType: item.ownerType },
             deposit: depositPaid({ item, payments }),
+            /** Rent and deposit together, what a cancellation gives back. */
+            paid: payments.find((p) => p.status === "SUCCESS")?.amount ?? null,
           },
         })),
       },

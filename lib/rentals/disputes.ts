@@ -77,7 +77,7 @@ function lenderShare(outcome: DepositOutcome, deposit: number, amount: unknown):
   if (outcome === "NO_REFUND") return deposit;
   const part = parseMoney(amount);
   if (part === null || part <= 0 || part >= deposit || moneyEquals(part, deposit)) {
-    return fail(400, `Give the lender more than 0 and less than the deposit (${deposit} ETB).`);
+    return fail(400, `Give the owner more than 0 and less than the deposit (${deposit} ETB).`);
   }
   return part;
 }

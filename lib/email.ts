@@ -1,6 +1,8 @@
 import { Resend } from "resend";
 import { logger } from "./logger";
+import { formatDateRange } from "./utils/format";
 import { formatMoney, toMoney, type Money } from "./money";
+import { SITE_URL, SUPPORT_EMAIL } from "./site";
 
 let resendClient: Resend | null = null;
 
@@ -45,6 +47,70 @@ async function sendEmail({ to, subject, html }: EmailParams) {
   }
 }
 
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+/** Text typed by a person (a name, a reference), made safe inside HTML. */
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+}
+
+interface Letter {
+  title: string;
+  fullName: string;
+  /** Plain text. Everything here is escaped. */
+  before: string[];
+  facts?: [label: string, value: string][];
+  after?: string[];
+  action: { label: string; href: string };
+  footer: string;
+}
+
+/**
+ * Every email in the site's look. Styles are inline and the page is one
+ * column, because mail apps drop <style> and most people read this on a phone.
+ */
+function letter({ title, fullName, before, facts = [], after = [], action, footer }: Letter) {
+  const p = (text: string) => `<p style="margin: 0 0 16px;">${escapeHtml(text)}</p>`;
+  const rows = facts
+    .map(
+      ([label, value]) =>
+        `<p style="margin: 0; padding: 10px 0; border-top: 1px solid #dcdcd7;"><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</p>`,
+    )
+    .join("");
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>${escapeHtml(title)}</title>
+  </head>
+  <body style="margin: 0; padding: 32px 20px; background: #fafaf8; color: #131313; font: 16px/1.5 Inter, Arial, sans-serif;">
+    <div style="max-width: 520px; margin: 0 auto;">
+      <p style="margin: 0 0 32px; font-weight: 600;">
+        <img src="${SITE_URL}/icon-192.png" width="32" height="32" alt="" style="vertical-align: middle; border-radius: 8px;" />&nbsp; UniShare
+      </p>
+      <h1 style="margin: 0 0 16px; font-size: 26px; line-height: 1.2; font-weight: 600;">${escapeHtml(title)}</h1>
+      ${p(`Hi ${fullName},`)}
+      ${before.map(p).join("\n      ")}
+      ${rows && `<div style="margin: 24px 0; border-bottom: 1px solid #dcdcd7;">${rows}</div>`}
+      ${after.map(p).join("\n      ")}
+      <p style="margin: 28px 0 32px;">
+        <a href="${escapeHtml(action.href)}" style="display: inline-block; padding: 12px 20px; border-radius: 8px; background: #ff7a00; color: #131313; font-weight: 600; text-decoration: none;">${escapeHtml(action.label)}</a>
+      </p>
+      <p style="margin: 0; font-size: 14px; color: #5c5c58;">${escapeHtml(footer)}</p>
+    </div>
+  </body>
+</html>`;
+}
+
+const HELP = `Questions? Write to ${SUPPORT_EMAIL}.`;
+
 export async function sendPaymentConfirmationEmail({
   email,
   fullName,
@@ -67,69 +133,30 @@ export async function sendPaymentConfirmationEmail({
   rent?: Money;
   deposit?: Money;
 }) {
-  const subject = `UniShare - Rental Confirmed: ${itemName}`;
-
-  const startFormatted = startDate.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-  const endFormatted = endDate.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-
-  const html = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <style>
-          body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
-          h1 { color: #2563eb; }
-          .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
-          .highlight { font-weight: bold; color: #2563eb; }
-        </style>
-      </head>
-      <body>
-        <h1>Payment Confirmed</h1>
-        <p>Hi ${fullName},</p>
-        <p>Your payment has been successfully processed. Your rental is now <strong>CONFIRMED</strong>!</p>
-
-        <div class="card">
-          <h3>Rental Details</h3>
-          <p><strong>Item:</strong> ${itemName}</p>
-          <p><strong>Dates:</strong> ${startFormatted} → ${endFormatted}</p>
-          ${rent != null ? `<p><strong>Rent:</strong> ${formatMoney(rent)}</p>` : ""}
-          ${deposit != null && toMoney(deposit) > 0 ? `<p><strong>Refundable deposit:</strong> ${formatMoney(deposit)}</p>` : ""}
-          <p><strong>Total Paid:</strong> ${formatMoney(amount)}</p>
-          <p><strong>Rental ID:</strong> ${rentalId}</p>
-        </div>
-
-        <h3>What's Next?</h3>
-        <ol>
-          <li>The owner will prepare your item for pickup.</li>
-          <li>Coordinate with the owner for pickup/delivery.</li>
-          <li>Enjoy your rental!</li>
-        </ol>
-
-        <p>
-          <a href="${process.env.APP_BASE_URL}/dashboard" style="background: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
-            View My Rentals
-          </a>
-        </p>
-
-        <p style="color: #6b7280; font-size: 14px; margin-top: 40px;">
-          This is an automated message from UniShare. If you didn't make this payment, please contact us immediately.
-        </p>
-      </body>
-    </html>
-  `;
-
   await sendEmail({
     to: email,
-    subject,
-    html,
+    subject: `Paid and booked: ${itemName}`,
+    html: letter({
+      title: "Paid and booked",
+      fullName,
+      before: [`We got your payment. ${itemName} is yours for these days.`],
+      facts: [
+        ["Item", itemName],
+        ["Dates", formatDateRange(startDate, endDate)],
+        ...(rent != null ? [["Rent", formatMoney(rent)] as [string, string]] : []),
+        ...(deposit != null && toMoney(deposit) > 0
+          ? [["Refundable deposit", formatMoney(deposit)] as [string, string]]
+          : []),
+        ["Total paid", formatMoney(amount)],
+        ["Rental ID", rentalId],
+      ],
+      after: [
+        "The rental page now shows how to reach the owner. Agree on a time to meet at the campus.",
+        "Look at the item before you take it.",
+      ],
+      action: { label: "Open the rental", href: `${SITE_URL}/rentals/${rentalId}` },
+      footer: `If you did not make this payment, write to ${SUPPORT_EMAIL}.`,
+    }),
   });
 }
 
@@ -150,52 +177,26 @@ export async function sendPaymentRefundOwedEmail({
   itemName: string;
   amount: Money;
 }) {
-  const subject = `UniShare - Payment received, not booked: ${itemName}`;
-
-  const html = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <style>
-          body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
-          .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
-        </style>
-      </head>
-      <body>
-        <h1>Payment received, rental not booked</h1>
-        <p>Hi ${fullName},</p>
-        <p>We received your payment for <strong>${itemName}</strong>, but the time to pay had ended or the request was no longer open, so the rental is not booked.</p>
-
-        <div class="card">
-          <p><strong>Amount received:</strong> ${formatMoney(amount)}</p>
-          <p><strong>Rental ID:</strong> ${rentalId}</p>
-        </div>
-
-        <p>We owe you a full refund of ${formatMoney(amount)}. An admin sends refunds by hand, and we will email you when it is sent.</p>
-
-        <p>
-          <a href="${process.env.APP_BASE_URL}/rentals/${rentalId}" style="background: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
-            View the rental
-          </a>
-        </p>
-      </body>
-    </html>
-  `;
-
-  await sendEmail({ to: email, subject, html });
-}
-
-const HTML_ESCAPES: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-
-/** Text typed by a person (a name, a reference), made safe inside HTML. */
-function escapeHtml(text: string) {
-  return text.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+  await sendEmail({
+    to: email,
+    subject: `Payment received, not booked: ${itemName}`,
+    html: letter({
+      title: "Payment received, rental not booked",
+      fullName,
+      before: [
+        `We got your payment for ${itemName}, but the time to pay had ended or the request was no longer open. The rental is not booked.`,
+      ],
+      facts: [
+        ["Amount received", formatMoney(amount)],
+        ["Rental ID", rentalId],
+      ],
+      after: [
+        `We owe you a full refund of ${formatMoney(amount)}. An admin sends refunds by hand. We will email you when it is sent.`,
+      ],
+      action: { label: "Open the rental", href: `${SITE_URL}/rentals/${rentalId}` },
+      footer: HELP,
+    }),
+  });
 }
 
 /**
@@ -217,40 +218,25 @@ export async function sendRefundSentEmail({
   amount: Money;
   reference: string;
 }) {
-  const subject = `UniShare - Refund sent: ${itemName}`;
-
-  const html = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <style>
-          body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
-          .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
-        </style>
-      </head>
-      <body>
-        <h1>Refund sent</h1>
-        <p>Hi ${escapeHtml(fullName)},</p>
-        <p>We sent your refund for <strong>${escapeHtml(itemName)}</strong>.</p>
-
-        <div class="card">
-          <p><strong>Amount:</strong> ${formatMoney(amount)}</p>
-          <p><strong>Transfer reference:</strong> ${escapeHtml(reference)}</p>
-          <p><strong>Rental ID:</strong> ${rentalId}</p>
-        </div>
-
-        <p>It can take a day or two to show in your account. If it has not arrived by then, reply with the reference above.</p>
-
-        <p>
-          <a href="${process.env.APP_BASE_URL}/rentals/${rentalId}" style="background: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
-            View the rental
-          </a>
-        </p>
-      </body>
-    </html>
-  `;
-
-  await sendEmail({ to: email, subject, html });
+  await sendEmail({
+    to: email,
+    subject: `Refund sent: ${itemName}`,
+    html: letter({
+      title: "Refund sent",
+      fullName,
+      before: [`We sent your refund for ${itemName}.`],
+      facts: [
+        ["Amount", formatMoney(amount)],
+        ["Transfer reference", reference],
+        ["Rental ID", rentalId],
+      ],
+      after: [
+        `It can take a day or two to show in your account. If it has not arrived by then, write to ${SUPPORT_EMAIL} with the reference.`,
+      ],
+      action: { label: "Open the rental", href: `${SITE_URL}/rentals/${rentalId}` },
+      footer: HELP,
+    }),
+  });
 }
 
 export async function sendPaymentFailedEmail({
@@ -264,40 +250,18 @@ export async function sendPaymentFailedEmail({
   itemName: string;
   reason?: string;
 }) {
-  const subject = `UniShare - Payment Failed: ${itemName}`;
-
-  const html = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <style>
-          body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
-          h1 { color: #dc2626; }
-          .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
-        </style>
-      </head>
-      <body>
-        <h1>Payment Failed</h1>
-        <p>Hi ${fullName},</p>
-        <p>Your payment for <strong>${itemName}</strong> was not successful.</p>
-
-        ${reason ? `<p><strong>Reason:</strong> ${reason}</p>` : ""}
-
-        <p>Don't worry – you can try again by going to your dashboard.</p>
-
-        <p>
-          <a href="${process.env.APP_BASE_URL}/dashboard" style="background: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
-            Return to Dashboard
-          </a>
-        </p>
-      </body>
-    </html>
-  `;
-
   await sendEmail({
     to: email,
-    subject,
-    html,
+    subject: `Payment did not go through: ${itemName}`,
+    html: letter({
+      title: "Payment did not go through",
+      fullName,
+      before: [`Your payment for ${itemName} did not go through. The item is not booked yet.`],
+      facts: reason ? [["Reason", reason]] : [],
+      after: ["If the time to pay has not ended, you can try again from your dashboard."],
+      action: { label: "Open your dashboard", href: `${SITE_URL}/dashboard` },
+      footer: HELP,
+    }),
   });
 }
 
@@ -310,34 +274,18 @@ export async function sendPasswordResetEmail({
   fullName: string;
   resetLink: string;
 }) {
-  const subject = "Reset Your UniShare Password";
-
-  const html = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <style>
-          body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
-          h1 { color: #FF6347; }
-          .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
-          .btn { background: #FF6347; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block; }
-        </style>
-      </head>
-      <body>
-        <h1>Reset Your Password</h1>
-        <p>Hi ${fullName},</p>
-        <p>We received a request to reset your password for your UniShare account.</p>
-        <div class="card">
-          <p>Click the button below to reset your password. This link expires in 1 hour.</p>
-          <a href="${resetLink}" class="btn">Reset Password</a>
-        </div>
-        <p>If you didn't request this, please ignore this email.</p>
-        <p style="color: #6b7280; font-size: 14px; margin-top: 40px;">
-          This is an automated message from UniShare.
-        </p>
-      </body>
-    </html>
-  `;
-
-  await sendEmail({ to: email, subject, html });
+  await sendEmail({
+    to: email,
+    subject: "Set a new UniShare password",
+    html: letter({
+      title: "Set a new password",
+      fullName,
+      before: [
+        "Someone asked to reset the password of your UniShare account. This link works once, for 1 hour.",
+      ],
+      action: { label: "Set a new password", href: resetLink },
+      footer:
+        "If this was not you, ignore this email. Your password stays the same.",
+    }),
+  });
 }

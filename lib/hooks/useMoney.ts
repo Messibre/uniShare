@@ -13,6 +13,7 @@ export interface AdminRefund {
   status: SendStatus;
   reference: string | null;
   sentAt: string | null;
+  sentBy?: string | null;
   createdAt: string;
   rental: { id: string; itemName: string };
   borrower: Person;
@@ -30,6 +31,7 @@ export interface AdminPayout {
   status: SendStatus;
   reference: string | null;
   sentAt: string | null;
+  sentBy?: string | null;
   rentals: number;
   lender: Person & { cancellations: number };
   account: {
@@ -54,6 +56,8 @@ export interface MoneyToSend {
   refunds: AdminRefund[];
   payouts: AdminPayout[];
   unbatched: UnbatchedLender[];
+  /** The Monday a batch built now belongs to (F6). */
+  batchWeek?: string;
 }
 
 const moneyKeys = {
@@ -65,6 +69,8 @@ export function useAdminMoney(status: SendStatus) {
     queryKey: moneyKeys.list(status),
     queryFn: () => apiClient<MoneyToSend>("/admin/money", { params: { status } }),
     staleTime: 30 * 1000,
+    // Another admin may have sent one since.
+    refetchOnWindowFocus: true,
   });
 }
 

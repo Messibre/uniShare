@@ -2,7 +2,7 @@ export function SkipLink() {
   return (
     <a
       href="#main"
-      className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-label-md focus:font-medium focus:text-on-primary focus:shadow-[var(--shadow-level-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+      className="fixed left-4 top-0 z-[100] inline-flex h-11 -translate-y-full items-center rounded-md bg-on-surface px-4 text-body-sm font-medium text-surface focus:top-3 focus:translate-y-0"
     >
       Skip to main content
     </a>

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { Building2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { useCreatePlatformItem } from "@/lib/hooks/useAdmin";
+import { CampusSelect } from "@/components/items/CampusSelect";
+import { FormField } from "@/components/shared/FormField";
+import { ImageUpload } from "@/components/shared/ImageUpload";
+import { Notice } from "@/components/shared/States";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -14,11 +15,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ImageUpload } from "@/components/shared/ImageUpload";
-import { toast } from "sonner";
-import { ITEM_CATEGORIES } from "@/lib/utils/constants";
+import { Textarea } from "@/components/ui/textarea";
 import { parseMoney } from "@/lib/money";
-import { CampusSelect } from "@/components/items/CampusSelect";
+import { ITEM_CATEGORIES } from "@/lib/utils/constants";
+import { failure } from "./words";
 
 const EMPTY = {
   name: "",
@@ -30,190 +30,198 @@ const EMPTY = {
   campusId: "",
   meetingPoint: "",
 };
+type Form = typeof EMPTY;
+type Errors = Partial<Record<keyof Form, string>>;
+
+const FIELD_ORDER: (keyof Form)[] = [
+  "name",
+  "category",
+  "campusId",
+  "meetingPoint",
+  "description",
+  "pricePerDay",
+  "deposit",
+];
+const AMOUNT = "Use numbers, like 250 or 250.50.";
+
+/** The rules of createItemSchema, in words that say how to fix each field. */
+function check(form: Form): Errors {
+  const errors: Errors = {};
+  const name = form.name.trim().length;
+  const place = form.meetingPoint.trim().length;
+  const price = parseMoney(form.pricePerDay);
+  const deposit = form.deposit ? parseMoney(form.deposit) : 0;
+  if (name < 3 || name > 120) errors.name = "Use 3 to 120 letters.";
+  if (!form.category) errors.category = "Choose a category.";
+  if (!form.campusId) errors.campusId = "Choose the campus where people pick it up.";
+  if (place < 3 || place > 120) errors.meetingPoint = "Say where to meet, in 3 to 120 letters.";
+  if (form.description.length > 2000) errors.description = "Keep it under 2,000 letters.";
+  if (price === null) errors.pricePerDay = AMOUNT;
+  else if (price <= 0) errors.pricePerDay = "The price must be more than 0.";
+  if (deposit === null) errors.deposit = AMOUNT;
+  else if (deposit < 0) errors.deposit = "The deposit can't be less than 0.";
+  return errors;
+}
+
+/** What the server refused, by field, if it said so. */
+function serverErrors(error: unknown): Errors {
+  const fields = (error as { data?: { details?: { fieldErrors?: Record<string, string[]> } } })?.data
+    ?.details?.fieldErrors;
+  if (!fields) return {};
+  return Object.fromEntries(
+    Object.entries(fields).flatMap(([key, messages]) =>
+      key in EMPTY && messages?.[0] ? [[key, messages[0]]] : [],
+    ),
+  );
+}
 
 export function PlatformItemForm({
   readOnly = false,
+  onCancel,
+  onCreated,
 }: {
   readOnly?: boolean;
+  onCancel: () => void;
+  onCreated: (item: { id: string; name: string }) => void;
 }) {
   const [form, setForm] = useState(EMPTY);
-  const createPlatformItem = useCreatePlatformItem();
+  const [errors, setErrors] = useState<Errors>({});
+  const [failed, setFailed] = useState<string | null>(null);
+  const create = useCreatePlatformItem();
+  const element = useRef<HTMLFormElement>(null);
+  const off = readOnly || create.isPending;
 
-  const set = (key: keyof typeof EMPTY, value: string) =>
-    setForm((prev) => ({ ...prev, [key]: value }));
+  const set = (key: keyof Form) => (value: string) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+  const show = (next: Errors) => {
+    setErrors(next);
+    const first = FIELD_ORDER.find((key) => next[key]);
+    if (first) element.current?.querySelector<HTMLElement>(`#platform-${first}`)?.focus();
+    return first !== undefined || next.imageUrl !== undefined;
+  };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.category) {
-      toast.error("Please choose a category");
-      return;
-    }
-    if (!form.campusId) {
-      toast.error("Please choose a campus");
-      return;
-    }
-    const pricePerDay = parseMoney(form.pricePerDay);
-    const deposit = form.deposit ? parseMoney(form.deposit) : 0;
-    if (pricePerDay === null || deposit === null) {
-      toast.error("Enter amounts like 250 or 250.50");
-      return;
-    }
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setFailed(null);
+    if (show(check(form))) return;
     try {
-      await createPlatformItem.mutateAsync({
-        name: form.name,
+      const item = await create.mutateAsync({
+        name: form.name.trim(),
         description: form.description,
         category: form.category,
-        pricePerDay,
-        deposit,
+        pricePerDay: parseMoney(form.pricePerDay)!,
+        deposit: form.deposit ? parseMoney(form.deposit)! : 0,
         imageUrl: form.imageUrl || undefined,
         campusId: form.campusId,
         meetingPoint: form.meetingPoint,
       });
-      toast.success("Platform item created");
-      setForm(EMPTY);
+      onCreated({ id: item.id, name: item.name });
     } catch (error) {
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : "Failed to create platform item",
-      );
+      if (!show(serverErrors(error))) {
+        setFailed(failure(error, "The item wasn't saved. Try again."));
+      }
     }
   };
 
+  const text = (key: keyof Form) => ({
+    value: form[key],
+    disabled: off,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      set(key)(e.target.value),
+  });
+
   return (
-    <div className="max-w-2xl rounded-xl border border-outline-variant bg-surface p-6 shadow-[var(--shadow-level-1)]">
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-container text-on-primary-container">
-          <Building2 className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <div className="space-y-1">
-          <h2 className="text-h3 font-semibold text-on-surface">
-            Create platform item
-          </h2>
-          <p className="text-body-sm text-on-surface-variant">
-            Platform-owned gear (calculators, cameras, lab kits) available for
-            every verified student to rent.
-          </p>
-        </div>
-      </div>
+    <section aria-labelledby="platform-form-title" className="max-w-xl">
+      <h2 id="platform-form-title" className="text-on-surface">
+        Add an item for UniShare
+      </h2>
+      <p className="mt-1 text-body-sm text-on-surface-variant">
+        The platform owns it. The admins answer its requests within 24 hours.
+      </p>
+      <form ref={element} onSubmit={submit} noValidate className="mt-6 space-y-5">
+        <FormField id="platform-name" label="Item name" error={errors.name}>
+          {(control) => <Input {...control} {...text("name")} required autoComplete="off" />}
+        </FormField>
 
-      <form onSubmit={handleSubmit} className="mt-6">
-        <fieldset disabled={readOnly} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="platform-name">Item name</Label>
-            <Input
-              id="platform-name"
-              placeholder="e.g. Canon EOS 2000D Camera"
-              value={form.name}
-              onChange={(e) => set("name", e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="platform-category">Category</Label>
+        <FormField id="platform-category" label="Category" error={errors.category}>
+          {(control) => (
             <Select
-              value={form.category || undefined}
-              onValueChange={(value) => set("category", value ?? "")}
+              value={form.category || null}
+              onValueChange={(value) => set("category")(value ?? "")}
+              disabled={off}
             >
-              <SelectTrigger id="platform-category">
-                <SelectValue placeholder="Select category" />
+              <SelectTrigger {...control}>
+                <SelectValue placeholder="Choose a category" />
               </SelectTrigger>
               <SelectContent>
-                {ITEM_CATEGORIES.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {cat}
+                {ITEM_CATEGORIES.map((category) => (
+                  <SelectItem key={category} value={category}>
+                    {category}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          )}
+        </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="platform-campus">Pickup campus</Label>
-            <CampusSelect
-              id="platform-campus"
-              value={form.campusId}
-              onChange={(value) => set("campusId", value)}
-            />
-          </div>
+        <FormField id="platform-campusId" label="Pickup campus" error={errors.campusId}>
+          {(control) => (
+            <CampusSelect {...control} value={form.campusId} onChange={set("campusId")} />
+          )}
+        </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="platform-meeting-point">Meeting point</Label>
-            <Input
-              id="platform-meeting-point"
-              placeholder="e.g. Platform desk, main library"
-              maxLength={120}
-              value={form.meetingPoint}
-              onChange={(e) => set("meetingPoint", e.target.value)}
-              required
-            />
-          </div>
+        <FormField
+          id="platform-meetingPoint"
+          label="Meeting point"
+          hint="Signed-in users see it, like “Platform desk, main library”."
+          error={errors.meetingPoint}
+        >
+          {(control) => <Input {...control} {...text("meetingPoint")} maxLength={120} required />}
+        </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="platform-description">Description</Label>
-            <Textarea
-              id="platform-description"
-              placeholder="Condition, included accessories, notes…"
-              className="min-h-[80px] resize-y"
-              value={form.description}
-              onChange={(e) => set("description", e.target.value)}
-            />
-          </div>
+        <FormField
+          id="platform-description"
+          label="Description"
+          optional
+          hint="Its condition, and what comes with it."
+          error={errors.description}
+        >
+          {(control) => <Textarea {...control} {...text("description")} />}
+        </FormField>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="platform-price">Price per day (ETB)</Label>
-              <Input
-                id="platform-price"
-                type="number"
-                step="0.50"
-                min="0"
-                placeholder="250"
-                value={form.pricePerDay}
-                onChange={(e) => set("pricePerDay", e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="platform-deposit">Deposit (ETB)</Label>
-              <Input
-                id="platform-deposit"
-                type="number"
-                step="5"
-                min="0"
-                placeholder="1000"
-                value={form.deposit}
-                onChange={(e) => set("deposit", e.target.value)}
-              />
-            </div>
-          </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <FormField id="platform-pricePerDay" label="Price a day, in ETB" error={errors.pricePerDay}>
+            {(control) => <Input {...control} {...text("pricePerDay")} inputMode="decimal" required />}
+          </FormField>
+          <FormField id="platform-deposit" label="Deposit, in ETB" optional error={errors.deposit}>
+            {(control) => <Input {...control} {...text("deposit")} inputMode="decimal" />}
+          </FormField>
+        </div>
 
-          <div className="space-y-1.5">
-            <Label>Photo</Label>
-            <ImageUpload
-              value={form.imageUrl}
-              onChange={(url) => set("imageUrl", url)}
-              disabled={createPlatformItem.isPending}
-            />
-          </div>
+        <div role="group" aria-labelledby="platform-photo" className="space-y-1.5">
+          <p id="platform-photo" className="text-label-md text-on-surface">
+            Photo <span className="font-normal text-on-surface-variant">(optional)</span>
+          </p>
+          <ImageUpload value={form.imageUrl} onChange={set("imageUrl")} disabled={off} />
+          {errors.imageUrl && (
+            <p role="alert" className="text-body-sm text-error">
+              {errors.imageUrl}
+            </p>
+          )}
+        </div>
 
-          <Button
-            type="submit"
-            disabled={createPlatformItem.isPending}
-            className="w-full bg-primary-container text-on-primary-container hover:bg-primary-container/90"
-          >
-            {createPlatformItem.isPending ? (
-              <>
-                <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                Creating…
-              </>
-            ) : (
-              "Create platform item"
-            )}
+        {failed && <Notice tone="error">{failed}</Notice>}
+        <div className="flex flex-wrap gap-2 border-t border-outline pt-5">
+          <Button type="submit" disabled={off}>
+            {create.isPending ? "Saving…" : "List this item"}
           </Button>
-        </fieldset>
+          <Button type="button" variant="ghost" onClick={onCancel} disabled={create.isPending}>
+            Cancel
+          </Button>
+        </div>
       </form>
-    </div>
+    </section>
   );
 }

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import type { RentalStatus, UserAction } from "@/lib/rentals/transitions";
 
@@ -28,6 +28,8 @@ export interface Rental {
   depositOutcome?: "FULL_REFUND" | "PARTIAL_REFUND" | "NO_REFUND" | null;
   depositToLender?: number | null;
   disputes?: Dispute[];
+  /** Money owed or sent back to the renter. */
+  refunds?: Refund[];
   createdAt: string;
   updatedAt: string;
   item?: Item;
@@ -59,6 +61,15 @@ export interface Dispute {
   resolvedAt: string | null;
 }
 
+export interface Refund {
+  id?: string;
+  amount: number;
+  reason: "CANCELLED" | "LATE_PAYMENT" | "AMOUNT_MISMATCH" | "DEPOSIT";
+  /** OWED until an admin sent it by hand. */
+  status: "OWED" | "SENT";
+  sentAt?: string | null;
+}
+
 /** What a side reports about a paid rental (POST /rentals/[id]/reports). */
 export type RentalReport =
   | { type: "HANDOVER_OBJECTION"; note: string }
@@ -74,19 +85,26 @@ interface Item {
   deposit?: number | null;
   imageUrl?: string;
   ownerType?: "PLATFORM" | "USER";
+  campusId?: string | null;
+  meetingPoint?: string | null;
 }
 
-interface StatusLog {
+export interface StatusLog {
   id: string;
   oldStatus: string | null;
   newStatus: string;
   note: string | null;
+  /** Who made the change; null when the system did. */
+  actorId?: string | null;
   createdAt: string;
 }
 
 export interface Payment {
   id: string;
   amount: number;
+  /** The two parts of amount. Null on payments from before they were stored. */
+  rentAmount?: number | null;
+  depositAmount?: number | null;
   status: "PENDING" | "SUCCESS" | "FAILED" | "NEEDS_REFUND";
   type: string;
   txRef: string;
@@ -188,6 +206,15 @@ export function useCreateRental() {
   });
 }
 
+export function refreshRental(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: rentalKeys.detail(id) }),
+    queryClient.invalidateQueries({ queryKey: rentalKeys.lists() }),
+    // A rental that completes changes what its owner is owed.
+    queryClient.invalidateQueries({ queryKey: ["payouts"] }),
+  ]);
+}
+
 export function useUpdateRentalStatus() {
   const queryClient = useQueryClient();
 
@@ -208,10 +235,9 @@ export function useUpdateRentalStatus() {
       );
       return response.rental;
     },
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: rentalKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: rentalKeys.lists() });
-    },
+    // Resolves once the page shows the new state, so no button of the old
+    // state can be pressed twice.
+    onSuccess: (_, { id }) => refreshRental(queryClient, id),
   });
 }
 
@@ -226,9 +252,8 @@ export function useRentalReport() {
       });
       return response.rental;
     },
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: rentalKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: rentalKeys.lists() });
-    },
+    // Resolves once the page shows the new state, so no button of the old
+    // state can be pressed twice.
+    onSuccess: (_, { id }) => refreshRental(queryClient, id),
   });
 }

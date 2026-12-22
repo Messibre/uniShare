@@ -1,33 +1,18 @@
 "use client";
 
-import { useEffect } from "react";
-import { Button } from "@/components/ui/button";
+import { RouteError } from "@/components/shared/RouteError";
+import { ROUTES } from "@/lib/utils/constants";
 
-export default function AdminError({
-  error,
-  reset,
-}: {
+export default function AdminError(props: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
-  useEffect(() => {
-    console.error("Admin error:", error);
-  }, [error]);
-
   return (
-    <div className="flex flex-col items-center justify-center py-16 text-center">
-      <h2 className="text-2xl font-semibold text-on-surface">
-        Failed to load page
-      </h2>
-      <p className="mt-2 text-body-md text-on-surface-variant">
-        Please try again.
-      </p>
-      <Button
-        onClick={reset}
-        className="mt-6 bg-primary-container text-on-primary-container hover:bg-primary-container/90"
-      >
-        Retry
-      </Button>
-    </div>
+    <RouteError
+      {...props}
+      title="The admin page didn't load"
+      homeHref={ROUTES.DASHBOARD}
+      homeLabel="Go to dashboard"
+    />
   );
 }

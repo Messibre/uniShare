@@ -1,359 +1,174 @@
 "use client";
 
-import { useState } from "react";
-import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { useRental, useUpdateRentalStatus } from "@/lib/hooks/useRentals";
-import { useAuthStore } from "@/lib/stores/auth-store";
-import { formatDate, formatDateTime } from "@/lib/utils/format";
-import { ROUTES } from "@/lib/utils/constants";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { useParams } from "next/navigation";
+import { DayTrack } from "@/components/rentals/DayTrack";
+import { History } from "@/components/rentals/History";
+import { Meeting } from "@/components/rentals/Meeting";
+import { MoneyReceipt } from "@/components/rentals/MoneyReceipt";
+import { splitMoves } from "@/components/rentals/moves";
+import { OtherActions } from "@/components/rentals/OtherActions";
+import { RentalSkeleton } from "@/components/rentals/RentalSkeleton";
+import { Review } from "@/components/rentals/Review";
+import { rentalTurn, type Viewer } from "@/components/rentals/turn";
+import { TurnPanel } from "@/components/rentals/TurnPanel";
+import { useNow } from "@/components/rentals/use-now";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { SafeImage } from "@/components/shared/SafeImage";
-import {
-  actionsFor,
-  actorFor,
-  isPastDeadline,
-  USER_ACTIONS,
-  type UserAction,
-} from "@/lib/rentals/transitions";
-import { RentalPaymentPanel } from "@/components/rentals/RentalPaymentPanel";
-import { RentalReportPanel } from "@/components/rentals/RentalReportPanel";
-import { ArrowLeft, Package } from "lucide-react";
-import { toast } from "sonner";
+import { Missing } from "@/components/shared/Missing";
+import { ErrorState } from "@/components/shared/States";
+import { LinkButton } from "@/components/rentals/LinkButton";
+import { ApiError } from "@/lib/api-client";
+import { useRental, type Rental } from "@/lib/hooks/useRentals";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { dayKey, daysBetween } from "@/lib/utils/calendar";
+import { ROUTES } from "@/lib/utils/constants";
+import { formatDateTime, formatDay, pluralize } from "@/lib/utils/format";
 
-const WAITING = "bg-warning/15 text-warning border-warning/30";
-const CLOSED = "bg-surface-container-high text-on-surface-variant border-outline";
-const PROBLEM = "bg-error/15 text-error border-error/30";
-
-const STATUS_COLORS: Record<string, string> = {
-  REQUESTED: WAITING,
-  AWAITING_PAYMENT: WAITING,
-  CONFIRMED: "bg-primary-container/15 text-primary border-primary-container/30",
-  ACTIVE: "bg-success/15 text-success border-success/30",
-  RETURN_PENDING: CLOSED,
-  COMPLETED: CLOSED,
-  DECLINED: CLOSED,
-  EXPIRED: CLOSED,
-  WITHDRAWN: CLOSED,
-  OVERDUE: PROBLEM,
-  DISPUTED: PROBLEM,
-  CANCELLED: PROBLEM,
-};
-
-// Moves that close the rental for good ask first.
-const CONFIRM: Partial<Record<UserAction, { title: string; body: string; keep: string }>> = {
-  CANCELLED: {
-    title: "Cancel this rental?",
-    body: "This can't be undone. The booking will be closed for both the owner and the renter.",
-    keep: "Keep rental",
-  },
-  DECLINED: {
-    title: "Decline this request?",
-    body: "This can't be undone. The renter is told the dates are not available.",
-    keep: "Keep request",
-  },
-  WITHDRAWN: {
-    title: "Withdraw this request?",
-    body: "This can't be undone. The owner will no longer see it, and any held dates are released.",
-    keep: "Keep request",
-  },
-};
-
-/** A side of the rental. The phone number arrives only once paid (H3). */
-function Party({
-  label,
-  person,
-  isOther,
-}: {
-  label: string;
-  person?: { fullName: string; email: string; phone?: string | null };
-  isOther: boolean;
-}) {
-  return (
-    <Field label={label}>
-      <span className="block truncate">{person?.fullName || "Unknown"}</span>
-      {person?.email && (
-        <span className="block truncate text-label-sm font-normal text-on-surface-variant">
-          {person.email}
-        </span>
-      )}
-      {person?.phone ? (
-        <span className="block truncate text-label-sm font-normal text-on-surface-variant">
-          {person.phone}
-        </span>
-      ) : (
-        isOther && (
-          <span className="block text-label-sm font-normal text-on-surface-variant">
-            Phone number shows once the booking is paid
-          </span>
-        )
-      )}
-    </Field>
-  );
-}
-
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <p className="text-label-sm text-on-surface-variant">{label}</p>
-      <div className="text-body-md font-medium text-on-surface">{children}</div>
-    </div>
-  );
-}
+const BACK = { href: ROUTES.DASHBOARD, label: "Dashboard" };
 
 export default function RentalDetailPage() {
   const id = useParams<{ id: string }>()?.id ?? "";
-  const router = useRouter();
-  const { user } = useAuthStore();
-  const { data: rental, isLoading } = useRental(id);
-  const updateStatus = useUpdateRentalStatus();
-  const [confirming, setConfirming] = useState<UserAction | null>(null);
+  const user = useAuthStore((s) => s.user);
+  const { data: rental, dataUpdatedAt, isPending, error, refetch, isFetching } = useRental(id);
 
-  const handleStatusChange = async (newStatus: UserAction) => {
-    try {
-      await updateStatus.mutateAsync({
-        id,
-        data: { status: newStatus },
-      });
-      toast.success(`${USER_ACTIONS[newStatus]}: done`);
-    } catch (error) {
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : "Failed to update status. Please try again.",
-      );
-    }
-  };
+  if (rental && user) return <RentalView rental={rental} user={user} loadedAt={dataUpdatedAt} />;
+  if (isPending || (rental && !user)) return <RentalSkeleton />;
 
-  if (isLoading) {
+  const missing = error instanceof ApiError && (error.status === 404 || error.status === 403);
+  if (missing) {
     return (
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Skeleton className="h-72 w-full rounded-xl" />
-        <Skeleton className="h-72 w-full rounded-xl" />
-      </div>
+      <Missing
+        title="This rental isn't here"
+        description="The link may be wrong, or the rental belongs to another account."
+        href={ROUTES.DASHBOARD}
+        action="Go to dashboard"
+      />
     );
   }
+  return (
+    <ErrorState
+      titleAs="h1"
+      title="This rental didn't load"
+      onRetry={() => void refetch()}
+      retrying={isFetching}
+      action={
+        <LinkButton href={ROUTES.DASHBOARD} variant="ghost">Go to dashboard</LinkButton>
+      }
+    />
+  );
+}
 
-  if (!rental) {
-    return (
-      <div className="py-12 text-center">
-        <h2 className="text-h2 font-h2 text-on-surface">Rental not found</h2>
-        <Link
-          href={ROUTES.DASHBOARD}
-          className="mt-4 inline-block text-primary hover:underline"
-        >
-          ← Back to Dashboard
-        </Link>
-      </div>
-    );
+/** "You rent this from Abel Tesfaye." */
+function roleLine(rental: Rental, viewer: Viewer) {
+  const renter = rental.renter?.fullName ?? "the renter";
+  const owner =
+    rental.item?.ownerType === "PLATFORM" ? "UniShare" : (rental.owner?.fullName ?? "the owner");
+  switch (viewer) {
+    case "RENTER":
+      return `You rent this from ${owner}`;
+    case "OWNER":
+      return `You rent this to ${renter}`;
+    case "PLATFORM":
+      return `UniShare rents this to ${renter}`;
+    case "ADMIN":
+      return `${owner} rents this to ${renter}`;
   }
+}
 
-  const actor = actorFor(rental, user);
-  const isOwner = actor === "OWNER";
-  const isRenter = actor === "RENTER";
-
-  // A request or hold past its deadline only waits for the expiry job.
-  const availableActions = isPastDeadline(rental) ? [] : actionsFor(rental.status, actor);
-  const confirm = confirming ? CONFIRM[confirming] : undefined;
-
-  const statusClass =
-    STATUS_COLORS[rental.status] ||
-    "bg-surface-container-high text-on-surface-variant";
-  const logs = rental.statusLogs ?? [];
-  const roleLabel = isOwner ? "Owner" : isRenter ? "Renter" : null;
+function RentalView({
+  rental,
+  user,
+  loadedAt,
+}: {
+  rental: Rental;
+  loadedAt: number;
+  user: { id: string; role: string; phone?: string | null };
+}) {
+  // Never before the data: a deadline set just now must not read "24 hours 1 minute".
+  const now = Math.max(useNow(), loadedAt);
+  const turn = rentalTurn(rental, user, now);
+  const { answer, others } = splitMoves(rental, user, turn, now);
+  const days = Math.max(1, daysBetween(dayKey(rental.startDate), dayKey(rental.endDate)));
 
   return (
-    <div className="flex flex-col gap-5 lg:h-[calc(100dvh-15rem)] lg:min-h-[28rem]">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => router.back()}
-            className="-ml-2 gap-1.5 text-on-surface-variant hover:text-primary"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back
-          </Button>
-          <h1 className="text-h2 font-semibold text-on-surface">
-            Rental details
-          </h1>
-        </div>
-        <div className="flex items-center gap-2">
-          {roleLabel && (
-            <Badge variant="outline" className="border-outline">
-              You are the {roleLabel.toLowerCase()}
-            </Badge>
+    <>
+      <PageHeader
+        back={BACK}
+        title={
+          <span className="flex items-center gap-3">
+            <span className="size-14 shrink-0 overflow-hidden rounded-xl border border-outline">
+              <SafeImage
+                src={rental.item?.imageUrl}
+                alt=""
+                category={rental.item?.category}
+                className="size-full object-cover"
+              />
+            </span>
+            <span className="min-w-0">{rental.item?.name ?? "Rental"}</span>
+          </span>
+        }
+        description={
+          <>
+            {roleLine(rental, turn.viewer)}.{" "}
+            <Link href={ROUTES.ITEM_DETAIL(rental.itemId)} className="whitespace-nowrap underline underline-offset-3">
+              See the listing
+            </Link>
+          </>
+        }
+      />
+
+      <TurnPanel rental={rental} turn={turn} answer={answer} now={now} />
+
+      <section aria-labelledby="days" className="mt-10">
+        <h2 id="days" className="sr-only">
+          Days
+        </h2>
+        <DayTrack rental={rental} stage={turn.stage} now={now} />
+        <dl className="mt-3 grid grid-cols-3 gap-x-4 gap-y-3 text-body-sm sm:flex sm:flex-wrap sm:gap-x-12">
+          <Fact term="First day">{formatDay(rental.startDate)}</Fact>
+          <Fact term="Return day">{formatDay(rental.endDate)}</Fact>
+          <Fact term="Length">
+            {pluralize(days, "day")}
+          </Fact>
+          {rental.handoverAt && (
+            <Fact wide term="Handed over">{formatDateTime(rental.handoverAt)}</Fact>
           )}
-          <Badge className={statusClass}>{rental.status}</Badge>
-        </div>
+          {rental.returnedAt && <Fact wide term="Returned">{formatDateTime(rental.returnedAt)}</Fact>}
+          {rental.rescheduledAt && (
+            <Fact wide term="Days moved">{formatDateTime(rental.rescheduledAt)}</Fact>
+          )}
+        </dl>
+      </section>
+
+      <div className="mt-12 grid grid-cols-1 items-start gap-x-16 gap-y-12 lg:grid-cols-2">
+        <MoneyReceipt rental={rental} turn={turn} />
+        <Meeting rental={rental} turn={turn} ownPhone={user.phone ?? ""} />
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-2">
-        {/* Item + booking facts */}
-        <section
-          aria-label="Booking"
-          className="flex min-h-0 flex-col gap-5 overflow-y-auto rounded-xl border border-outline bg-surface p-5 shadow-[var(--shadow-level-1)]"
-        >
-          <div className="flex items-center gap-4">
-            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-outline bg-surface-container-high">
-              {rental.item?.imageUrl ? (
-                <SafeImage
-                  src={rental.item.imageUrl}
-                  alt={rental.item.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-on-surface-variant">
-                  <Package className="h-6 w-6" aria-hidden="true" />
-                </div>
-              )}
-            </div>
-            <div className="min-w-0">
-              <Link
-                href={`/items/${rental.itemId}`}
-                className="block truncate text-body-lg font-semibold text-on-surface hover:text-primary"
-              >
-                {rental.item?.name || "Unknown Item"}
-              </Link>
-              <p className="text-label-sm text-on-surface-variant">
-                {rental.item?.category || "Uncategorized"}
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 border-t border-outline/60 pt-4">
-            <Field label="Start date">{formatDate(rental.startDate)}</Field>
-            <Field label="End date">{formatDate(rental.endDate)}</Field>
-            {rental.handoverAt && (
-              <Field label="Handed over">{formatDateTime(rental.handoverAt)}</Field>
-            )}
-            {rental.returnedAt && (
-              <Field label="Returned">{formatDateTime(rental.returnedAt)}</Field>
-            )}
-            <Party label="Renter" person={rental.renter} isOther={isOwner} />
-            {rental.owner && (
-              <Party label="Owner" person={rental.owner} isOther={isRenter} />
-            )}
-          </div>
-
-          <RentalPaymentPanel rental={rental} isRenter={isRenter} />
-
-          <RentalReportPanel rental={rental} actor={actor} />
-
-          {availableActions.length > 0 && (
-            <div className="mt-auto flex flex-wrap gap-3 border-t border-outline/60 pt-4">
-              {availableActions.map((action) => (
-                <Button
-                  key={action}
-                  onClick={() =>
-                    CONFIRM[action]
-                      ? setConfirming(action)
-                      : handleStatusChange(action)
-                  }
-                  disabled={updateStatus.isPending}
-                  className={
-                    CONFIRM[action]
-                      ? "bg-error text-on-error hover:bg-error/90"
-                      : "bg-primary-container text-on-primary-container hover:bg-primary-container/90"
-                  }
-                >
-                  {updateStatus.isPending ? (
-                    <span className="flex items-center gap-2">
-                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                      Processing...
-                    </span>
-                  ) : (
-                    USER_ACTIONS[action]
-                  )}
-                </Button>
-              ))}
-            </div>
-          )}
-
-          <AlertDialog
-            open={confirming !== null}
-            onOpenChange={(open) => !open && setConfirming(null)}
-          >
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{confirm?.title}</AlertDialogTitle>
-                <AlertDialogDescription>{confirm?.body}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{confirm?.keep}</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => confirming && handleStatusChange(confirming)}
-                  className="bg-error text-on-error hover:bg-error/90"
-                >
-                  {confirming ? USER_ACTIONS[confirming] : null}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </section>
-
-        {/* Timeline: scrolls internally so the page itself never has to */}
-        <section
-          aria-label="Timeline"
-          className="flex min-h-0 flex-col rounded-xl border border-outline bg-surface p-5 shadow-[var(--shadow-level-1)]"
-        >
-          <h2 className="mb-4 text-body-lg font-semibold text-on-surface">
-            Timeline
-          </h2>
-          {logs.length === 0 ? (
-            <p className="text-body-sm text-on-surface-variant">
-              No status changes yet.
-            </p>
-          ) : (
-            <ol className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-              {logs.map((log, index) => (
-                <li key={log.id} className="flex items-start gap-3">
-                  <div className="flex flex-col items-center">
-                    <div className="h-3 w-3 rounded-full bg-primary-container" />
-                    {index < logs.length - 1 && (
-                      <div className="h-6 w-0.5 bg-outline" />
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-body-sm font-medium text-on-surface">
-                      {log.newStatus}
-                      {log.oldStatus && (
-                        <span className="text-label-sm font-normal text-on-surface-variant">
-                          {" "}
-                          (from {log.oldStatus})
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-label-sm text-on-surface-variant">
-                      {formatDate(log.createdAt)}
-                      {log.note && ` — ${log.note}`}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+      <div className="mt-12 space-y-12">
+        <Review rental={rental} viewer={turn.viewer} />
+        <OtherActions rental={rental} turn={turn} moves={others} now={now} />
+        <History rental={rental} viewer={turn.viewer} />
       </div>
+    </>
+  );
+}
+
+function Fact({
+  term,
+  wide,
+  children,
+}: {
+  term: string;
+  /** Has a time too, so it takes a line of its own on a phone. */
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={wide ? "max-sm:col-span-3" : undefined}>
+      <dt className="text-on-surface-variant">{term}</dt>
+      <dd className="font-medium tabular">{children}</dd>
     </div>
   );
 }

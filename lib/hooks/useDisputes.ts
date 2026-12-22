@@ -17,6 +17,8 @@ export interface AdminDispute {
   depositToLender: number | null;
   reason: string | null;
   resolvedAt: string | null;
+  /** The admin who decided, by name. */
+  resolvedBy?: string | null;
   createdAt: string;
   rental: {
     id: string;
@@ -38,6 +40,8 @@ export interface AdminDispute {
     owner: Party;
     /** What the renter paid as deposit, in ETB. */
     deposit: number;
+    /** Rent and deposit together, as paid. Null when nothing was paid. */
+    paid?: number | null;
   };
 }
 
@@ -58,6 +62,8 @@ export function useAdminDisputes(status: "OPEN" | "RESOLVED") {
       (await apiClient<{ disputes: AdminDispute[] }>("/admin/disputes", { params: { status } }))
         .disputes,
     staleTime: 30 * 1000,
+    // Another admin may have decided one since.
+    refetchOnWindowFocus: true,
   });
 }
 

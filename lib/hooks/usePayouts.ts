@@ -18,9 +18,17 @@ export const payoutKeys = {
 export interface Earnings {
   earnings: { owed: number; paid: number };
   hasAccount: boolean;
+  /** The latest weekly payouts, newest first. */
+  payouts?: {
+    id: string;
+    amount: number;
+    status: "OWED" | "SENT";
+    reference: string | null;
+    sentAt: string | null;
+  }[];
 }
 
-/** What the user earned as a lender: owed and paid out. */
+/** What the user earned as an owner: owed and paid out. */
 export function useEarnings() {
   return useQuery({
     queryKey: payoutKeys.all,

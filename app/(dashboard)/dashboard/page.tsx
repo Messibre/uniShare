@@ -1,11 +1,8 @@
-import { Suspense } from "react";
-import DashboardLoading from "./loading";
+import type { Metadata } from "next";
 import { DashboardContent } from "@/components/dashboard/DashboardContent";
 
+export const metadata: Metadata = { title: "Dashboard" };
+
 export default function DashboardPage() {
-  return (
-    <Suspense fallback={<DashboardLoading />}>
-      <DashboardContent />
-    </Suspense>
-  );
+  return <DashboardContent />;
 }

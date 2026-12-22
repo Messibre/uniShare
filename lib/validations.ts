@@ -33,7 +33,7 @@ const optionalImageUrlSchema = z
   .optional();
 
 // Password regex: at least 8 characters, at least one letter and one number
-const passwordSchema = z
+export const passwordSchema = z
   .string()
   .min(8, "Password must be at least 8 characters")
   .regex(/[a-zA-Z]/, "Password must contain at least one letter")

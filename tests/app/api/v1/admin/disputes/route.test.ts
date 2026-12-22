@@ -40,14 +40,23 @@ describe("GET /api/v1/admin/disputes", () => {
     expect(disputes[0].rental.deposit).toBe(500);
     expect(disputes[0].rental.payments).toBeUndefined();
     expect(disputes[0].rental.item).toEqual({ id: "i1", name: "Camera", ownerType: "USER" });
+    // What a cancellation would give back: rent and deposit together.
+    expect(disputes[0].rental.paid).toBe(900);
+    expect(disputes[0].resolvedBy).toBeNull();
     expect(prismaMock.dispute.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { status: "OPEN" }, orderBy: { createdAt: "asc" } }),
     );
   });
 
   it("lists the latest decided disputes on request", async () => {
-    prismaMock.dispute.findMany.mockResolvedValue([]);
-    await GET(makeRequest("/api/v1/admin/disputes", { searchParams: { status: "RESOLVED" } }));
+    prismaMock.dispute.findMany.mockResolvedValue([
+      { ...row, status: "RESOLVED", resolvedById: "admin_2" },
+    ]);
+    prismaMock.endUser.findMany.mockResolvedValue([{ id: "admin_2", fullName: "Hanna" }]);
+    const res = await GET(
+      makeRequest("/api/v1/admin/disputes", { searchParams: { status: "RESOLVED" } }),
+    );
+    expect((await res.json()).disputes[0].resolvedBy).toBe("Hanna");
     expect(prismaMock.dispute.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { status: "RESOLVED" }, orderBy: { resolvedAt: "desc" } }),
     );

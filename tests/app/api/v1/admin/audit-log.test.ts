@@ -245,14 +245,49 @@ describe("admin audit log", () => {
   it("lists the newest entries to admins", async () => {
     prismaMock.adminAuditLog.findMany.mockResolvedValue([
       { id: "a1", action: "USER_VERIFY", targetType: "USER", targetId: "u1" },
+      { id: "a2", action: "ITEM_REMOVE", targetType: "ITEM", targetId: "gone" },
     ]);
+    prismaMock.endUser.findMany.mockResolvedValue([{ id: "u1", fullName: "Abebe" }]);
+    prismaMock.item.findMany.mockResolvedValue([]);
 
     const res = await listAudit(makeRequest("/api/v1/admin/audit"));
 
     expect(res.status).toBe(200);
-    expect((await res.json()).entries).toEqual([
-      { id: "a1", action: "USER_VERIFY", targetType: "USER", targetId: "u1" },
-    ]);
+    expect(await res.json()).toEqual({
+      entries: [
+        {
+          id: "a1",
+          action: "USER_VERIFY",
+          targetType: "USER",
+          targetId: "u1",
+          target: { label: "Abebe" },
+        },
+        { id: "a2", action: "ITEM_REMOVE", targetType: "ITEM", targetId: "gone", target: null },
+      ],
+      nextCursor: null,
+    });
+  });
+
+  it("pages the list, newest first whatever the caller asks", async () => {
+    prismaMock.adminAuditLog.findMany.mockResolvedValue(
+      Array.from({ length: 21 }, (_, i) => ({ id: `a${i}`, targetType: "USER", targetId: "u1" })),
+    );
+    prismaMock.endUser.findMany.mockResolvedValue([]);
+
+    const res = await listAudit(
+      makeRequest("/api/v1/admin/audit", { searchParams: { cursor: "a0", sort: "createdAt:asc" } }),
+    );
+
+    const body = await res.json();
+    expect(body.entries).toHaveLength(20);
+    expect(body.nextCursor).toBe("a19");
+    expect(prismaMock.adminAuditLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        take: 21,
+        cursor: { id: "a0" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      }),
+    );
   });
 
   it("refuses the list to non-admins", async () => {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { guardErrorResponse, requireAdmin } from "@/lib/auth-guard";
 import { maskAccountNumber } from "@/lib/settlement/account";
-import { unbatchedLenderMoney } from "@/lib/settlement/send";
+import { unbatchedLenderMoney, weekStart } from "@/lib/settlement/send";
 import { toMoney } from "@/lib/money";
 import { logger } from "@/lib/logger";
 
@@ -78,14 +78,16 @@ export async function GET(req: NextRequest) {
         ...refunds.map((r) => r.rental.ownerId),
       ]),
     ];
-    const [cancellations, lenders] = await Promise.all([
+    const senders = [...refunds, ...payouts].flatMap((row) => row.sentById ?? []);
+    const [cancellations, people] = await Promise.all([
       cancellationCounts(lenderIds),
       prisma.endUser.findMany({
-        where: { id: { in: unbatched.map((l) => l.lenderId) } },
+        where: { id: { in: [...unbatched.map((l) => l.lenderId), ...senders] } },
         select: person.select,
       }),
     ]);
-    const lenderById = new Map(lenders.map((l) => [l.id, l]));
+    const personById = new Map(people.map((p) => [p.id, p]));
+    const sentBy = (id: string | null) => (id && personById.get(id)?.fullName) || null;
     const reveal = !admin.isDemoAdmin;
 
     return NextResponse.json(
@@ -94,6 +96,7 @@ export async function GET(req: NextRequest) {
           const meta = (payment.metadata ?? {}) as Record<string, unknown>;
           return {
             ...refund,
+            sentBy: sentBy(refund.sentById),
             amount: toMoney(refund.amount),
             rental: { id: rental.id, itemName: rental.item.name },
             borrower: rental.renter,
@@ -107,6 +110,7 @@ export async function GET(req: NextRequest) {
         }),
         payouts: payouts.map(({ lender: { payoutAccount, ...lender }, _count, ...payout }) => ({
           ...payout,
+          sentBy: sentBy(payout.sentById),
           amount: toMoney(payout.amount),
           rentals: _count.lines,
           lender: { ...lender, cancellations: cancellations.get(lender.id) ?? 0 },
@@ -121,13 +125,15 @@ export async function GET(req: NextRequest) {
         })),
         unbatched: unbatched.map((l) => ({
           lenderId: l.lenderId,
-          fullName: lenderById.get(l.lenderId)?.fullName ?? "Unknown user",
-          email: lenderById.get(l.lenderId)?.email ?? null,
+          fullName: personById.get(l.lenderId)?.fullName ?? "Unknown user",
+          email: personById.get(l.lenderId)?.email ?? null,
           amount: l.amount,
           rentals: l.rentals.length,
           hasAccount: l.hasAccount,
           cancellations: cancellations.get(l.lenderId) ?? 0,
         })),
+        /** The Monday a batch built now belongs to (F6). */
+        batchWeek: weekStart(new Date()),
       },
       { status: 200 },
     );

@@ -75,6 +75,41 @@ describe("GET /api/admin/users – List Users", () => {
     );
   });
 
+  it("says how each user was verified, in the words the rest of the site uses", async () => {
+    (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
+    const row = { ...mockUsers[0], verifiedAt: null, verificationRevokedAt: null };
+    (mockedFindMany as any).mockResolvedValue([
+      {
+        ...row,
+        verificationMethod: "FAYDA",
+        identityVerification: { environment: "sandbox" },
+      },
+      {
+        ...row,
+        isIdVerified: false,
+        verificationMethod: "NONE",
+        verificationRevokedAt: new Date("2026-12-01"),
+        identityVerification: null,
+      },
+    ]);
+
+    const res = await GET(new NextRequest("http://localhost:3000/api/admin/users"));
+    const { users } = await res.json();
+
+    expect(users[0].verification).toEqual({
+      label: "Verified (Fayda sandbox)",
+      method: "FAYDA",
+      revoked: false,
+    });
+    expect(users[1].verification).toEqual({
+      label: "Verification removed by an admin",
+      method: "NONE",
+      revoked: true,
+    });
+    // The Fayda record itself stays on the server.
+    expect(users[0].identityVerification).toBeUndefined();
+  });
+
   it("should apply search filter", async () => {
     (requireAdmin as any).mockResolvedValue({ id: "admin-1", role: "ADMIN" });
     (mockedFindMany as any).mockResolvedValue([mockUsers[0]]);

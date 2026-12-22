@@ -130,6 +130,12 @@ describe("admin platform items list", () => {
     });
   });
 
+  it("counts the rentals a removal would not stop", async () => {
+    prismaMock.item.findMany.mockResolvedValue([{ id: "i1", _count: { rentals: 2 } }]);
+    const body = await (await listItems(makeRequest("/api/v1/admin/items"))).json();
+    expect(body.items).toEqual([{ id: "i1", openRentals: 2 }]);
+  });
+
   it("searches by name and sorts oldest first on request", async () => {
     prismaMock.item.findMany.mockResolvedValue([]);
     await listItems(

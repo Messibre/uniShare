@@ -5,6 +5,7 @@
 
 import prisma from "@/lib/prisma";
 import type { Prisma, RefundReason } from "@/lib/generated/prisma";
+import { COMMISSION_BASIS_POINTS } from "@/lib/commission";
 import { balancesOf, ledgerKey, recordEntries, type LedgerEntryInput } from "@/lib/ledger";
 import { addMoney, percentOf, toMoney, type Money } from "@/lib/money";
 import { isReadyForCompletion } from "@/lib/rentals/transitions";
@@ -13,7 +14,7 @@ import { transitionRental } from "@/lib/rentals/write";
 type Tx = Prisma.TransactionClient;
 
 /** The platform's commission on a lender's rent, in basis points (F2). */
-export const COMMISSION_BASIS_POINTS = 1000;
+export { COMMISSION_BASIS_POINTS };
 
 /**
  * Puts a refund in the admin "money to send" queue. One per payment: a

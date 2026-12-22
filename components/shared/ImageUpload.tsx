@@ -11,12 +11,18 @@ const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 interface ImageUploadProps {
   value?: string;
   onChange: (url: string) => void;
+  /** A form that saved during an upload would lose the photo. */
+  onUploadingChange?: (uploading: boolean) => void;
   disabled?: boolean;
 }
 
-export function ImageUpload({ value, onChange, disabled }: ImageUploadProps) {
+export function ImageUpload({ value, onChange, onUploadingChange, disabled }: ImageUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [isUploading, setUploading] = useState(false);
+  const setIsUploading = (uploading: boolean) => {
+    setUploading(uploading);
+    onUploadingChange?.(uploading);
+  };
 
   const handleFile = async (file: File) => {
     if (!ACCEPTED_TYPES.includes(file.type)) {

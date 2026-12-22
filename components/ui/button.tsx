@@ -23,7 +23,7 @@ const buttonVariants = cva(
           "text-on-surface hover:bg-surface-container-high aria-expanded:bg-surface-container-high",
         destructive:
           "border-error/40 bg-surface-container-lowest text-error hover:border-error hover:bg-error/8",
-        link: "h-auto px-0 text-primary underline-offset-4 hover:underline",
+        link: "h-auto px-0 text-primary underline decoration-current/40 underline-offset-4 hover:decoration-current",
       },
       size: {
         default: "h-11 gap-2 px-4",

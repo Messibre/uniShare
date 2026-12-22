@@ -112,7 +112,8 @@ export const updateItemSchema = z.object({
   category: z.string().optional(),
   pricePerDay: amountSchema.positive().optional(),
   deposit: amountSchema.nonnegative("Deposit cannot be negative").optional(),
-  imageUrl: optionalImageUrlSchema,
+  // null removes the photo.
+  imageUrl: optionalImageUrlSchema.nullable(),
   campusId: campusIdSchema.optional(),
   meetingPoint: meetingPointSchema.optional(),
   // REMOVED is admin-only (DELETE /admin/items/[id]).

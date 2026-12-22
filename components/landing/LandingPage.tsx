@@ -8,7 +8,7 @@ import { Navbar } from "@/components/shared/Navbar";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CAMPUSES, campusName } from "@/lib/campuses";
+import { CAMPUSES, campusShortName } from "@/lib/campuses";
 import { getCampusCounts, getLandingItems, orNull } from "@/lib/landing";
 import { formatMoney } from "@/lib/money";
 import { ROUTES } from "@/lib/utils/constants";
@@ -151,7 +151,7 @@ async function Listed() {
               {item.name}
             </span>
             <span className="mt-0.5 block text-body-sm text-on-surface-variant">
-              {campusName(item.campusId)}
+              {campusShortName(item.campusId)}
             </span>
             <span className="mt-1 block text-body-sm tabular">
               <span className="font-semibold">{formatMoney(item.pricePerDay)}</span> a day

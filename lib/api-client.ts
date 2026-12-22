@@ -111,9 +111,10 @@ export async function apiClient<T = any>(
       : { message: response.statusText || "Unknown error" };
   }
 
-  // On a full page load this is the first call. If the short access token ran
-  // out but the person was signed in, refresh instead of showing them as signed
-  // out. A failed refresh stays quiet: it only means there is no session.
+  // /auth/me is the first call of a page load, and it saves the profile. If the
+  // short access token ran out but the person was signed in, refresh instead of
+  // showing them as signed out or losing what they typed. A failed refresh stays
+  // quiet: it only means there is no session.
   if (
     response.status === 401 &&
     path === "/auth/me" &&

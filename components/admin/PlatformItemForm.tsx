@@ -168,8 +168,7 @@ export function PlatformItemForm({
 
         <FormField id="platform-campusId" label="Pickup campus" error={errors.campusId}>
           {(control) => (
-            // CampusSelect takes only an id, so its error is announced, not tied to it.
-            <CampusSelect id={control.id} value={form.campusId} onChange={set("campusId")} />
+            <CampusSelect {...control} value={form.campusId} onChange={set("campusId")} />
           )}
         </FormField>
 

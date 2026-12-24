@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import * as Sentry from "@sentry/nextjs";
+import { loadSentry } from "@/lib/sentry-lazy";
 
 // This replaces the whole document, so the app's styles and fonts may be the
 // part that failed. Everything it needs is written here.
@@ -34,7 +34,9 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error("Global error:", error);
-    Sentry.captureException(error);
+    loadSentry()
+      .then((sentry) => sentry.captureException(error))
+      .catch(() => {});
   }, [error]);
 
   return (

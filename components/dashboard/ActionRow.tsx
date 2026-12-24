@@ -37,6 +37,7 @@ export function ActionRow({ row, now, first }: { row: Row; now: number; first: b
       <div className="flex min-w-0 items-center gap-3">
         <span className="size-14 shrink-0 overflow-hidden rounded-md">
           <SafeImage
+            sizes="56px"
             src={rental.item?.imageUrl}
             alt=""
             category={rental.item?.category}

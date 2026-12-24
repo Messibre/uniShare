@@ -1,5 +1,7 @@
 import { Prisma, PrismaClient } from "@/lib/generated/prisma";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { attachDatabasePool } from "@vercel/functions";
+import { Pool } from "pg";
 
 // Money columns are numeric(12,2), which Prisma reads as Decimal. Decimal
 // serializes to a string by default; API responses send amounts as plain
@@ -16,15 +18,40 @@ decimalPrototype.toJSON = function toJSON(this: Prisma.Decimal) {
 
 const globalForPrisma = global as unknown as { prisma: PrismaClient };
 
-const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL!,
-});
-export const prisma =
-  globalForPrisma.prisma ||
-  new PrismaClient({
-    adapter,
-    log: ["query", "info", "warn", "error"], // logs all queries in dev (helps debugging)
+/**
+ * How many connections one server may open. The production database refuses a
+ * second one from the same server, so queries that start together have to share
+ * one and take turns. Raise it with DATABASE_POOL_MAX when the database, or a
+ * pooler in front of it, allows more.
+ */
+export function poolMax(value = process.env.DATABASE_POOL_MAX) {
+  const max = Number(value);
+  return Number.isInteger(max) && max > 0 ? max : 1;
+}
+
+function createClient() {
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL!,
+    max: poolMax(),
+    idleTimeoutMillis: 5_000,
+    // Also how long a query waits for its turn.
+    connectionTimeoutMillis: 10_000,
   });
+  // Vercel pauses a server between requests. Without this, a paused one keeps
+  // its idle connection open and the next server finds none left.
+  attachDatabasePool(pool);
+  return new PrismaClient({
+    adapter: new PrismaPg(pool),
+    // A transaction waits for the shared connection like any other query.
+    transactionOptions: { maxWait: 10_000 },
+    log:
+      process.env.NODE_ENV === "development"
+        ? ["query", "info", "warn", "error"]
+        : ["warn", "error"],
+  });
+}
+
+export const prisma = globalForPrisma.prisma || createClient();
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 

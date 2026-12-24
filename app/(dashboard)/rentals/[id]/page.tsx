@@ -99,6 +99,7 @@ function RentalView({
           <span className="flex items-center gap-3">
             <span className="size-14 shrink-0 overflow-hidden rounded-xl border border-outline">
               <SafeImage
+                sizes="56px"
                 src={rental.item?.imageUrl}
                 alt=""
                 category={rental.item?.category}

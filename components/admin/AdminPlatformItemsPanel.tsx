@@ -137,6 +137,7 @@ function PlatformItems({ readOnly, onAdd }: { readOnly: boolean; onAdd: () => vo
                   <div className="flex items-center gap-3">
                     <span className="size-12 shrink-0 overflow-hidden rounded-md border border-outline">
                       <SafeImage
+                        sizes="56px"
                         src={itemImageUrl(item)}
                         alt=""
                         category={item.category}

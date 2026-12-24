@@ -29,6 +29,7 @@ export function Listings({ items }: { items: ItemsPage["items"] }) {
             <li key={item.id} className="group relative flex items-center gap-3 py-3">
               <span className="size-13 shrink-0 overflow-hidden rounded-md">
                 <SafeImage
+                  sizes="56px"
                   src={item.imageUrl}
                   alt=""
                   category={item.category}

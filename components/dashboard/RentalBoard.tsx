@@ -69,6 +69,7 @@ function BoardRow({ row, first, today }: { row: Row; first: string; today: numbe
       <div className="flex items-center gap-3 pt-3 md:w-72 md:shrink-0 md:pt-0 md:pr-5">
         <span className="size-13 shrink-0 overflow-hidden rounded-md">
           <SafeImage
+            sizes="56px"
             src={rental.item?.imageUrl}
             alt=""
             category={rental.item?.category}

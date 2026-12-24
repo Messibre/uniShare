@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ItemCategory } from "@/lib/utils/constants";
+import { photoSrcSet } from "@/lib/image-url";
 import { cn } from "@/lib/utils";
 
 const CATEGORY_ICONS: Record<ItemCategory, LucideIcon> = {
@@ -57,6 +58,8 @@ type SafeImageProps = Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src" | "a
   /** Picks the drawing shown when there is no photo or it fails to load. */
   category?: string | null;
   fallbackClassName?: string;
+  /** How wide it is drawn, so a phone never loads a photo made for a desktop. */
+  sizes: string;
 };
 
 export function SafeImage({
@@ -68,17 +71,23 @@ export function SafeImage({
   loading = "lazy",
   ...props
 }: SafeImageProps) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  // First the resized copies can fail, then the original.
+  const [failed, setFailed] = useState<{ src: string; original: boolean } | null>(null);
+  const srcSet = src && failed?.src !== src ? photoSrcSet(src) : undefined;
+  const onFail = useCallback(
+    () => src && setFailed({ src, original: !srcSet }),
+    [src, srcSet],
+  );
 
   // A photo can fail before React attaches onError, so check it on mount too.
   const checkLoaded = useCallback(
     (img: HTMLImageElement | null) => {
-      if (img?.complete && img.naturalWidth === 0 && img.currentSrc) setFailedSrc(src ?? null);
+      if (img?.complete && img.naturalWidth === 0 && img.currentSrc) onFail();
     },
-    [src],
+    [onFail],
   );
 
-  if (!src || failedSrc === src) {
+  if (!src || (failed?.src === src && failed.original)) {
     return (
       <GearPlaceholder category={category} label={alt || undefined} className={fallbackClassName} />
     );
@@ -89,10 +98,11 @@ export function SafeImage({
     <img
       ref={checkLoaded}
       src={src}
+      srcSet={srcSet}
       alt={alt}
       loading={loading}
       className={className}
-      onError={() => setFailedSrc(src)}
+      onError={onFail}
       {...props}
     />
   );

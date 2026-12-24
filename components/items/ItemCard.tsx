@@ -24,6 +24,7 @@ export function ItemFace({ item, eager }: { item: ListedItem; eager?: boolean })
     <>
       <div className="relative aspect-square overflow-hidden rounded-xl bg-surface-container">
         <SafeImage
+          sizes="(min-width: 80rem) 300px, (min-width: 64rem) 24vw, (min-width: 48rem) 32vw, 48vw"
           src={itemImageUrl(item)}
           alt=""
           category={item.category}

@@ -78,6 +78,8 @@ export function ItemPage() {
         <div className="min-w-0 lg:row-span-3">
           <div className="relative aspect-4/3 overflow-hidden rounded-xl bg-surface-container">
             <SafeImage
+              sizes="(min-width: 80rem) 800px, (min-width: 64rem) 62vw, 100vw"
+              fetchPriority="high"
               src={itemImageUrl(item)}
               alt={item.name}
               category={item.category}

@@ -17,27 +17,24 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 
 ## Landing page
 
-`components/landing/LandingPage.tsx`, `components/landing/GearBoard.tsx` (the board and its six steps) and `app/page.tsx`. The board is captioned "An example week" and the receipt "Example". Both read their numbers from `components/landing/example.ts`; test: `tests/components/landing/example.test.ts`.
+`components/landing/LandingPage.tsx`, `components/landing/GearBoard.tsx` (the board and its four steps) and `app/page.tsx`. The hero picture is captioned "Example". The hero, the board and the amounts under "What 3 days with the camera cost" read their numbers from `components/landing/example.ts`; test: `tests/components/landing/example.test.ts`.
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
 | L1 | Gear rental "on campuses in Addis Ababa", and the list of campuses | hero, "You meet at a campus" | yes | The list is `lib/campuses.ts`, all in Addis Ababa. Counts are published listings without generated ones (`lib/landing.ts`). | Rewritten in the redesign. |
-| L2 | Cameras, calculators, furniture, event kit | hero, `app/page.tsx` | yes | Categories in `lib/utils/constants.ts`. | None. |
+| L2 | Cameras, calculators, event kit (and furniture in `app/page.tsx`) | hero, `app/page.tsx` | yes | Categories in `lib/utils/constants.ts`. | None. |
 | L3 | Browse without an account | `app/page.tsx`, "Who can rent or list?" | yes | `/items` and `/items/[id]` are public (`proxy.ts`). Test: `tests/lib/proxy-pages.test.ts`. | None. |
 | L4 | "Listed right now" | listings | yes | Published rows from the database, cached for minutes. Demo rows keep the "Demo listing" tag; generated rows never show (`lib/landing.ts`). | New. |
 | L5 | Asking costs nothing. The owner has 24 hours to answer. No answer ends the request. | steps 1 and 2, questions | yes | B1, B2. `REQUEST_RESPONSE_MS` in `lib/rentals/transitions.ts`. | New. |
-| L6 | A yes holds the days. The renter has 10 hours to pay, or until the first day if sooner. | steps 2 and 3 | yes | B3. `HOLD_MS` and `holdExpiry` in `lib/rentals/transitions.ts`. | New. |
-| L7 | Rent and deposit are paid together through Chapa | step 3, receipt | yes | F1. `lib/chapa.ts`, `app/api/v1/payments/initialize/route.ts`. | None. |
-| L8 | Phone numbers are shown after payment. The owner hands the item over. | step 4, "You meet at a campus" | yes | H1, H3. | New. |
+| L6 | The renter has up to 10 hours to pay after a yes. | step 2 | yes | B3. `HOLD_MS` and `holdExpiry` in `lib/rentals/transitions.ts`. | New. |
+| L7 | Rent and deposit are paid together through Chapa | step 2, amounts | yes | F1. `lib/chapa.ts`, `app/api/v1/payments/initialize/route.ts`. | None. |
+| L8 | Phone numbers are shown after payment. The owner hands the item over. | step 3, "You meet at a campus" | yes | H1, H3. | New. |
 | L9 | Every listing names its campus and a meeting point | "You meet at a campus" | yes | H2. Required in `lib/validations.ts`. | None. |
-| L10 | The return day isn't charged | step 5 | yes | B6. | New. |
-| L11 | Both confirm the item is fine and the full deposit goes back. Otherwise an admin decides. | step 6, questions | yes | H5. `lib/settlement/settle.ts`. | New. |
-| L12 | UniShare takes 10% of the rent, never of the deposit | receipt | yes | F2. `COMMISSION_BASIS_POINTS` in `lib/settlement/settle.ts`. | New. |
-| L13 | Refunds and owner payouts are sent by hand for now | receipt | yes | F5. Admin "money to send" queue. | New. |
+| L11 | Both confirm the item is fine and the full deposit goes back. Otherwise an admin decides. | step 4, amounts, questions | yes | H5. `lib/settlement/settle.ts`. | New. |
+| L12 | UniShare takes 10% of the rent, never of the deposit | amounts | yes | F2. `COMMISSION_BASIS_POINTS` in `lib/settlement/settle.ts`. | New. |
+| L13 | Refunds and owner payouts are sent by hand for now | under the amounts | yes | F5. Admin "money to send" queue. | New. |
 | L14 | Cancel before you meet: rent and deposit back in full, whoever cancels | questions | yes | C1. | New. |
-| L15 | No late fee. Reminders, then an admin. | questions | yes | C2. | New. |
 | L16 | An account must be verified first, by Fayda where offered or by an admin | questions | yes | V1, V7. `lib/verification.ts`. | Reworded. |
-| L17 | The first day is tomorrow at the earliest | questions | yes | B6. | New. |
 
 ## About page
 

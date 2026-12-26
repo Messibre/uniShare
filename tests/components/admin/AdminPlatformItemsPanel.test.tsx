@@ -46,13 +46,13 @@ describe("AdminPlatformItemsPanel", () => {
     expect(await screen.findByText("Casio fx-991")).toBeInTheDocument();
     expect(screen.queryByText("Lab coat")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Load more" }));
+    await user.click(screen.getByRole("button", { name: "Show more" }));
 
     expect(await screen.findByText("Lab coat")).toBeInTheDocument();
     expect(screen.getByText("Casio fx-991")).toBeInTheDocument();
     expect(listCalls().at(-1)).toMatchObject({ cursor: "i1" });
     expect(
-      screen.queryByRole("button", { name: "Load more" }),
+      screen.queryByRole("button", { name: "Show more" }),
     ).not.toBeInTheDocument();
   });
 

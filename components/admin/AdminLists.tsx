@@ -30,7 +30,7 @@ export function AdminLists() {
   };
 
   return (
-    <section id={LISTS_ID} aria-label="All records" className="mt-4 scroll-mt-4">
+    <section id={LISTS_ID} aria-label="All records" className="mt-10 scroll-mt-4">
       <Tabs className="flex-col" value={tab} onValueChange={(next) => change(next as AdminTab)}>
         <TabsList>
           {ADMIN_TABS.map((t) => (

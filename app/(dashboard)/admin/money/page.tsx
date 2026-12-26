@@ -9,7 +9,7 @@ export default function AdminMoneyPage() {
     <>
       <PageHeader
         title="Money to send"
-        description="Send each amount by hand first. Then mark it sent here, with the reference of the transfer."
+        description="Send the money first, with telebirr or your bank. Then enter its reference here."
       />
       <AdminMoneyPanel />
     </>

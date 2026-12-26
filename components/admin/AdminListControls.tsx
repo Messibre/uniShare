@@ -233,7 +233,7 @@ export function AdminList<Row>({
               else set({ pages: String(open + 1) });
             }}
           >
-            {query.isFetchingNextPage ? "Loading…" : "Load more"}
+            {query.isFetchingNextPage ? "Loading…" : "Show more"}
           </Button>
           {isFetchNextPageError && (
             <p role="alert" className="text-body-sm text-error">

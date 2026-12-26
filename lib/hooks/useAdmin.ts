@@ -184,13 +184,6 @@ const adminOverviewQuery = {
   staleTime: 5 * 60 * 1000,
 };
 
-export function useAdminStats() {
-  return useQuery({
-    ...adminOverviewQuery,
-    select: (response: AdminStats) => response.stats,
-  });
-}
-
 function useReadOnlyFlag() {
   return useQuery({
     ...adminOverviewQuery,

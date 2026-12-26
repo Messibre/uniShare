@@ -21,9 +21,8 @@ import { LinkButton } from "@/components/rentals/LinkButton";
 import { ApiError } from "@/lib/api-client";
 import { useRental, type Rental } from "@/lib/hooks/useRentals";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { dayKey, daysBetween } from "@/lib/utils/calendar";
 import { ROUTES } from "@/lib/utils/constants";
-import { formatDateTime, formatDay, pluralize } from "@/lib/utils/format";
+import { formatDateTime, formatDay } from "@/lib/utils/format";
 
 const BACK = { href: ROUTES.DASHBOARD, label: "Dashboard" };
 
@@ -89,7 +88,6 @@ function RentalView({
   const now = Math.max(useNow(), loadedAt);
   const turn = rentalTurn(rental, user, now);
   const { answer, others } = splitMoves(rental, user, turn, now);
-  const days = Math.max(1, daysBetween(dayKey(rental.startDate), dayKey(rental.endDate)));
 
   return (
     <>
@@ -126,19 +124,10 @@ function RentalView({
           Days
         </h2>
         <DayTrack rental={rental} stage={turn.stage} now={now} />
-        <dl className="mt-3 grid grid-cols-3 gap-x-4 gap-y-3 text-body-sm sm:flex sm:flex-wrap sm:gap-x-12">
+        <dl className="mt-3 flex flex-wrap gap-x-10 gap-y-3 text-body-sm">
           <Fact term="First day">{formatDay(rental.startDate)}</Fact>
           <Fact term="Return day">{formatDay(rental.endDate)}</Fact>
-          <Fact term="Length">
-            {pluralize(days, "day")}
-          </Fact>
-          {rental.handoverAt && (
-            <Fact wide term="Handed over">{formatDateTime(rental.handoverAt)}</Fact>
-          )}
-          {rental.returnedAt && <Fact wide term="Returned">{formatDateTime(rental.returnedAt)}</Fact>}
-          {rental.rescheduledAt && (
-            <Fact wide term="Days moved">{formatDateTime(rental.rescheduledAt)}</Fact>
-          )}
+          {rental.returnedAt && <Fact term="Returned">{formatDateTime(rental.returnedAt)}</Fact>}
         </dl>
       </section>
 
@@ -156,18 +145,9 @@ function RentalView({
   );
 }
 
-function Fact({
-  term,
-  wide,
-  children,
-}: {
-  term: string;
-  /** Has a time too, so it takes a line of its own on a phone. */
-  wide?: boolean;
-  children: React.ReactNode;
-}) {
+function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   return (
-    <div className={wide ? "max-sm:col-span-3" : undefined}>
+    <div>
       <dt className="text-on-surface-variant">{term}</dt>
       <dd className="font-medium tabular">{children}</dd>
     </div>

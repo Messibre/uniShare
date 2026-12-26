@@ -52,9 +52,8 @@ export function TurnPanel({
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-10">
         <div>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-body-sm text-on-surface-variant">
+          <p className="text-body-sm">
             <StatusLabel label={label} tone={tone} />
-            {turn.turn && <span>{turn.turn}</span>}
           </p>
           <h2
             id="turn"

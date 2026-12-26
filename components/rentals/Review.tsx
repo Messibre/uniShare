@@ -36,6 +36,10 @@ export function Review({ rental, viewer }: { rental: Rental; viewer: Viewer }) {
   const disputes = rental.disputes ?? [];
   if (!rental.returnedAt && disputes.length === 0) return null;
   const names = rentalNames(rental, viewer);
+  // A report made with an answer is already written beside that answer.
+  const told = rental.returnedAt
+    ? [rental.renterConditionNote, rental.ownerConditionNote]
+    : [];
 
   return (
     <section aria-labelledby="review">
@@ -69,9 +73,11 @@ export function Review({ rental, viewer }: { rental: Rental; viewer: Viewer }) {
                 {decision(d, rental, names)} {d.reason}
               </p>
             )}
-            <p className="mt-1 max-w-[64ch] text-on-surface-variant">
-              What was reported: {d.notes}
-            </p>
+            {!told.includes(d.notes) && (
+              <p className="mt-1 max-w-[64ch] text-on-surface-variant">
+                What was reported: {d.notes}
+              </p>
+            )}
             <p className="mt-1 text-label-sm font-normal text-on-surface-variant">
               {formatDateTime(d.resolvedAt ?? d.createdAt)}
             </p>

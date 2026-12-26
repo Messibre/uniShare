@@ -117,7 +117,7 @@ export function ImageUpload({ value, onChange, onUploadingChange, disabled }: Im
         )}
       </Button>
       <p className="text-label-sm text-on-surface-variant">
-        JPG, PNG or WebP, up to 5 MB. It is kept when you save.
+        JPG, PNG or WebP, up to 5 MB.
       </p>
     </div>
   );

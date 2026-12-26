@@ -16,18 +16,6 @@ export default function NotFound() {
         tabIndex={-1}
         className="mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-4 py-16 outline-none lg:px-6"
       >
-        <div aria-hidden="true" className="mb-8 flex h-10 max-w-md border-b border-outline">
-          {Array.from({ length: 7 }, (_, i) => (
-            <span key={i} className="relative flex-1 border-l border-outline last:border-r">
-              {i === 2 && (
-                <span
-                  className="hold absolute inset-y-1.5 left-0 w-[300%]"
-                  data-state="asked"
-                />
-              )}
-            </span>
-          ))}
-        </div>
         <h1 className="text-title">There is no page here</h1>
         <p className="mt-2 max-w-[52ch] text-on-surface-variant">
           The link may be old, or the address may have a typing mistake.

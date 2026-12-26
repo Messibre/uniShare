@@ -51,8 +51,8 @@ export default function Image() {
           lineHeight: 1.05,
         }}
       >
-        <span>Need it for three days?</span>
-        <span>Rent it for three days.</span>
+        <span>Rent gear</span>
+        <span>by the day</span>
       </div>
       <div style={{ display: "flex", position: "relative", height: 150 }}>
         {DAYS.map((day) => (

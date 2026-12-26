@@ -20,7 +20,7 @@ const SECTIONS: LegalSection[] = [
         <li>Your name, email address and phone number.</li>
         <li>Your campus, if you choose one.</li>
         <li>
-          Your password, stored only as a bcrypt hash. That is a scrambled form we cannot read.
+          Your password, scrambled so that we cannot read it.
         </li>
         <li>
           Your listings, item photos, rental requests and payments, and what you write when you
@@ -51,7 +51,7 @@ const SECTIONS: LegalSection[] = [
         <p>We use that identifier so one national ID verifies only one account.</p>
         <p>
           An admin can also verify or unverify an account by hand. The admin must give a reason, and
-          the change is recorded in an audit log.
+          we keep a record of the change.
         </p>
       </>
     ),
@@ -118,8 +118,8 @@ const SECTIONS: LegalSection[] = [
     title: "How we protect it",
     body: (
       <p>
-        The site is served over HTTPS. Your password is hashed with bcrypt and never stored in plain
-        text.
+        Everything between your browser and the site is encrypted, and only a scrambled form of your
+        password is stored.
       </p>
     ),
   },

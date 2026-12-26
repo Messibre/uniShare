@@ -28,12 +28,11 @@ export function LandingPage() {
           className={`${WRAP} grid items-center gap-x-20 gap-y-14 pt-14 pb-24 sm:pt-20 lg:grid-cols-[1.35fr_1fr] lg:pt-24 lg:pb-36`}
         >
           <div>
-            <h1 className="text-display lg:text-[clamp(2.75rem,4.4vw,3.5rem)]">
-              <span className="block text-balance">Need it for three days?</span>{" "}
-              <span className="block text-balance">Rent it for three days.</span>
+            <h1 className="max-w-[12ch] text-display text-balance lg:text-[clamp(2.75rem,4.4vw,3.5rem)]">
+              Rent gear by the day
             </h1>
             <p className="mt-7 max-w-[38ch] text-body-lg text-pretty text-on-surface-variant">
-              Rent cameras, calculators and event kit from people on campuses in Addis Ababa.
+              Cameras, calculators and event kit from people on campuses in Addis Ababa.
             </p>
             <div className="mt-9 flex flex-wrap gap-3">
               <Button size="lg" render={<Link href={ROUTES.ITEMS}>Browse gear</Link>} />
@@ -100,7 +99,7 @@ export function LandingPage() {
           <div className={`${WRAP} ${SPACE} grid gap-x-20 gap-y-10 lg:grid-cols-[1fr_1.6fr]`}>
             <div>
               <h2 id="questions" className="text-title">
-                Before you ask
+                Questions
               </h2>
               <Link href="/terms" className="mt-3 inline-flex min-h-11 items-center text-label-md">
                 Read all the rules

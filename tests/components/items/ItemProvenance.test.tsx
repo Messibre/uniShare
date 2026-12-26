@@ -31,7 +31,7 @@ describe("GeneratedItemNotice", () => {
   it("explains a generated item", () => {
     render(<GeneratedItemNotice item={{ isSynthetic: true }} />);
     expect(screen.getByRole("note")).toHaveTextContent(
-      "This item was generated to test database speed.",
+      "This is a generated test item.",
     );
   });
 

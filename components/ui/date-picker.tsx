@@ -137,6 +137,9 @@ export function DatePicker(props: Props) {
   // The roving tab stop: one day in the shown month can always take focus.
   const tabStop = focused.slice(0, 7) === month.slice(0, 7) ? focused : month;
 
+  // Weeks that are over have nothing to pick, so the month starts at this one.
+  const weeks = monthGrid(month).filter((week) => week.some((key) => key && key >= min));
+
   return (
     <div className={cn("w-full max-w-sm select-none", className)}>
       <div className="mb-1 flex items-center justify-between">
@@ -188,7 +191,7 @@ export function DatePicker(props: Props) {
           </tr>
         </thead>
         <tbody>
-          {monthGrid(month).map((week, w) => (
+          {weeks.map((week, w) => (
             <tr key={w}>
               {week.map((key, d) => {
                 if (!key) return <td key={d} />;
@@ -213,7 +216,7 @@ export function DatePicker(props: Props) {
                       onClick={() => pick(key)}
                       onFocus={() => setFocused(key)}
                       className={cn(
-                        "relative flex h-11 w-full items-center justify-center rounded-md border border-transparent text-body-sm tabular transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                        "relative flex h-11 w-full lg:h-9 items-center justify-center rounded-md border border-transparent text-body-sm tabular transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                         enabled
                           ? "text-on-surface hover:bg-surface-container-high"
                           : "cursor-not-allowed text-on-surface-variant/60",

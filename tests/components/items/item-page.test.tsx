@@ -90,7 +90,7 @@ describe("item page", () => {
         "50 ETB",
       );
       expect(screen.getByText("Total").parentElement).toHaveTextContent("650 ETB");
-      expect(screen.getByText("Return day, not charged")).toBeInTheDocument();
+      expect(screen.getByText(/The return day isn't charged/)).toBeInTheDocument();
     });
 
     it("says nothing is paid now, and gives the real time limits", async () => {
@@ -306,7 +306,7 @@ describe("item page", () => {
       signIn();
       show();
       expect(await screen.findByText("Library main entrance")).toBeInTheDocument();
-      expect(screen.getByText("Addis Ababa Science and Technology University")).toBeInTheDocument();
+      expect(screen.getByText(/at Addis Ababa Science and Technology University$/)).toBeInTheDocument();
     });
 
     it("asks a signed-out visitor to sign in to see the meeting point", async () => {

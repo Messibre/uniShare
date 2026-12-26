@@ -10,7 +10,6 @@ export default function CreateItemPage() {
     <>
       <PageHeader
         title="List an item"
-        description="You set the price and the deposit, and you say yes to each rental."
         back={{ href: ROUTES.DASHBOARD, label: "Dashboard" }}
       />
       <CreateListing />

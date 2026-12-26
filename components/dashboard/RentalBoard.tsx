@@ -5,7 +5,7 @@ import { SafeImage } from "@/components/shared/SafeImage";
 import { StatusLabel } from "@/components/shared/StatusLabel";
 import { rentalStatus } from "@/lib/rentals/labels";
 import { addDays, dayKey, daysBetween, todayKey } from "@/lib/utils/calendar";
-import { formatDateRange, formatDay } from "@/lib/utils/format";
+import { formatDateRange } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { otherName, type Row } from "./needs";
 
@@ -28,7 +28,7 @@ export function RentalBoard({
   return (
     <div>
       <div className="flex" aria-hidden="true">
-        <div className="hidden w-72 shrink-0 md:block" />
+        <div className="hidden w-80 shrink-0 md:block lg:w-96" />
         <div className="relative h-7 flex-1 overflow-x-clip">
           <DayNames first={first} length={LENGTH} today={today} />
           <TodayLine at={today} length={LENGTH} />
@@ -66,7 +66,7 @@ function BoardRow({ row, first, today }: { row: Row; first: string; today: numbe
 
   return (
     <li className="group relative border-t border-outline md:flex md:h-21 md:items-center">
-      <div className="flex items-center gap-3 pt-3 md:w-72 md:shrink-0 md:pt-0 md:pr-5">
+      <div className="flex items-center gap-3 pt-3 md:w-80 md:shrink-0 lg:w-96 md:pt-0 md:pr-5">
         <span className="size-13 shrink-0 overflow-hidden rounded-md">
           <SafeImage
             sizes="56px"
@@ -90,7 +90,14 @@ function BoardRow({ row, first, today }: { row: Row; first: string; today: numbe
           <StatusLabel label={label} tone={tone} className="text-label-sm" />
         </div>
       </div>
-      <div aria-hidden="true" className="relative my-2 h-9 min-w-0 flex-1 overflow-x-clip md:my-0 md:h-full">
+      <div
+        aria-hidden="true"
+        className={cn(
+          "relative my-2 h-9 min-w-0 flex-1 overflow-x-clip md:my-0 md:h-full",
+          // Outside these two weeks there is no bar, and the dates say when.
+          !part && !showLate && "max-md:h-1",
+        )}
+      >
         <span className="absolute inset-0 flex max-md:hidden">
           {Array.from({ length: LENGTH }, (_, i) => (
             <span key={i} className="flex-1 border-l border-outline last:border-r" />
@@ -124,21 +131,9 @@ function BoardRow({ row, first, today }: { row: Row; first: string; today: numbe
             />
           </span>
         )}
-        {!part && !showLate && (
-          <span
-            className={cn(
-              "absolute inset-y-0 flex items-center text-label-sm font-normal text-on-surface-variant",
-              end > 0 && "right-2",
-            )}
-            // What ended before the board starts is told beside today's line.
-            style={end > 0 ? undefined : { left: percent(today), paddingLeft: 6 }}
-          >
-            <span className="bg-surface px-1.5">
-              {end > 0 ? `Starts ${formatDay(rental.startDate)}` : `Ended ${formatDay(rental.endDate)}`}
-            </span>
-          </span>
-        )}
-        <TodayLine at={today} length={LENGTH} flag={false} />
+        <span className={cn(!part && !showLate && "max-md:hidden")}>
+          <TodayLine at={today} length={LENGTH} flag={false} />
+        </span>
       </div>
     </li>
   );

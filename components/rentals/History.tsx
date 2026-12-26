@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import type { Rental, StatusLog } from "@/lib/hooks/useRentals";
 import { formatDate, formatDateTime } from "@/lib/utils/format";
 import { rentalNames } from "./names";
@@ -52,9 +54,12 @@ function noteOf({ note }: StatusLog) {
     .replace(/\bthe lender\b/g, "the owner");
 }
 
-/** Everything that happened, newest first, with who did it. */
+const SHOWN = 3;
+
+/** What happened, newest first, with who did it. The latest few, and the rest on request. */
 export function History({ rental, viewer }: { rental: Rental; viewer: Viewer }) {
   const logs = [...(rental.statusLogs ?? [])].reverse();
+  const [all, setAll] = useState(false);
   const names = rentalNames(rental, viewer);
   const who = (id?: string | null) =>
     !id
@@ -72,7 +77,7 @@ export function History({ rental, viewer }: { rental: Rental; viewer: Viewer }) 
         <p className="mt-3 text-body-sm text-on-surface-variant">Nothing has happened yet.</p>
       ) : (
         <ol className="mt-3 border-y border-outline">
-          {logs.map((log) => {
+          {(all ? logs : logs.slice(0, SHOWN)).map((log) => {
             const by = who(log.actorId);
             const note = noteOf(log);
             return (
@@ -98,6 +103,11 @@ export function History({ rental, viewer }: { rental: Rental; viewer: Viewer }) 
             );
           })}
         </ol>
+      )}
+      {logs.length > SHOWN && !all && (
+        <Button variant="outline" className="mt-4" onClick={() => setAll(true)}>
+          Show all {logs.length}
+        </Button>
       )}
     </section>
   );

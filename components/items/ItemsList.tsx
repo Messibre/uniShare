@@ -78,7 +78,7 @@ export function ItemsList({
   };
   const clearAll = () => apply({ search: "", category: "", campus: "" });
 
-  // After "Load more", focus moves to the first new item, where the button was.
+  // After "Show more items", focus moves to the first new item, where the button was.
   const list = useRef<HTMLUListElement>(null);
   const focusFrom = useRef<number | null>(null);
   useEffect(() => {
@@ -154,35 +154,34 @@ export function ItemsList({
         </ul>
       )}
 
-      {items.length > 0 && (
-        <div className="mt-10 flex flex-col items-start gap-3 border-t border-outline pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <p role="status" className="text-body-sm tabular text-on-surface-variant">
-            {isFetchNextPageError
-              ? "The next items didn't load. Check your connection, then try again."
-              : hasNextPage
-                ? `Showing ${items.length} of ${totalLabel}`
-                : "That is everything"}
-          </p>
-          {hasNextPage && (
-            <Button
-              variant="outline"
-              focusableWhenDisabled
-              disabled={isFetchingNextPage}
-              onClick={() => {
-                focusFrom.current = items.length;
-                fetchNextPage();
-              }}
-              className="max-sm:w-full"
-            >
-              {isFetchingNextPage
-                ? "Loading more…"
-                : isFetchNextPageError
-                  ? "Try again"
-                  : "Load more"}
-            </Button>
+      {(hasNextPage || isFetchNextPageError) && items.length > 0 && (
+        <div className="mt-10 flex flex-col items-center gap-3">
+          {isFetchNextPageError && (
+            <p role="alert" className="text-body-sm text-on-surface-variant">
+              The next items didn&apos;t load. Check your connection, then try again.
+            </p>
           )}
+          <Button
+            variant="outline"
+            focusableWhenDisabled
+            disabled={isFetchingNextPage}
+            onClick={() => {
+              focusFrom.current = items.length;
+              fetchNextPage();
+            }}
+            className="max-sm:w-full"
+          >
+            {isFetchingNextPage
+              ? "Loading more…"
+              : isFetchNextPageError
+                ? "Try again"
+                : "Show more items"}
+          </Button>
         </div>
       )}
+      <p role="status" className="sr-only">
+        {items.length > PAGE_SIZE && `${items.length} items shown`}
+      </p>
     </>
   );
 }

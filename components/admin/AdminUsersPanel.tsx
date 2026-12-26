@@ -44,7 +44,8 @@ type Ask = { kind: "verify" | "delete"; user: AdminUser };
 
 function Verification({ user }: { user: AdminUser }) {
   const label = user.verification?.label ?? (user.isIdVerified ? "Verified" : "Not verified");
-  return <StatusLabel label={label} tone={user.isIdVerified ? "good" : "closed"} />;
+  // Verified is the normal state, so only the other one is marked.
+  return user.isIdVerified ? label : <StatusLabel label={label} tone="waiting" />;
 }
 
 export function AdminUsersPanel({ readOnly = false }: { readOnly?: boolean }) {

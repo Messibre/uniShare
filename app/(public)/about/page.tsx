@@ -61,30 +61,21 @@ const MISSING = [
 export default function AboutPage() {
   return (
     <>
-      <section className={`${WRAP} pt-10 pb-14 sm:pt-14 lg:pb-20`}>
-        <h1 className="max-w-[16ch] text-display text-balance">
-          How strangers can rent to each other
-        </h1>
-        <div className="mt-6 grid max-w-4xl gap-x-12 gap-y-4 text-body-lg text-pretty text-on-surface-variant md:grid-cols-2">
-          <p className="text-body-lg">
-            UniShare is a rental platform for campuses in Addis Ababa. People there rent gear to each
-            other by the day, and UniShare lists some items of its own.
-          </p>
-          <p className="text-body-lg">
-            Giving your camera to someone you just met is a risk. So is paying them first. A few
-            plain rules make it fair for both.
-          </p>
-        </div>
+      <section className={`${WRAP} py-10 lg:py-14`}>
+        <h1 className="text-title">How UniShare works</h1>
+        <p className="mt-3 max-w-[60ch] text-body-lg text-pretty text-on-surface-variant">
+          People on campuses in Addis Ababa rent gear to each other by the day. UniShare lists some
+          items of its own.
+        </p>
       </section>
 
       <section aria-labelledby="limits" className="border-t border-outline">
-        <div className={`${WRAP} py-14 lg:py-20`}>
-          <h2 id="limits" className="text-title">
-            Four answers, four time limits
+        <div className={`${WRAP} py-12 lg:py-14`}>
+          <h2 id="limits" className="text-h2">
+            Time limits
           </h2>
           <p className="mt-3 max-w-[56ch] text-pretty text-on-surface-variant">
-            A rental needs an answer from someone at four moments. If none comes, you already know what
-            happens next.
+            Four times in a rental, somebody has to answer.
           </p>
           <div className="mt-8 lg:mt-12">
             <TimeLimits />
@@ -96,16 +87,16 @@ export default function AboutPage() {
         aria-label="What UniShare does and does not do"
         className="border-t border-outline bg-surface-container-low"
       >
-        <div className={`${WRAP} grid gap-x-16 gap-y-12 py-14 md:grid-cols-2 lg:py-20`}>
+        <div className={`${WRAP} grid gap-x-16 gap-y-12 py-12 md:grid-cols-2 lg:py-14`}>
           <Lines title="What UniShare does" lines={DOES} />
           <Lines title="What it does not do" lines={DOES_NOT} />
         </div>
       </section>
 
       <section aria-labelledby="missing" className="border-t border-outline">
-        <div className={`${WRAP} grid gap-x-16 gap-y-12 py-14 md:grid-cols-2 lg:py-20`}>
+        <div className={`${WRAP} grid gap-x-16 gap-y-12 py-12 md:grid-cols-2 lg:py-14`}>
           <div>
-            <h2 id="missing" className="text-title">
+            <h2 id="missing" className="text-h2">
               Not finished yet
             </h2>
             <ul className="mt-6 space-y-4 text-pretty text-on-surface-variant">
@@ -117,10 +108,10 @@ export default function AboutPage() {
             </ul>
           </div>
           <div>
-            <h2 className="text-title">Ask us, or look around</h2>
+            <h2 className="text-h2">Contact</h2>
             <p className="mt-6 max-w-[44ch] text-pretty text-on-surface-variant">
-              Write to <SupportLink /> with a question or an idea. The{" "}
-              <Link href="/terms">Terms</Link> have every rule in full.
+              Write to <SupportLink /> with a question. The{" "}
+              <Link href="/terms">Terms</Link> have every rule.
             </p>
             <Button className="mt-6" render={<Link href={ROUTES.ITEMS}>Browse gear</Link>} />
           </div>
@@ -133,7 +124,7 @@ export default function AboutPage() {
 function Lines({ title, lines }: { title: string; lines: { title: string; text: string }[] }) {
   return (
     <div>
-      <h2 className="text-title">{title}</h2>
+      <h2 className="text-h2">{title}</h2>
       <dl className="mt-6">
         {lines.map((line) => (
           <div key={line.title} className="border-t border-outline py-4">

@@ -134,17 +134,17 @@ describe("Browse", () => {
       curated: null,
     });
     browse("", { ...page([card("a", "Tent"), card("b", "Lamp")], "cur"), total: 3, curated: 3 });
-    await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show more items" }));
 
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(3));
     expect(screen.getByRole("link", { name: /tripod/i })).toHaveFocus();
-    expect(screen.getByText("That is everything")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show more items" })).not.toBeInTheDocument();
   });
 
   it("keeps the shown items when loading more fails", async () => {
     mockedApiClient.mockRejectedValueOnce(new Error("down"));
     browse("", { ...page([card("a", "Tent")], "cur"), total: 3, curated: 3 });
-    await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show more items" }));
 
     expect(await screen.findByText(/next items didn't load/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Tent" })).toBeInTheDocument();

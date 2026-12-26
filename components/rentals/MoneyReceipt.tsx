@@ -19,7 +19,7 @@ export function MoneyReceipt({
         {receiptOf(rental, turn).map(({ title, lines, note }, i) => (
           <div key={title} className={cn("py-3", i > 0 && "border-t border-dashed border-input")}>
             <h3 className="mb-1 text-label-sm text-on-surface-variant">{title}</h3>
-            <dl className="font-mono text-body-sm tabular">
+            <dl className="text-body-sm tabular">
               {lines.map((line) => (
                 <div
                   key={line.label}

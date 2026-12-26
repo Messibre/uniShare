@@ -135,7 +135,7 @@ function MarkSent({
         document.getElementById(id)?.focus();
       }}
     >
-      <FormField id={id} label="Transfer reference" error={error} hint="From telebirr or the bank, after you send it.">
+      <FormField id={id} label="Transfer reference" error={error}>
         {(control) => (
           <Input
             {...control}
@@ -150,7 +150,7 @@ function MarkSent({
           />
         )}
       </FormField>
-      <Button type="submit" variant="ink" disabled={readOnly} className="max-sm:w-full">
+      <Button type="submit" variant="outline" disabled={readOnly} className="max-sm:w-full">
         Mark sent
       </Button>
     </form>
@@ -313,7 +313,7 @@ function PayoutRow({ payout, readOnly, onSend }: RowProps & { payout: AdminPayou
         <Copyable label="Email" value={lender.email} copy={lender.email} name={`email of ${name}`} />
       </dl>
       <p className="text-body-sm text-on-surface-variant">
-        From {count(payout.rentals, "rental")}, in the batch of {week(payout.periodStart)}.
+        From {count(payout.rentals, "rental")}, for the week of {week(payout.periodStart)}.
         {lender.cancellations > 0 && ` They have cancelled ${count(lender.cancellations, "paid booking")}.`}
       </p>
     </Transfer>
@@ -366,7 +366,7 @@ function Batch({ data, readOnly }: { data: MoneyToSend; readOnly: boolean }) {
         </h2>
       </div>
       <p className="mt-3 max-w-[65ch] text-body-sm text-on-surface-variant">
-        Once a week, put what owners have earned into one payout each. Then you send the payouts.
+        Make one payout for each owner once a week, then send it.
       </p>
       {data.unbatched.length === 0 ? (
         <p className="mt-3 text-body-sm text-on-surface">Nothing is left out. All earned money is in a payout.</p>
@@ -398,7 +398,7 @@ function Batch({ data, readOnly }: { data: MoneyToSend; readOnly: boolean }) {
               disabled={readOnly || ready.length === 0}
               onClick={() => setAsking(ready)}
             >
-              Build this week&apos;s batch
+              Make this week&apos;s payouts
             </Button>
             {ready.length === 0 && (
               <p className="text-body-sm text-on-surface-variant">
@@ -422,8 +422,8 @@ function Batch({ data, readOnly }: { data: MoneyToSend; readOnly: boolean }) {
               />
             </div>
           ),
-          confirm: "Build the batch",
-          saving: "Building…",
+          confirm: "Make payouts",
+          saving: "Making…",
           onConfirm: async () => {
             const { created } = await build.mutateAsync();
             toast.success(`${count(created, "payout")} added to the list`);
@@ -467,7 +467,7 @@ function Money({
         (owed ? (
           <EmptyState
             title="No money to send"
-            description="Refunds show up here on their own. Payouts show up when you build the weekly batch."
+            description="Refunds show up here on their own. Payouts show up when you make them each week."
           />
         ) : (
           <EmptyState title="Nothing sent yet" description="Transfers you mark sent are kept here." />
@@ -515,8 +515,8 @@ export function AdminMoneyPanel() {
           title: `Did you send ${formatMoney(amount)} to ${name}?`,
           description:
             kind === "refunds"
-              ? `This goes in the ledger and can't be undone. ${name} gets an email that the refund is sent.`
-              : "This goes in the ledger and can't be undone.",
+              ? `You can't undo this. ${name} gets an email that the refund is sent.`
+              : "You can't undo this.",
           children: (
             <Receipt
               lines={[

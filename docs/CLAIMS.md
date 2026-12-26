@@ -47,7 +47,7 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 | A3 | Rent and deposit stay with UniShare until the item is back | "What UniShare does" | yes | F1. `lib/settlement/settle.ts`. | New. |
 | A4 | An admin decides when two sides disagree, and answers for UniShare's own items | "What UniShare does" | yes | `lib/rentals/outcomes.ts`, `actorFor` in `lib/rentals/transitions.ts`. | New. |
 | A5 | No refund for unused days. No added days. | "What it does not do", "Not finished yet" | yes | C3, M6. There is no code path for either. | New. |
-| A6 | Contact address | "Ask us" | no | `SUPPORT_EMAIL` in `lib/site.ts`. Nothing in the repo shows that mailbox exists. | The owner must set it to a mailbox they read. |
+| A6 | Contact address | "Contact" | no | `SUPPORT_EMAIL` in `lib/site.ts`. Nothing in the repo shows that mailbox exists. | The owner must set it to a mailbox they read. |
 | A7 | Refunds and weekly payouts are sent by hand. Fayda is in a test phase with a sandbox badge. | "Not finished yet" | yes | F5, F6. `lib/settlement/send.ts`, `lib/verification.ts`. | Rewritten. |
 
 ## Terms
@@ -75,11 +75,11 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
-| P1 | We collect name, email, phone, optional campus, a bcrypt password hash, listings, item photos, rentals, payments, payout account, problem reports and IP addresses | what we collect | yes | `prisma/schema.prisma` (`User`, `PayoutAccount`, `Dispute`), `lib/rate-limit.ts`. | Payout account and reports added in the redesign. |
+| P1 | We collect name, email, phone, optional campus, a scrambled password, listings, item photos, rentals, payments, payout account, problem reports and IP addresses | what we collect | yes | `prisma/schema.prisma` (`User`, `PayoutAccount`, `Dispute`), `lib/rate-limit.ts`. | Payout account and reports added in the redesign. |
 | P2 | Fayda is in a test phase. We store the Fayda subject identifier, the environment and the time. Admins verify by hand with a reason, audited. | `privacy/page.tsx:10` | yes | `IdentityVerification` stores `externalId`, `environment`, `verifiedAt` (`prisma/schema.prisma:262-275`, written in `lib/fayda/flow.ts:150-153`). Reason required and audited (`app/api/v1/admin/users/[id]/verify/route.ts:23-66`). | Fixed (LND-13). Was "verify your identity". |
 | P3 | We email for payments, failed payments, refunds and password resets. We do not sell data. | how we use it | yes | `lib/email.ts`, `app/api/v1/payments/webhook/route.ts`, `lib/settlement/send.ts`. Nothing sells data. | Failed payments added in the redesign. |
 | P4 | Name and email shown to the other side from the first request, phone after payment. Chapa gets name, email and phone. Processors: Chapa, Cloudinary, Resend, Sentry, Upstash, Vercel, Fayda. | who sees it | yes | `sharesPhoneNumbers`, `app/api/v1/payments/initialize/route.ts`, `package.json`, `lib/rate-limit.ts`. The database host is not named: the repo does not say who it is. | Upstash and the Chapa fields added in the redesign. |
-| P5 | Served over HTTPS. Passwords hashed with bcrypt. | `privacy/page.tsx:22` | yes | `lib/bcrypt.ts`, test `tests/lib/bcrypt.test.ts`. HTTPS from Vercel. Cookies are `secure` in production (`lib/auth.ts:48`). | Fixed (LND-13). Was "industry-standard encryption". |
+| P5 | The connection is encrypted. Only a scrambled form of the password is stored. | `privacy/page.tsx:22` | yes | `lib/bcrypt.ts`, test `tests/lib/bcrypt.test.ts`. HTTPS from Vercel. Cookies are `secure` in production (`lib/auth.ts:48`). | Fixed (LND-13). Was "industry-standard encryption". |
 | P6 | Essential cookies only, plus account details kept in the browser. No advertising trackers. | cookies | yes | `lib/auth.ts`, `lib/stores/auth-store.ts`. Vercel Analytics gets addresses without tokens or searches (`lib/analytics-url.ts`). | Browser storage added in the redesign. |
 | P7 | Correct details in the profile. Copy or deletion by email. Deletion also covers the payout account, the Fayda record and listings; rental and payment records stay. | your choices | yes | `PATCH /api/v1/auth/me`, `lib/account-deletion.ts`. Address: see A6. | Reworded in the redesign. |
 
@@ -99,10 +99,10 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
-| I1 | The owner has 24 hours to answer and nothing is paid. You then have 10 hours to pay, or until the first day if that is sooner. | `components/items/Booking.tsx` | yes | B1 to B3. `REQUEST_RESPONSE_MS`, `HOLD_MS`, `holdExpiry` in `lib/rentals/transitions.ts`. | Replaces the 30-minute hold in the redesign. |
+| I1 | The owner has 24 hours to answer and nothing is paid. After a yes you have up to 10 hours to pay. | `components/items/Booking.tsx` | yes | B1 to B3. `REQUEST_RESPONSE_MS`, `HOLD_MS`, `holdExpiry` in `lib/rentals/transitions.ts`. | Replaces the 30-minute hold in the redesign. |
 | I2 | You get the deposit back when both sides confirm the item is fine | `components/items/ItemPanel.tsx` | yes | H5. `lib/settlement/settle.ts`. | Was "Refundable deposit". |
 | I3 | "Listed by" the owner's name | `components/items/ItemPage.tsx` | yes | Owner name from the item query. | None. |
-| I4 | "Generated" and "Demo listing" tags, "generated to test database speed. There is no real one to rent." | `components/items/ItemProvenance.tsx` | yes | Driven by `isSynthetic` and `isDemo`. The page does not offer to rent a generated item; the API still would. | Reworded. |
+| I4 | "Generated" and "Demo listing" tags, "This is a generated test item. There is no real one to rent." | `components/items/ItemProvenance.tsx` | yes | Driven by `isSynthetic` and `isDemo`. The page does not offer to rent a generated item; the API still would. | Reworded. |
 | I5 | You see the owner's phone number after paying | `components/items/Booking.tsx` | yes | H3. `sharesPhoneNumbers`. | New. |
 | I6 | Only people who are signed in see the meeting point | `components/items/ListingForm.tsx` | yes | `GET /api/v1/items/[id]` leaves it out otherwise. | New. |
 | I7 | What an owner earns from 3 days, less UniShare's 10% | `components/items/ListingForm.tsx` | yes | F2. `lib/commission.ts`, the rate the ledger uses. | New. |
@@ -111,7 +111,7 @@ Fixed in LND-13: the fake testimonial, "ID verified" badge and "4.9 average rati
 
 | # | Claim | Where | Backed | Evidence | Change |
 |---|---|---|---|---|---|
-| R1 | You earn the rent of completed rentals, less UniShare's 10%. Our team sends it by hand once a week. | `components/dashboard/EarningsSlip.tsx` | yes | F2, F5, F7. `lib/settlement/settle.ts`. | New. |
+| R1 | Owners get the rent, less UniShare's 10%, sent once a week | `components/dashboard/EarningsSlip.tsx` | yes | F2, F5, F7. `lib/settlement/settle.ts`. | New. |
 | R2 | On a cancellation before the handover you get rent and deposit back. Our team sends refunds by hand. | `components/rentals/moves.ts` | yes | C1. `settleCancellation`. | New. |
 | R3 | There is no late fee | `components/rentals/turn.ts` | yes | C2. No code charges one. | New. |
 | R4 | Admins see how many paid rentals an owner cancelled | `components/rentals/moves.ts` | yes | `GET /api/v1/admin/money`. | New. |

@@ -43,7 +43,7 @@ export function CreateListing() {
       <EmptyState
         className="max-w-2xl"
         title="Verify your account first"
-        description="Only verified accounts can list items. Your profile shows how to get verified. You do it once, then come back here."
+        description="Only verified accounts can list items."
         action={
           <Link href={ROUTES.PROFILE} className={buttonVariants()}>
             Get verified

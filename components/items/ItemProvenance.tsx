@@ -47,7 +47,7 @@ export function GeneratedItemNotice({ item }: { item: Provenance }) {
       role="note"
       className="mb-6 rounded-lg border border-outline bg-surface-container-low px-4 py-3 text-body-sm text-on-surface"
     >
-      This item was generated to test database speed. There is no real one to rent.
+      This is a generated test item. There is no real one to rent.
     </p>
   );
 }

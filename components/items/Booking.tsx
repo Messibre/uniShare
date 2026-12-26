@@ -112,10 +112,10 @@ export function Booking({
 
         <div className="mt-6 border-t border-outline pt-6">
           <h2 id="pick-days">Pick your days</h2>
-          <p role="status" className="mt-1 text-body-sm text-on-surface-variant">
+          <p role="status" className="mt-1 min-h-10 text-body-sm text-on-surface-variant">
             {start && end ? (
               <>
-                {formatDay(start)} to {formatDay(end)}
+                {formatDay(start)} to {formatDay(end)}. The return day isn&apos;t charged.
               </>
             ) : start ? (
               <>
@@ -123,13 +123,13 @@ export function Booking({
                 {mustEndBy ? `, ${formatDay(mustEndBy)} at the latest` : ""}.
               </>
             ) : free ? (
-              "Press the day you pick it up, then the day you bring it back."
+              "Press the first day, then the return day."
             ) : (
               "The days you picked are no longer free. Pick other days."
             )}
           </p>
 
-          <div ref={calendar} className="mt-4 [&_button]:scroll-mb-32">
+          <div ref={calendar} className="mt-2 [&_button]:scroll-mb-32">
             <DatePicker
               mode="range"
               label="Days to rent"
@@ -140,7 +140,12 @@ export function Booking({
               className="max-lg:max-w-md"
             />
           </div>
-          <Legend taken={unavailable.some((range) => dayKey(range.endDate) > min)} />
+          {unavailable.some((range) => dayKey(range.endDate) > min) && (
+            <p className="mt-2 flex items-center gap-2 text-label-sm font-normal text-on-surface-variant">
+              <span aria-hidden="true" className="hatch h-4 w-6 border border-outline" />
+              Already booked
+            </p>
+          )}
         </div>
 
         {cost && (
@@ -160,8 +165,7 @@ export function Booking({
         )}
         {access === "unverified" && (
           <Notice tone="warning" className="mt-6" title="Your account isn't verified yet">
-            Only verified accounts can rent. Your profile shows how to get verified, and you do it
-            once.
+            Only verified accounts can rent.
           </Notice>
         )}
       </section>
@@ -225,46 +229,25 @@ function CostLine({ label, amount }: { label: string; amount: number }) {
   );
 }
 
-function Legend({ taken }: { taken: boolean }) {
-  return (
-    <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-label-sm font-normal text-on-surface-variant">
-      {taken && (
-        <li className="flex items-center gap-2">
-          <span aria-hidden="true" className="hatch h-4 w-6 border border-outline" />
-          Already booked
-        </li>
-      )}
-      <li className="flex items-center gap-2">
-        <span aria-hidden="true" className="h-4 w-6 rounded-sm bg-primary-container" />
-        Your days
-      </li>
-      <li className="flex items-center gap-2">
-        <span aria-hidden="true" className="h-4 w-6 rounded-sm border border-primary-container" />
-        Return day, not charged
-      </li>
-    </ul>
-  );
-}
-
 /** The rules B1 to B3, drawn the way the days are drawn everywhere else. */
 function NextSteps({ platform }: { platform: boolean }) {
   const steps = [
     {
       state: "asked",
-      title: "You ask, and pay nothing",
-      text: `${platform ? "UniShare" : "The owner"} has 24 hours to answer. No answer ends the request.`,
+      title: "You ask for the days",
+      text: `${platform ? "UniShare" : "The owner"} has 24 hours to answer. You pay nothing yet.`,
     },
     {
       state: "held",
-      title: "A yes holds your days",
-      text: "You then have 10 hours to pay, or until the first day if that is sooner.",
+      title: "The days are held for you",
+      text: "After a yes you have up to 10 hours to pay.",
     },
     {
       state: "booked",
-      title: "Paying books them",
+      title: "You pay, and they are booked",
       text: platform
-        ? "You collect the item at the meeting point on the first day."
-        : "You now see the owner's phone number, and meet on the first day.",
+        ? "Collect the item on the first day."
+        : "You see the owner's phone number and meet on the first day.",
     },
   ];
   return (

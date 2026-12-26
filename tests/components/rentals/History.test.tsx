@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { History } from "@/components/rentals/History";
 import type { Rental } from "@/lib/hooks/useRentals";
 
@@ -28,6 +28,9 @@ describe("the rental's history", () => {
       ],
     } as unknown as Rental;
     const { container } = render(<History rental={rental} viewer="RENTER" />);
+    // The latest three, and the rest on request.
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 5" }));
     const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
     expect(rows[0]).toMatch(/Admin decision by an admin.*to the owner\. Worn before/);
     expect(rows[1]).toMatch(/by you.*The item is fine/);

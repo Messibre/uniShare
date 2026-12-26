@@ -114,7 +114,7 @@ describe("Needs-attention queue", () => {
   it("keeps what others must do apart from it", async () => {
     serve(busy);
     renderWithProviders(<AdminPage />);
-    const note = (await screen.findByText("Not waiting for you:")).parentElement!;
+    const note = (await screen.findByText("7 users aren't verified")).closest("ul")!;
     expect(within(note).getByText("3 requests wait for their owners")).toBeInTheDocument();
     expect(within(note).getByText("7 users aren't verified")).toBeInTheDocument();
     expect(within(note).getByText("2 payments failed in the last 24 hours")).toBeInTheDocument();

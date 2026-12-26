@@ -77,13 +77,14 @@ function Contact({ person, shared, over }: { person: Person; shared: boolean; ov
           <CopyButton value={person.phone} label="phone number" />
         </span>
       ) : (
-        <span className="block text-on-surface-variant">
-          {shared
-            ? "No phone number on this account."
-            : over
-              ? "Phone numbers show only while a rental is paid and not cancelled."
+        // Once it is over, a number that never showed isn't worth a word.
+        (shared || !over) && (
+          <span className="block text-on-surface-variant">
+            {shared
+              ? "No phone number on this account."
               : "The phone number shows once the rental is paid."}
-        </span>
+          </span>
+        )
       )}
       <a href={`mailto:${person.email}`} className="block py-2.5 break-all">
         {person.email}

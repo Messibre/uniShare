@@ -75,7 +75,7 @@ describe("whose turn it is", () => {
     const turn = turnAt(stage, viewer);
     expect(turn.stage).toBe(stage);
     expect(turn.viewer).toBe(viewer);
-    const words = `${turn.headline} ${turn.text} ${turn.due?.label ?? ""} ${turn.turn ?? ""}`;
+    const words = `${turn.headline} ${turn.text} ${turn.due?.label ?? ""}`;
     expect(turn.headline).not.toBe("");
     expect(turn.text).not.toBe("");
     // No raw states, no gaps, no words the app doesn't use.
@@ -112,12 +112,12 @@ describe("whose turn it is", () => {
     expect(turnAt("ON_RENT", "RENTER").due!.at.toISOString()).toBe(day(2));
   });
 
-  it("names whose turn it is", () => {
-    expect(turnAt("REQUESTED", "OWNER").turn).toBe("Your turn");
-    expect(turnAt("REQUESTED", "RENTER").turn).toBe("Abel's turn");
-    expect(turnAt("HELD", "OWNER").turn).toBe("Jane's turn");
-    expect(turnAt("DISPUTED", "RENTER").turn).toBe("An admin's turn");
-    expect(turnAt("DECLINED", "RENTER").turn).toBeNull();
+  it("knows whose turn it is", () => {
+    expect(turnAt("REQUESTED", "OWNER").whose).toBe("you");
+    expect(turnAt("REQUESTED", "RENTER").whose).toBe("owner");
+    expect(turnAt("HELD", "OWNER").whose).toBe("renter");
+    expect(turnAt("DISPUTED", "RENTER").whose).toBe("admin");
+    expect(turnAt("DECLINED", "RENTER").whose).toBeNull();
   });
 
   it.each(cells)("%s gives %s a deadline whenever it is their turn", (stage, viewer) => {
@@ -128,7 +128,7 @@ describe("whose turn it is", () => {
   it("stops asking someone who already answered about the item", () => {
     const answered = turnAt("CHECKING", "RENTER", { renterCondition: "OK" });
     expect(answered.step?.kind).not.toBe("condition");
-    expect(answered.turn).not.toBe("Your turn");
+    expect(answered.whose).not.toBe("you");
     expect(turnAt("CHECKING", "OWNER", { renterCondition: "OK" }).step?.kind).toBe("condition");
   });
 
@@ -161,7 +161,8 @@ describe("whose turn it is", () => {
 
   it("uses full names when both sides share a first name", () => {
     const owner = { ...base.owner!, fullName: "Jane Alemu" };
-    expect(turnAt("HELD", "OWNER", { owner }).turn).toBe("Jane Doe's turn");
+    const { headline, text } = turnAt("HELD", "OWNER", { owner });
+    expect(`${headline} ${text}`).toContain("Jane Doe");
   });
 
   it("treats UniShare's admins as the owner of its own items only", () => {

@@ -138,7 +138,7 @@ export function DayTrack({
           className="absolute inset-y-3 px-[3px]"
           style={{ left: percent(end, length), width: percent(1, length) }}
         >
-          <span className="flex h-full items-end justify-center rounded-[6px] border border-dashed border-input pb-0.5 text-label-sm font-normal text-on-surface-variant">
+          <span className="flex h-full items-center justify-center rounded-[6px] border border-dashed border-input text-label-sm font-normal text-on-surface-variant">
             <span
               className={cn(
                 length > 6 && "max-sm:hidden",

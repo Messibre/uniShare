@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { waitFor } from "@testing-library/react";
 import {
-  useAdminStats,
+  useAdminDemo,
   useAdminUsers,
   useVerifyUser,
   useAdminRentals,
@@ -84,31 +84,20 @@ describe("useAdmin hooks", () => {
     vi.clearAllMocks();
   });
 
-  describe("useAdminStats", () => {
+  describe("useAdminDemo", () => {
     it("calls GET /admin", async () => {
       mockedApiClient.mockResolvedValueOnce({ stats: mockStats });
 
-      const { result } = renderHookWithProviders(() => useAdminStats());
+      const { result } = renderHookWithProviders(() => useAdminDemo());
 
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-      expect(mockedApiClient).toHaveBeenCalledWith("/admin");
-    });
-
-    it("returns the stats object", async () => {
-      mockedApiClient.mockResolvedValueOnce({ stats: mockStats });
-
-      const { result } = renderHookWithProviders(() => useAdminStats());
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-      expect(result.current.data).toEqual(mockStats);
+      await waitFor(() => expect(mockedApiClient).toHaveBeenCalledWith("/admin"));
+      expect(result.current).toBe(false);
     });
 
     it("uses adminKeys.stats() as the cache key", async () => {
       mockedApiClient.mockResolvedValueOnce({ stats: mockStats });
 
-      const { queryClient } = renderHookWithProviders(() => useAdminStats());
+      const { queryClient } = renderHookWithProviders(() => useAdminDemo());
 
       await waitFor(() =>
         expect(queryClient.getQueryData(adminKeys.stats())).toEqual({

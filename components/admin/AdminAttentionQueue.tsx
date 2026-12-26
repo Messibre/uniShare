@@ -162,8 +162,7 @@ function NotOurs({ data, onOpen }: { data: AdminAttention; onOpen: OpenList }) {
   ].filter((fact) => fact !== false);
   if (facts.length === 0) return null;
   return (
-    <div className="mt-4 text-body-sm text-on-surface-variant">
-      <h2 className="text-body-sm font-normal">Not waiting for you:</h2>
+    <div className="mt-3 text-body-sm text-on-surface-variant">
       <ul className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5">
         {facts.map((fact) => (
           <li key={fact.key} className="flex min-h-11 items-center sm:min-h-9">

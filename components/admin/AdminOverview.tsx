@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { useAdminAttention } from "@/lib/hooks/useAdmin";
 import { AdminAttentionQueue, waitingGroups } from "./AdminAttentionQueue";
 import { AdminLists } from "./AdminLists";
-import { AdminNumbers } from "./AdminNumbers";
 import { focusLists, goTo, useAdminParams } from "./params";
 
 function title(groups: number | null) {
@@ -41,10 +40,7 @@ export function AdminOverview() {
       <div className={isPending ? "min-h-svh" : undefined}>
         <AdminAttentionQueue onOpen={open} />
         {!isPending && (
-          <>
-            <AdminNumbers onOpen={open} />
-            <AdminLists />
-          </>
+          <AdminLists />
         )}
       </div>
     </>

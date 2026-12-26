@@ -82,8 +82,6 @@ export type Turn = Cell & {
   viewer: Viewer;
   /** The rental's status, with a deadline that passed counted as expired. */
   status: RentalStatus;
-  /** "Your turn", "Abel's turn", or null when nobody has to act. */
-  turn: string | null;
 };
 
 type Facts = {
@@ -766,25 +764,7 @@ export function rentalTurn(
     stage,
     viewer,
     status: stage === "UNANSWERED" || stage === "UNPAID" ? "EXPIRED" : rental.status,
-    turn: turnLabel(cell.whose, facts),
   };
-}
-
-function turnLabel(whose: Whose, f: Facts) {
-  switch (whose) {
-    case "you":
-      return "Your turn";
-    case "renter":
-      return `${f.renter}'s turn`;
-    case "owner":
-      return `${f.owner}'s turn`;
-    case "both":
-      return "Both sides' turn";
-    case "admin":
-      return "An admin's turn";
-    default:
-      return null;
-  }
 }
 
 /** Nothing more will happen, except money our team still sends. */

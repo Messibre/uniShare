@@ -220,7 +220,7 @@ export function ListingForm({
           </FormField>
           <FormField
             label="Meeting point"
-            hint="Pick a busy place that is easy to find. Only people who are signed in see it."
+            hint="Only people who are signed in see it."
             error={errors.meetingPoint?.message}
           >
             {(field) => (
@@ -278,29 +278,17 @@ function Earnings({ control }: { control: Control<ListingValues> }) {
   const rent = price && price > 0 && price < 1_000_000_000 ? multiplyMoney(price, DAYS) : null;
   const share = rent && percentOf(rent, COMMISSION_BASIS_POINTS);
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
-      <div aria-hidden="true" className="relative mt-1 flex h-7 w-28 shrink-0">
-        {Array.from({ length: 5 }, (_, i) => (
-          <span key={i} className="flex-1 border-l border-outline last:border-r" />
-        ))}
-        <span
-          className="hold absolute inset-y-1 left-[20%] w-[60%]"
-          data-state={rent ? "booked" : "asked"}
-        />
-      </div>
-      <p role="status" className="text-body-sm text-pretty text-on-surface-variant">
-        {rent && share ? (
-          <>
-            <span className="font-semibold text-on-surface">
-              Rented for {DAYS} days, you earn {formatMoney(addMoney(rent, -share))}.
-            </span>{" "}
-            That is {formatMoney(rent)} rent, less UniShare&apos;s 10% ({formatMoney(share)}).
-          </>
-        ) : (
-          `Type a price to see what you earn from ${DAYS} days.`
-        )}
-      </p>
-    </div>
+    // The space is kept, so nothing below moves when the first price is typed.
+    <p role="status" className="min-h-10 text-body-sm text-pretty text-on-surface-variant">
+      {rent && share && (
+        <>
+          <span className="font-semibold text-on-surface">
+            Rented for {DAYS} days, you earn {formatMoney(addMoney(rent, -share))}.
+          </span>{" "}
+          That is {formatMoney(rent)} rent, less UniShare&apos;s 10% ({formatMoney(share)}).
+        </>
+      )}
+    </p>
   );
 }
 
@@ -313,7 +301,7 @@ function Preview({ control }: { control: Control<ListingValues> }) {
   const amount = readAmount(price);
   return (
     <div aria-hidden="true" className="border-t border-outline pt-6 max-lg:hidden">
-      <p className="mb-5 text-body-sm text-on-surface-variant">In Browse it looks like this</p>
+      <p className="mb-5 text-body-sm text-on-surface-variant">Preview</p>
       <ItemFace
         item={{
           name: name.trim() || "Name",

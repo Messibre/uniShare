@@ -4,10 +4,7 @@ import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/**
- * Nothing to show, and why. The empty day track is the same drawing the rest
- * of the app uses for dates, with nothing booked on it.
- */
+/** Nothing to show, why, and what to do about it. */
 export function EmptyState({
   title,
   description,
@@ -20,12 +17,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("rounded-xl border border-outline px-5 py-10 sm:px-8", className)}>
-      <div aria-hidden="true" className="mb-6 flex h-6 max-w-56">
-        {Array.from({ length: 7 }, (_, i) => (
-          <span key={i} className="flex-1 border-l border-outline last:border-r" />
-        ))}
-      </div>
+    <div className={cn("border-y border-outline py-6", className)}>
       <p className="text-h3 text-on-surface">{title}</p>
       {description && (
         <p className="mt-1 max-w-[52ch] text-body-sm text-on-surface-variant">{description}</p>

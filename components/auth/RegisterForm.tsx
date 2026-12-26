@@ -68,11 +68,6 @@ export function RegisterForm() {
         </p>
       </AuthHeading>
 
-      <Notice title="One check before you rent or list" className="mb-6">
-        Your account must be verified first, with Fayda where it is offered or by an admin. You can
-        browse without it.
-      </Notice>
-
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         <Honeypot {...form.register("website")} />
         <FormField label="Full name" error={errors.fullName?.message}>
@@ -92,11 +87,11 @@ export function RegisterForm() {
           )}
         </FormField>
         <FormField
-          label="Phone"
+          label="Phone number"
           optional
           error={errors.phone?.message}
           // The error says the format again, so the hint doesn't have to.
-          hint={`${errors.phone ? "" : "Like 0911223344 or +251911223344. "}The other side of a rental sees it only after payment.`}
+          hint={`${errors.phone ? "" : "Like 0911223344 or +251911223344. "}The other person sees it once a rental is paid.`}
         >
           {(control) => (
             <Input
@@ -116,7 +111,7 @@ export function RegisterForm() {
           {...form.register("password", { onChange: () => recheckMatch(form) })}
         />
         <PasswordField
-          label="Password again"
+          label="Repeat password"
           autoComplete="new-password"
           error={errors.confirmPassword?.message}
           {...form.register("confirmPassword")}
@@ -138,8 +133,9 @@ export function RegisterForm() {
         )}
         <div className="space-y-3">
           <p className="text-body-sm text-on-surface-variant">
-            By creating an account you agree to the <Link href="/terms">Terms</Link>. The{" "}
-            <Link href="/privacy">Privacy policy</Link> says what we do with your details.
+            Before you rent or list, your account must be verified, with Fayda where it is offered or
+            by an admin. By creating an account you agree to the <Link href="/terms">Terms</Link>{" "}
+            and <Link href="/privacy">Privacy policy</Link>.
           </p>
           <SubmitButton busy={busy && "Creating account…"}>Create account</SubmitButton>
         </div>

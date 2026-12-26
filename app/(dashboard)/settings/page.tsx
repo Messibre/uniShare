@@ -8,25 +8,16 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { ThemePicker } from "@/components/shared/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { useLogout } from "@/lib/hooks/useAuth";
-import { ROUTES } from "@/lib/utils/constants";
 
 /** How the app works for the person: money, password, look, and leaving. */
 export default function SettingsPage() {
   return (
     <>
-      <PageHeader
-        title="Settings"
-        description={
-          <>
-            Your name, phone, campus and verification are in{" "}
-            <Link href={ROUTES.PROFILE}>Profile</Link>.
-          </>
-        }
-      />
+      <PageHeader title="Settings" />
       <AccountSection
         id="payouts"
         title="Payout account"
-        description="Where we send what you earn as an owner. Our team sends payouts by hand once a week."
+        description="Where we send what you earn as an owner, once a week."
       >
         <PayoutAccountForm />
       </AccountSection>
@@ -37,7 +28,7 @@ export default function SettingsPage() {
       >
         <PasswordForm />
       </AccountSection>
-      <AccountSection id="theme" title="Theme" description="System follows your device.">
+      <AccountSection id="theme" title="Theme">
         <ThemePicker className="max-w-sm" />
       </AccountSection>
       <AccountSection
@@ -45,8 +36,7 @@ export default function SettingsPage() {
         title="Your account"
         description={
           <>
-            To delete your account, write to us. The{" "}
-            <Link href="/privacy">privacy page</Link> says how, and what we keep.
+            The <Link href="/privacy#your-rights">privacy policy</Link> says how to delete it.
           </>
         }
       >

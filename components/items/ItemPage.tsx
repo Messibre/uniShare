@@ -93,7 +93,7 @@ export function ItemPage() {
           <p className="mt-6 max-w-[65ch] whitespace-pre-wrap break-words text-pretty text-on-surface">
             {item.description || "The owner hasn't described this item."}
           </p>
-          <Facts item={item} campus={campus} signedIn={!!user} />
+          <Facts item={item} signedIn={!!user} />
         </div>
 
         {access === "owner" ? (
@@ -112,21 +112,9 @@ function listedBy(item: Item) {
   return item.ownerType === "PLATFORM" ? "UniShare" : (item.owner?.fullName ?? "a UniShare member");
 }
 
-function Facts({
-  item,
-  campus,
-  signedIn,
-}: {
-  item: Item;
-  campus: string | null;
-  signedIn: boolean;
-}) {
+function Facts({ item, signedIn }: { item: Item; signedIn: boolean }) {
   return (
     <dl className="mt-8 border-t border-outline text-body-sm *:grid *:gap-x-6 *:gap-y-0.5 *:border-b *:border-outline *:py-3 sm:*:grid-cols-[10rem_1fr] [&_dt]:text-on-surface-variant">
-      <div>
-        <dt>Campus</dt>
-        <dd>{campus ?? "Not set"}</dd>
-      </div>
       <div>
         <dt>Meeting point</dt>
         <dd className="min-w-0 break-words">
@@ -139,10 +127,6 @@ function Facts({
               </>
             ))}
         </dd>
-      </div>
-      <div>
-        <dt>Owner</dt>
-        <dd className="min-w-0 break-words">{listedBy(item)}</dd>
       </div>
       <div>
         <dt>Category</dt>
@@ -161,7 +145,9 @@ function OwnListing({ item }: { item: Item }) {
         <div className="mt-6 border-t border-outline pt-6">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h2 id="own-listing">Your listing</h2>
-            <StatusLabel {...listingStatus(item.listingStatus)} />
+            {item.listingStatus !== "PUBLISHED" && (
+              <StatusLabel {...listingStatus(item.listingStatus)} />
+            )}
           </div>
           <p className="mt-1 text-body-sm text-on-surface-variant">
             {LISTING_MEANING[item.listingStatus]}
@@ -179,7 +165,7 @@ function OwnListing({ item }: { item: Item }) {
         </h2>
         {taken.length === 0 ? (
           <p className="mt-1 text-body-sm text-on-surface-variant">
-            None yet. Requests come to your dashboard, and you have 24 hours to answer each one.
+            None yet.
           </p>
         ) : (
           <ul className="mt-3 space-y-2 text-body-sm">

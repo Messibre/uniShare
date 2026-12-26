@@ -78,7 +78,7 @@ describe("admin money to send (F5)", () => {
     expect(screen.getByText("+251911234567")).toBeInTheDocument();
     expect(screen.getByText("Waits for a payout account")).toBeInTheDocument();
     // Sara has no account, so there is nobody to batch.
-    expect(screen.getByRole("button", { name: "Build this week's batch" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Make this week's payouts" })).toBeDisabled();
   });
 
   it("marks a refund sent with its reference, after a last look", async () => {
@@ -92,7 +92,7 @@ describe("admin money to send (F5)", () => {
 
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Did you send 700 ETB to Rahel?");
-    expect(dialog).toHaveTextContent("can't be undone");
+    expect(dialog).toHaveTextContent("You can't undo this");
     expect(within(dialog).getByText("Reference").nextSibling).toHaveTextContent("TB-55");
     expect(apiClient).not.toHaveBeenCalledWith("/admin/money/refunds/rf1", expect.anything());
 
@@ -128,12 +128,12 @@ describe("admin money to send (F5)", () => {
     served = { ...money, unbatched: [{ ...money.unbatched[0], hasAccount: true }] };
     const user = userEvent.setup();
     renderWithProviders(<AdminMoneyPage />);
-    const build = await screen.findByRole("button", { name: "Build this week's batch" });
+    const build = await screen.findByRole("button", { name: "Make this week's payouts" });
     await waitFor(() => expect(build).toBeEnabled());
     await user.click(build);
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("Sara").nextSibling).toHaveTextContent("45 ETB");
-    await user.click(within(dialog).getByRole("button", { name: "Build the batch" }));
+    await user.click(within(dialog).getByRole("button", { name: "Make payouts" }));
     await waitFor(() =>
       expect(apiClient).toHaveBeenCalledWith("/admin/money/payouts", { method: "POST" }),
     );

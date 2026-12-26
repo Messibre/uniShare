@@ -76,14 +76,9 @@ export function DashboardContent() {
       <PageHeader
         title="Dashboard"
         actions={
-          <>
-            <LinkButton href={ROUTES.ITEMS} variant="outline">
-              Browse gear
-            </LinkButton>
-            <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">
-              List an item
-            </LinkButton>
-          </>
+          <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">
+            List an item
+          </LinkButton>
         }
       />
 
@@ -173,11 +168,6 @@ export function DashboardContent() {
                 <EmptyState
                   title="You list nothing yet"
                   description="You set the price and the deposit, and you say yes to each request."
-                  action={
-                    <LinkButton href={ROUTES.CREATE_ITEM} variant="outline">
-                      List an item
-                    </LinkButton>
-                  }
                 />
               )}
             </section>
@@ -213,7 +203,7 @@ function FirstStep({ verified }: { verified: boolean }) {
       {verified ? (
         <EmptyState
           title="Find something to rent"
-          description="Ask for the days you need. It costs nothing until the owner says yes. Your rentals then appear here."
+          description="Asking costs nothing. Your rentals appear here."
           action={
             <>
               <LinkButton href={ROUTES.ITEMS}>Browse gear</LinkButton>
@@ -226,7 +216,7 @@ function FirstStep({ verified }: { verified: boolean }) {
       ) : (
         <EmptyState
           title="Get your account verified first"
-          description="Only verified people can rent or list here. You can look around while you wait."
+          description="Only verified accounts can rent or list."
           action={
             <>
               <LinkButton href={`${ROUTES.PROFILE}#verification`}>Get verified</LinkButton>

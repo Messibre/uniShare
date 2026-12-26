@@ -23,7 +23,7 @@ export function ActionRow({ row, now, first }: { row: Row; now: number; first: b
   const due = turn.due && dueText(turn.due, now);
   const href = `/rentals/${rental.id}`;
   return (
-    <li className="grid grid-cols-1 gap-x-8 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[13rem_minmax(0,1fr)_auto] lg:items-center">
+    <li className="group relative grid grid-cols-1 gap-x-8 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[13rem_minmax(0,1fr)_auto] lg:items-center">
       {due && (
         <p className="flex flex-wrap items-baseline gap-x-2 text-body-sm sm:col-span-2 lg:col-span-1 lg:block">
           <span className={cn("block font-medium tabular", due.soon ? "text-warning" : "text-on-surface")}>
@@ -46,16 +46,24 @@ export function ActionRow({ row, now, first }: { row: Row; now: number; first: b
         </span>
         <div className="min-w-0">
           <h3 className="text-pretty">
-            <Link href={href} className="text-on-surface">
+            <Link
+              href={href}
+              // The whole row opens the rental. Its buttons sit above this.
+              className="text-on-surface after:absolute after:inset-0 group-hover:underline"
+            >
               {turn.headline}
             </Link>
           </h3>
           <p className="text-body-sm text-on-surface-variant">
-            {rental.item?.name ?? "Item"}, {formatDateRange(rental.startDate, rental.endDate)}
+            {rental.item?.name ?? "Item"}
+            {/* A deadline counted in days is already one of the rental's own dates. */}
+            {turn.due?.unit !== "day" && `, ${formatDateRange(rental.startDate, rental.endDate)}`}
           </p>
         </div>
       </div>
-      <RowAction row={row} first={first} href={href} />
+      <div className="relative z-10 grid sm:justify-items-end">
+        <RowAction row={row} first={first} href={href} />
+      </div>
     </li>
   );
 }

@@ -45,7 +45,9 @@ export function Listings({ items }: { items: ItemsPage["items"] }) {
                 </Link>
                 <p className="flex flex-wrap items-center gap-x-3 text-body-sm text-on-surface-variant">
                   <span className="tabular">{formatMoney(item.pricePerDay)} a day</span>
-                  <StatusLabel label={label} tone={tone} className="text-label-sm" />
+                  {item.listingStatus !== "PUBLISHED" && (
+                    <StatusLabel label={label} tone={tone} className="text-label-sm" />
+                  )}
                 </p>
               </div>
               <LinkButton href={`${ROUTES.ITEM_DETAIL(item.id)}/edit`} variant="ghost" className="relative z-10">

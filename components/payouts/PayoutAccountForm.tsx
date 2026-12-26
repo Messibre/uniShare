@@ -4,7 +4,7 @@ import { useState } from "react";
 import { requestErrorMessage } from "@/components/auth/form-errors";
 import { FormFooter } from "@/components/identity/FormFooter";
 import { FormField } from "@/components/shared/FormField";
-import { ErrorState, Notice } from "@/components/shared/States";
+import { ErrorState } from "@/components/shared/States";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePayoutAccount, useSavePayoutAccount } from "@/lib/hooks/usePayouts";
@@ -81,16 +81,13 @@ export function PayoutAccountForm() {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
-      {!account && (
-        <Notice>Add an account before your first payout. Without one we can&apos;t pay you.</Notice>
-      )}
       <fieldset disabled={save.isPending}>
         <legend className="mb-1.5 text-label-md text-on-surface">How we pay you</legend>
         <div className="divide-y divide-outline rounded-md border border-input bg-surface-container-lowest">
           {PAYOUT_METHODS.map((method) => (
             <label
               key={method}
-              className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-body-sm text-on-surface first:rounded-t-md last:rounded-b-md has-checked:bg-surface-container has-checked:font-medium"
+              className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-body-sm text-on-surface first:rounded-t-md last:rounded-b-md has-checked:bg-surface-container"
             >
               <input
                 type="radio"
@@ -143,7 +140,6 @@ export function PayoutAccountForm() {
         pending={save.isPending}
         saved={save.isSuccess && "Saved"}
         error={save.error ? requestErrorMessage(save.error) : undefined}
-        variant="default"
       />
     </form>
   );

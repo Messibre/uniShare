@@ -18,12 +18,13 @@ beforeEach(() => {
 });
 
 describe("payout account form (F7)", () => {
-  it("asks for an account before the first payout and checks the number", async () => {
+  it("starts empty without a saved account and checks the number", async () => {
     const user = userEvent.setup();
     renderWithProviders(<PayoutAccountForm />);
-    expect(await screen.findByText(/before your first payout/i)).toBeInTheDocument();
+    const accountName = await screen.findByLabelText("Name on the account");
+    expect(accountName).toHaveValue("");
 
-    await user.type(screen.getByLabelText("Name on the account"), "Abebe Kebede");
+    await user.type(accountName, "Abebe Kebede");
     await user.type(screen.getByLabelText("Phone number"), "12345");
     await user.click(screen.getByRole("button", { name: "Save payout account" }));
     expect(await screen.findByText(/phone number the account uses/i)).toBeInTheDocument();

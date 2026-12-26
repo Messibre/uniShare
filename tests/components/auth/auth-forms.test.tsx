@@ -98,12 +98,12 @@ describe("create account", () => {
     type("Email", "h@example.com");
     type(/^Phone/, "0911 223 344");
     type("Password", password);
-    type("Password again", again);
+    type("Repeat password", again);
   };
 
   it("says what an account needs and what it agrees to", () => {
     renderWithProviders(<RegisterForm />);
-    expect(screen.getByText(/must be verified first/)).toBeInTheDocument();
+    expect(screen.getByText(/your account must be verified/)).toBeInTheDocument();
     expect(link("Terms")).toHaveAttribute("href", "/terms");
     expect(link("Privacy policy")).toHaveAttribute("href", "/privacy");
   });

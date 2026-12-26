@@ -28,7 +28,7 @@ export function RentalBoard({
   return (
     <div>
       <div className="flex" aria-hidden="true">
-        <div className="hidden w-72 shrink-0 md:block lg:w-96" />
+        <div className="hidden w-80 shrink-0 md:block lg:w-96" />
         <div className="relative h-7 flex-1 overflow-x-clip">
           <DayNames first={first} length={LENGTH} today={today} />
           <TodayLine at={today} length={LENGTH} />
@@ -66,7 +66,7 @@ function BoardRow({ row, first, today }: { row: Row; first: string; today: numbe
 
   return (
     <li className="group relative border-t border-outline md:flex md:h-21 md:items-center">
-      <div className="flex items-center gap-3 pt-3 md:w-72 md:shrink-0 lg:w-96 md:pt-0 md:pr-5">
+      <div className="flex items-center gap-3 pt-3 md:w-80 md:shrink-0 lg:w-96 md:pt-0 md:pr-5">
         <span className="size-13 shrink-0 overflow-hidden rounded-md">
           <SafeImage
             sizes="56px"
